@@ -778,9 +778,15 @@ svg.pace path.span-hit:focus-visible { outline: none; stroke: var(--focus); stro
 /* A focused stop the line has no length in, such as a limit at the present
    mark, draws a square wider than the mark over it, so its edge shows. */
 svg.pace path.span-hit.span-pt:focus-visible { stroke-width: 20; stroke-opacity: .9; }
-svg.pace g.reset-mark { cursor: default; }
-svg.pace g.reset-mark:focus-visible { outline: none; }
-svg.pace g.reset-mark:focus-visible circle { stroke: var(--focus); stroke-width: 2; }
+svg.pace g:is(.reset-mark, .boost-at) { cursor: default; }
+svg.pace g:is(.reset-mark, .boost-at):focus-visible { outline: none; }
+svg.pace g:is(.reset-mark, .boost-at):focus-visible circle { stroke: var(--focus); stroke-width: 2; }
+svg.pace g.boost-at path.boost-glyph { stroke: var(--surface-1); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+/* A boosted stretch glows above its line only, fading upward, so it reads
+   apart from the highlight on the section under the pointer, which spreads
+   to both sides. */
+svg.pace path.boost-glow { fill: none; stroke-width: 14; stroke-opacity: .12; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+svg.pace path.boost-glow.core { stroke-width: 7; stroke-opacity: .2; }
 .pace-card { overflow-x: auto; }
 .pace-card .legend { margin: 8px 0 0; }
 #hist-legend { align-content: flex-start; }
@@ -1453,6 +1459,7 @@ th[aria-sort] button { color: var(--ink-1); }
 #tooltip .tip-badge[data-type="limit"] { --tone: var(--critical); }
 #tooltip .tip-badge[data-type="now"] { --tone: var(--ink-1); }
 #tooltip .tip-badge[data-type="reset"] { --tone: var(--ink-2); }
+#tooltip .tip-badge[data-type="boost"] { --tone: var(--info); }
 :is(#tooltip, .reset-dialog) .tip-badge[data-type="grant"] { --tone: var(--info); }
 #tooltip .tip-muted { color: var(--ink-3); font-size: 11px; margin-top: 8px; }
 #tooltip .tip-badge[data-type="unrec"] { background: none; border: 1px dashed var(--ink-3); }
@@ -4850,7 +4857,7 @@ time[data-ts] { cursor: help; }
       var cx = +pts[i].getAttribute("cx"), cy = +pts[i].getAttribute("cy");
       marks.push({ x0: cx - MARK_R, x1: cx + MARK_R, y0: cy - MARK_R, y1: cy + MARK_R });
     }
-    [].forEach.call(root.querySelectorAll("g.rs-mark > circle"), function (c) {
+    [].forEach.call(root.querySelectorAll("g.rs-mark > circle, g.boost-at > circle"), function (c) {
       var rx = +c.getAttribute("cx"), ry = +c.getAttribute("cy"), rr = +c.getAttribute("r") + 1;
       marks.push({ x0: rx - rr, x1: rx + rr, y0: ry - rr, y1: ry + rr });
     });
@@ -5709,6 +5716,93 @@ time[data-ts] { cursor: help; }
     });
   }
 
+  /* A live boost on a seat's line: from where the boost began, or the
+     window's start for a boost set before it, to the present mark, the line
+     glows on its top side under the line, and a small boost glyph in the
+     seat's colour, a stop of its own, stands just above the line where the
+     glow begins. A glyph that would meet the present mark stands just above
+     that mark instead, or below it at the top of the plot. Samples run start
+     to tNow, where the line stands at uNow, and may be empty; v is the line's
+     vertices, or null where no line is drawn. Returns whether a glyph was
+     drawn. */
+  var BOOST_R = 5, BOOST_LIFT = 6, BOOST_SCALE = 0.6;
+  function boostAt(layers, a, head, key, samples, v, start, tNow, uNow, xOf, Y, cx, cy, now) {
+    var b = boostOf(a), set = b && parseT(a.boost.set_at);
+    if (!set) return false;
+    var before = set.getTime() < start, t = clamp(set.getTime(), start, tNow);
+    var spec = Object.assign({}, head, { type: "boost", label: "boost",
+      when: before ? "set before this window" : spanClock(set.getTime(), now), dur: "",
+      lines: [{ t: boostText(b, now) }, { t: "ahead of every other eligible seat for new conversations, whatever its pace" }] });
+    if (v) boostGlow(seatLayer(layers.under, a.auth_id), head.col, boostOutline(v, t, tNow, xOf, Y), Y);
+    var x = xOf(t), y = Y(samples.length ? levelAt(samples, t, tNow, uNow) : uNow) - BOOST_LIFT;
+    var clear = PT_R + PT_RING + BOOST_R + 2;
+    if (Math.hypot(x - cx, y - cy) < clear) {
+      x = cx;
+      y = cy - clear < Y(Infinity) + BOOST_R ? cy + clear : cy - clear;
+    }
+    var mk = svg("g", { "class": "boost-at" }, seatLayer(layers.over, a.auth_id));
+    svg("circle", { "class": "hit", cx: x, cy: y, r: BOOST_R, fill: "transparent" }, mk);
+    boostGlyph(mk, x, y, head.col, BOOST_SCALE);
+    setTip(mk, spec);
+    tipStop(mk, spec, "boost:" + key);
+    return true;
+  }
+
+  /* The line over vertices v from instant a to b, as the [x, y] points of
+     one polyline: a clearing's fall and climb, each flat run and each riser
+     in order. Empty where the line has no length between a and b. */
+  function boostOutline(v, a, b, xOf, Y) {
+    var pts = [], at = function (t, u) { pts.push([xOf(t), Y(u)]); };
+    for (var i = 0; i + 1 < v.length; i++) {
+      var p = v[i], q = v[i + 1];
+      if (q.t < a || p.t > b) continue;
+      var s0 = Math.max(p.t, a), s1 = Math.min(q.t, b);
+      if (q.fresh) {
+        if (s1 <= s0) continue;
+        var k = q.u / (q.t - p.t);
+        if (p.t >= a) at(p.t, p.u);
+        at(s0, k * (s0 - p.t));
+        at(s1, k * (s1 - p.t));
+      } else if (p.t === q.t) {
+        if (p.t >= a && p.t <= b) { at(p.t, p.u); at(p.t, q.u); }
+      } else if (s1 > s0) {
+        at(s0, p.u);
+        at(s1, p.u);
+      }
+    }
+    return pts;
+  }
+
+  /* A glow in col along the polyline pts, clipped to the side above it. The
+     clip runs on level past both ends by the glow's half width, so each end
+     closes in its stroke's round cap. */
+  var BOOST_GLOW_HALF = 7;
+  function boostGlow(parent, col, pts, Y) {
+    if (pts.length < 2) return;
+    var xy = function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); };
+    var d = "M" + pts.map(xy).join("L"), top = (Y(Infinity) - 8).toFixed(1);
+    var first = pts[0], last = pts[pts.length - 1];
+    var x0 = (first[0] - BOOST_GLOW_HALF).toFixed(1), x1 = (last[0] + BOOST_GLOW_HALF).toFixed(1);
+    var root = parent.ownerSVGElement || parent, defs = root.querySelector("defs") || svg("defs", {}, root);
+    var clip = svg("clipPath", { id: "boost-clip-" + (++maskN) }, defs);
+    svg("path", { d: "M" + x0 + " " + first[1].toFixed(1) + d.replace(/^M/, "L") + "L" + x1 + " " + last[1].toFixed(1) +
+      "L" + x1 + " " + top + "L" + x0 + " " + top + "Z" }, clip);
+    var g = svg("g", { "clip-path": "url(#" + clip.id + ")" }, parent);
+    svg("path", { "class": "boost-glow", d: d, stroke: col }, g);
+    svg("path", { "class": "boost-glow core", d: d, stroke: col }, g);
+  }
+
+  /* The boost glyph centred on x, y in col at scale s, as the Seats chart's
+     boost control draws it: an arrow up to a bar, edged in the card's colour
+     so it parts from any line under it. */
+  function boostGlyph(parent, x, y, col, s) {
+    var n = function (k) { return (k * s).toFixed(2); };
+    var d = "M" + (x - 4.5 * s).toFixed(2) + " " + (y - 6 * s).toFixed(2) + "h" + n(9) + "v" + n(1.6) + "h" + n(-9) + "z" +
+      "M" + x + " " + (y - 3 * s).toFixed(2) + "l" + n(4.6) + " " + n(4.6) + "h" + n(-3) + "v" + n(4.9) + "h" + n(-3.2) +
+      "v" + n(-4.9) + "h" + n(-3) + "z";
+    svg("path", { "class": "boost-glyph", fill: col, d: d }, parent);
+  }
+
   /* A seat's group in layer, a layer over its line, for the parts of the
      line that are stops or marks of their own. It dims and lifts with the
      seat's line. */
@@ -5943,7 +6037,7 @@ time[data-ts] { cursor: help; }
        its weight in the cost; the weekly window counts whole. The group's
        role="img" keeps the label out of the accessibility tree; the gap is
        in its name. */
-    var labels = [], anyEst = false, anyUnrec = false, anyLock = false, holds = {}, anyReset = false;
+    var labels = [], anyEst = false, anyUnrec = false, anyLock = false, holds = {}, anyReset = false, anyBoost = false;
     /* Layers, because SVG paints in document order and a seat drawn later
        would otherwise run its recorded line across an earlier seat's mark
        and label. Every refusal's sleeve goes in the lowest layer, every line
@@ -5999,6 +6093,8 @@ time[data-ts] { cursor: help; }
             function (sec) { return sectionTip(tipHead, sec, line, tNow, ws.utilization, now); },
             function (sec) { return !!(sec.spans && sec.spans.length); }, key);
         }
+        anyBoost = boostAt({ under: gLock, over: gResets }, a, tipHead, key, line.length >= 2 ? line : [], drewLine ? v : null, start, tNow, ws.utilization,
+          xOf, Y, cx, cy, now) || anyBoost;
       }
       if (num(ws.slack) && num(ws.target) && Math.abs(ws.slack) >= PACE_BAND) {
         head(g, labels, a, cx, cy, Y(ws.target), overPts(ws.slack));
@@ -6048,7 +6144,7 @@ time[data-ts] { cursor: help; }
         "t-muted", { "font-size": 11.5, "text-anchor": "middle" });
     }
 
-    lineLegend(host, holds, anyEst, anyUnrec, anyLock, anyReset);
+    lineLegend(host, holds, anyEst, anyUnrec, anyLock, anyReset, anyBoost);
     renderRank(st, seats, ranks, view);
     steadyPaceList(st, seats, ranks, capDrawn);
   }
@@ -6160,15 +6256,28 @@ time[data-ts] { cursor: help; }
     li.appendChild(document.createTextNode("reset"));
   }
 
+  /* A legend row for a live boost as the plots draw it: the glyph, then a
+     line glowing above. */
+  var SW_BOOST = "height:6px;border-radius:0;border-bottom:1.4px solid var(--ink-2);" +
+    "background:linear-gradient(to top, color-mix(in srgb, var(--ink-2) 35%, transparent), transparent)";
+  function boostRow(leg) {
+    var li = leg.appendChild(h("li", "", ""));
+    li.appendChild(h("span", "gl", "⤒")).style.cssText = "width:13px;text-align:center;font-size:10px;color:var(--ink-2)";
+    li.appendChild(h("span", "sw")).style.cssText = SW_BOOST;
+    li.appendChild(document.createTextNode("boosted since"));
+  }
+
   /* Current window's legend, under its plot: what markLegend keys, then the
-     sleeve and the reset mark where drawn. The curve names itself on the
-     plot, and a mark's gap shows on pointing at it, which the note says. */
-  function lineLegend(host, holds, anyEst, anyUnrec, anyLock, anyReset) {
+     sleeve, the reset mark and the boost mark where drawn. The curve names
+     itself on the plot, and a mark's gap shows on pointing at it, which the
+     note says. */
+  function lineLegend(host, holds, anyEst, anyUnrec, anyLock, anyReset, anyBoost) {
     var leg = paceLegend();
     leg.textContent = "";
     markLegend(leg, holds, anyEst, anyUnrec);
     if (anyLock) legendRow(leg, SW_LOCK, LOCK_KEY);
     if (anyReset) resetRow(leg);
+    if (anyBoost) boostRow(leg);
     host.appendChild(leg);
   }
   /* The legend list, held once found: a render that clears the column
@@ -6185,7 +6294,8 @@ time[data-ts] { cursor: help; }
       "refusal shows is use from before it, and counts as usage, unless the window read full up to the refusal. " +
       "A mark with a pause where its dot would be is " +
       "a seat held now (refused, full or held by host); a mark with a cross is a seat the host has disabled. " +
-      "\u21bb marks an early reset.";
+      "\u21bb marks an early reset. \u2912 marks where a live boost began, and the line glows above from there to " +
+      "the present mark: the seat takes every new conversation it is eligible for, so its line climbs ahead of its pace.";
   }
 
   /* One entry of a note: the term that names the topic, and the definition
@@ -6473,7 +6583,7 @@ time[data-ts] { cursor: help; }
         function (e) { return (e * SESSION_HOURS).toFixed(1) + " h"; }) : "reference curve, not paced",
       "t-muted curve-label", { "font-size": 10.5, "text-anchor": "end", "font-weight": 600 });
 
-    var plotted = 0, labels = [], anyEst = false, anyUnrec = false, anyLock = false, holds = {}, anyReset = false;
+    var plotted = 0, labels = [], anyEst = false, anyUnrec = false, anyLock = false, holds = {}, anyReset = false, anyBoost = false;
     /* Layers, as on the 7-day views: every refusal's sleeve below every
        line, then every reset mark, every held seat's mark, and every
        other mark and label on top, so a seat drawn later cannot run its line
@@ -6537,6 +6647,8 @@ time[data-ts] { cursor: help; }
             return spec;
           }, isStop, key);
       }
+      anyBoost = boostAt({ under: gLock, over: gResets }, a, sHead, key, s.cur.length >= 2 ? s.cur : [], s.cur.length >= 2 ? v5 : null, start, now, s.w.utilization,
+        xOf, Y, cx, cy, now) || anyBoost;
       var hg = svg("g", { "class": "pt", tabindex: 0, role: "img" }, gMarks);
       hg.setAttribute("data-seat", a.auth_id);
       hg.setAttribute("data-fk", "sh:" + a.auth_id);
@@ -6565,7 +6677,7 @@ time[data-ts] { cursor: help; }
         "t-muted", { "font-size": 11.5, "text-anchor": "middle" });
     }
 
-    lineLegend(host, holds, anyEst, anyUnrec, anyLock, anyReset);
+    lineLegend(host, holds, anyEst, anyUnrec, anyLock, anyReset, anyBoost);
     sessionList($("session-rank"), sessionRows(seats, paceCfg, now), root);
   }
 
