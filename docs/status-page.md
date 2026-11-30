@@ -105,7 +105,13 @@ status.
   seat still taking work: a full seat takes no new conversation, so the
   provider may never be asked to refuse it. A seat held now (refused, full or
   held by host) has a pause in place of its mark's dot, and one the host has
-  disabled a cross.
+  disabled a cross. A boosted seat's line carries ⤒ in its colour just above
+  the line where its live boost began, or at the window's start for a boost
+  set before it, and glows on its top side from there to its mark: the seat
+  takes every new conversation it is eligible for and climbs ahead of its
+  pace. A boost set moments ago puts the glyph just above the seat's mark.
+  The page keeps no record of ended boosts, so the glyph and the glow go when
+  the boost ends.
   The Tune the plan fold under the chart edits the plan as a points curve
   (`shape: points` and `points`) and says it in words. Presets (Even,
   Back-loaded, Front-loaded, S-curve) set the points from two knobs, the day
