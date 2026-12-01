@@ -93,12 +93,16 @@ jobs:
       # cgo cannot cross-compile here, so each platform builds natively and
       # GOOS/GOARCH stay unset. darwin/amd64 builds with a toolchain patched
       # to keep the goroutine pointer out of the host runtime's TSD slot,
-      # compiled here from source. The packager writes the zip and its sha256
-      # line.
+      # compiled here from source. The Ubuntu runner's GCC emits AVX by
+      # default, so linux/amd64 compiles cgo's C for baseline x86-64, the ISA
+      # GOAMD64=v1 targets. The packager writes the zip and its sha256 line.
       - name: build and package
         shell: bash
         run: |
           library="dist/claude-seat-pacer.${{ matrix.ext }}"
+          if [ "${{ matrix.goos }}/${{ matrix.goarch }}" = linux/amd64 ]; then
+            export CGO_CFLAGS="-O2 -g -march=x86-64"
+          fi
           if [ "${{ matrix.goos }}/${{ matrix.goarch }}" = darwin/amd64 ]; then
             .github/scripts/build-darwin-amd64.sh "$library"
           else
