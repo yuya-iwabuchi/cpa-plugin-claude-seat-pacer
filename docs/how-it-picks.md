@@ -95,8 +95,9 @@ the pace ranking. Two boosted seats are ranked against each other as
 usual. A boost moves no conversation that is already bound, and it never makes
 an ineligible seat eligible: a full or refused seat takes nothing, boosted or
 not. It also works only among the seats the host offers, which are the ones on
-the highest `priority` in use. Boosts are kept in `boosts.state` beside the
-history file, so they survive a plugin update or a host restart.
+the highest `priority` in use. Boosts, and the ones that have ended, are kept
+in `boosts.state` beside the history file, so they survive a plugin update or
+a host restart.
 
 A seat is ineligible when:
 

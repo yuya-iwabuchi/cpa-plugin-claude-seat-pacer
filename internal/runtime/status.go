@@ -148,10 +148,8 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			ApplyHostState(&row)
 			row.Login = seatLogin[id]
 		}
-		if b, ok := p.boosts.active(id, now); ok {
-			row.Boost = &b
-			row.Score.Boosted = true
-		}
+		row.Boost, row.BoostsEnded = p.boosts.seat(id, now)
+		row.Score.Boosted = row.Boost != nil
 		rows = append(rows, row)
 	}
 	expired := make(map[string]bool)

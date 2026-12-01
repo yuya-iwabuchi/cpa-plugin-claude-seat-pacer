@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -94,28 +95,73 @@ func TestBoostSpans(t *testing.T) {
 	}
 }
 
-// A boost lasts its span and no longer, and clearing one ends it.
+// A boost lasts its span and no longer, and clearing one ends it. Each ended
+// boost stays on the seat's status row with when and how it ended.
 func TestBoostEnds(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
 	if _, err := tp.Boost("seat-a", model.BoostHour, testNow); err != nil {
 		t.Fatal(err)
 	}
-	if row := statusRow(t, tp.Status(testNow, fableModel), "seat-a"); row.Boost == nil || !row.Score.Boosted {
-		t.Fatalf("status row = %+v, want seat-a boosted", row)
+	if row := statusRow(t, tp.Status(testNow, fableModel), "seat-a"); row.Boost == nil || !row.Score.Boosted || len(row.BoostsEnded) != 0 {
+		t.Fatalf("status row = %+v, want seat-a boosted with no boost ended", row)
 	}
-	if row := statusRow(t, tp.Status(testNow.Add(time.Hour), fableModel), "seat-a"); row.Boost != nil || row.Score.Boosted {
-		t.Fatalf("status row an hour on = %+v, want the boost ended", row)
+	ranOut := model.BoostSpan{Span: model.BoostHour, SetAt: testNow, Ended: testNow.Add(time.Hour), End: model.BoostEndRanOut}
+	row := statusRow(t, tp.Status(testNow.Add(2*time.Hour), fableModel), "seat-a")
+	if row.Boost != nil || row.Score.Boosted || !slices.Equal(row.BoostsEnded, []model.BoostSpan{ranOut}) {
+		t.Fatalf("status row two hours on = %+v, want the boost ended at its hour", row)
 	}
 
-	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, testNow); err != nil {
+	set := testNow.Add(3 * time.Hour)
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, set); err != nil {
 		t.Fatal(err)
 	}
-	if !tp.Unboost("seat-a", testNow) {
+	if _, err := tp.Boost("seat-a", model.BoostFourHours, set.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if !tp.Unboost("seat-a", set.Add(2*time.Hour)) {
 		t.Fatal("Unboost reported no boost on seat-a")
 	}
-	if row := statusRow(t, tp.Status(testNow, fableModel), "seat-a"); row.Boost != nil {
-		t.Fatalf("status row = %+v, want the boost cleared", row)
+	if tp.Unboost("seat-a", set.Add(2*time.Hour)) {
+		t.Error("Unboost reported a boost on seat-a after clearing it")
+	}
+	want := []model.BoostSpan{ranOut,
+		{Span: model.BoostUntilCleared, SetAt: set, Ended: set.Add(time.Hour), End: model.BoostEndReplaced},
+		{Span: model.BoostFourHours, SetAt: set.Add(time.Hour), Ended: set.Add(2 * time.Hour), End: model.BoostEndCleared}}
+	if row := statusRow(t, tp.Status(set.Add(2*time.Hour), fableModel), "seat-a"); row.Boost != nil || !slices.Equal(row.BoostsEnded, want) {
+		t.Fatalf("status row = %+v, want the boost cleared and ended boosts %+v", row, want)
+	}
+	if row := statusRow(t, tp.Status(set, fableModel), "seat-b"); len(row.BoostsEnded) != 0 {
+		t.Errorf("seat-b ended boosts = %+v, want none", row.BoostsEnded)
+	}
+}
+
+// A boost replaced or cleared where it was set leaves nothing ended, and a
+// seat keeps only its newest model.BoostsEndedMax ended boosts.
+func TestEndedBoostsAreBounded(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	if _, err := tp.Boost("seat-a", model.BoostHour, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tp.Boost("seat-a", model.BoostFourHours, testNow); err != nil {
+		t.Fatal(err)
+	}
+	tp.Unboost("seat-a", testNow)
+	if _, ended := tp.boosts.seat("seat-a", testNow); len(ended) != 0 {
+		t.Fatalf("ended boosts = %+v, want none: every boost ended where it was set", ended)
+	}
+
+	at := testNow
+	for range model.BoostsEndedMax + 3 {
+		if _, err := tp.Boost("seat-a", model.BoostHour, at); err != nil {
+			t.Fatal(err)
+		}
+		at = at.Add(2 * time.Hour)
+	}
+	_, ended := tp.boosts.seat("seat-a", at)
+	if len(ended) != model.BoostsEndedMax || !ended[0].SetAt.Equal(testNow.Add(6*time.Hour)) || !ended[len(ended)-1].SetAt.Equal(at.Add(-2*time.Hour)) {
+		t.Fatalf("ended boosts: %d from %v to %v, want the newest %d", len(ended), ended[0].SetAt, ended[len(ended)-1].SetAt, model.BoostsEndedMax)
 	}
 }
 
@@ -143,9 +189,25 @@ func TestBoostsSurviveAReload(t *testing.T) {
 		t.Error("the next build restored seat-b's ended boost")
 	}
 
-	next.Unboost("seat-a", testNow)
+	if _, ended := next.boosts.seat("seat-b", testNow); !slices.Equal(ended, []model.BoostSpan{
+		{Span: model.BoostHour, SetAt: testNow.Add(-2 * time.Hour), Ended: testNow.Add(-time.Hour), End: model.BoostEndRanOut}}) {
+		t.Errorf("the next build's ended boosts on seat-b = %+v, want the hour that ran out", ended)
+	}
+
+	next.Unboost("seat-a", testNow.Add(time.Hour))
+	again := seededPlugin(t, tp.opts.HistoryFile, testConfigYAML)
+	if live := again.boosts.live(testNow); len(live) != 0 {
+		t.Errorf("live boosts after clearing seat-a = %+v, want none", live)
+	}
+	if _, ended := again.boosts.seat("seat-a", testNow); len(ended) != 1 || ended[0].End != model.BoostEndCleared {
+		t.Errorf("ended boosts on seat-a = %+v, want the cleared one", ended)
+	}
+
+	none := map[string]struct{}{}
+	again.pruneBoosts(none, testNow)
+	again.pruneBoosts(none, testNow)
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("boosts file with nothing live: %v, want it removed", err)
+		t.Errorf("boosts file with no boost live or ended: %v, want it removed", err)
 	}
 }
 

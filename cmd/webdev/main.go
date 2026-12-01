@@ -106,6 +106,7 @@ func main() {
 		// a roomy row: the naming collisions a real pool produces, and every
 		// lane state the page can draw, spread across the seats.
 		src.growTo(*seats)
+		src.endedBoosts(time.Now())
 	case "tiers", "tiers-down":
 		// Four seats on the top priority tier and a personal seat one tier
 		// below, which the host offers only while no top-tier seat can serve;
@@ -341,6 +342,8 @@ type fixture struct {
 	idKeyFile string
 	// boosts are the page's live boosts by credential id, held in memory.
 	boosts map[string]model.Boost
+	// ended are the ended boosts by credential id, oldest first.
+	ended map[string][]model.BoostSpan
 	// claims are the answers to the page's reset claims by request id.
 	claims map[string]model.ResetClaim
 	// lagging are the readings claims left that a recheck has yet to read,
@@ -372,17 +375,61 @@ func (f *fixture) Boost(authID, span string, now time.Time) (model.Boost, error)
 	if f.boosts == nil {
 		f.boosts = make(map[string]model.Boost)
 	}
+	f.sweepBoost(authID, now)
+	if prev, ok := f.boosts[authID]; ok {
+		f.endBoost(authID, prev, now, model.BoostEndReplaced)
+	}
 	f.boosts[authID] = b
 	return b, nil
 }
 
 // Unboost clears a fixture seat's boost.
-func (f *fixture) Unboost(authID string, _ time.Time) bool {
+func (f *fixture) Unboost(authID string, now time.Time) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	_, ok := f.boosts[authID]
-	delete(f.boosts, authID)
+	now = now.Add(f.shift)
+	f.sweepBoost(authID, now)
+	b, ok := f.boosts[authID]
+	if ok {
+		delete(f.boosts, authID)
+		f.endBoost(authID, b, now, model.BoostEndCleared)
+	}
 	return ok
+}
+
+// endBoost records b on authID as ended at t for the reason end, as the
+// plugin's boost store does. The caller holds mu.
+func (f *fixture) endBoost(authID string, b model.Boost, t time.Time, end string) {
+	if !t.After(b.SetAt) {
+		return
+	}
+	if f.ended == nil {
+		f.ended = make(map[string][]model.BoostSpan)
+	}
+	f.ended[authID] = append(f.ended[authID], b.Ended(t, end))
+}
+
+// sweepBoost moves authID's boost to the ended ones once it has run out by
+// now. The caller holds mu.
+func (f *fixture) sweepBoost(authID string, now time.Time) {
+	if b, ok := f.boosts[authID]; ok && !b.Active(now) {
+		delete(f.boosts, authID)
+		f.endBoost(authID, b, b.Until, model.BoostEndRanOut)
+	}
+}
+
+// endedBoosts gives the pool's second seat two boosts that ended before now:
+// four hours set two days back and cleared after three, and an hour that ran
+// out two hours back.
+func (f *fixture) endedBoosts(now time.Time) {
+	if len(f.auths) < 2 {
+		return
+	}
+	id := f.auths[1].AuthID
+	f.ended = map[string][]model.BoostSpan{id: {
+		{Span: model.BoostFourHours, SetAt: now.Add(-50 * time.Hour), Ended: now.Add(-47 * time.Hour), End: model.BoostEndCleared},
+		{Span: model.BoostHour, SetAt: now.Add(-3 * time.Hour), Ended: now.Add(-2 * time.Hour), End: model.BoostEndRanOut},
+	}}
 }
 
 // SyncNow reports whether it read, and reads at most once every
@@ -657,10 +704,12 @@ func (f *fixture) rows(now time.Time, modelID string) []model.AuthStatus {
 			}
 		}
 		runtime.ApplyHostState(&a)
-		if b, boosted := f.boosts[a.AuthID]; boosted && b.Active(now) {
+		f.sweepBoost(a.AuthID, now)
+		if b, boosted := f.boosts[a.AuthID]; boosted {
 			a.Boost = &b
 			a.Score.Boosted = true
 		}
+		a.BoostsEnded = slices.Clone(f.ended[a.AuthID])
 		auths = append(auths, a)
 	}
 	sort.Slice(auths, func(i, j int) bool { return auths[i].AuthID < auths[j].AuthID })

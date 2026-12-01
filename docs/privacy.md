@@ -55,11 +55,13 @@ conversation's opening, never the text itself. The file follows
 `affinity.enabled` off, or a config block the plugin cannot parse, the plugin
 deletes it when the host next stops the plugin.
 
-`boosts.state` in the same directory keeps the live boosts: for each, the
-credential id, its span, and when it was set and ends. The plugin rewrites it
-at every boost change, dropping the boosts that have ended, and deletes it at
-a change that leaves none live. A boost that ends on its own stays in the
-file, ignored, until the next change.
+`boosts.state` in the same directory keeps the live boosts and up to 64 ended
+ones per credential: for each, the credential id, its span, when it was set,
+and when it ends or ended and how. The plugin rewrites it at every boost
+change, and drops a credential's boosts once two host listings in a row leave
+the credential out. A boost that runs out on its own stays in the file as live until
+the next change, and reads as ended from when it ran out. The plugin deletes
+the file at a change that leaves no boost in it.
 
 Uninstalling the plugin leaves these files in place; delete the directory to
 remove them.
