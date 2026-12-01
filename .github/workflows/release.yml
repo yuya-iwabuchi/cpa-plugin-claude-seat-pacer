@@ -93,9 +93,11 @@ jobs:
       # cgo cannot cross-compile here, so each platform builds natively and
       # GOOS/GOARCH stay unset. darwin/amd64 builds with a toolchain patched
       # to keep the goroutine pointer out of the host runtime's TSD slot,
-      # compiled here from source. The Ubuntu runner's GCC emits AVX by
-      # default, so linux/amd64 compiles cgo's C for baseline x86-64, the ISA
-      # GOAMD64=v1 targets. The packager writes the zip and its sha256 line.
+      # compiled here from source. ubuntu-latest's GCC defaults to
+      # -march=x86-64-v3, so linux/amd64 compiles cgo's C for baseline x86-64,
+      # the ISA GOAMD64=v1 targets, and the build fails on any VEX or EVEX
+      # instruction outside Go's own text, whose AVX code runs only behind a
+      # CPUID check. The packager writes the zip and its sha256 line.
       - name: build and package
         shell: bash
         run: |
@@ -111,6 +113,9 @@ jobs:
           if [ "${{ matrix.goos }}" = darwin ]; then
             minos=$(otool -l "$library" | awk '/LC_BUILD_VERSION/{f=1} f&&/minos/{print $2; exit}')
             test "$minos" = "$MACOSX_DEPLOYMENT_TARGET" || { echo "library needs macOS $minos, want $MACOSX_DEPLOYMENT_TARGET"; exit 1; }
+          fi
+          if [ "${{ matrix.goos }}/${{ matrix.goarch }}" = linux/amd64 ]; then
+            .github/scripts/check-no-vex.sh "$library"
           fi
           go run ./.github/scripts/package.go -lib "$library" \
             -out "release/claude-seat-pacer_${{ steps.version.outputs.version }}_${{ matrix.goos }}_${{ matrix.goarch }}.zip"
