@@ -105,13 +105,14 @@ status.
   seat still taking work: a full seat takes no new conversation, so the
   provider may never be asked to refuse it. A seat held now (refused, full or
   held by host) has a pause in place of its mark's dot, and one the host has
-  disabled a cross. A boosted seat's line carries ⤒ in its colour just above
-  the line where its live boost began, or at the window's start for a boost
-  set before it, and glows on its top side from there to its mark: the seat
-  takes every new conversation it is eligible for and climbs ahead of its
-  pace. A boost set moments ago puts the glyph just above the seat's mark.
-  The page keeps no record of ended boosts, so the glyph and the glow go when
-  the boost ends.
+  disabled a cross. A seat's line carries ⤒ in its colour just above the
+  line where each of its boosts began, or at the window's start for a boost
+  set before it, and glows on its top side for as long as the boost lasted,
+  to its mark for a live one: a boosted seat takes every new conversation it
+  is eligible for and climbs ahead of its pace. A boost set moments ago puts
+  the glyph just above the seat's mark. The glyph's tooltip gives the boost's
+  span, and for an ended one how long it lasted and whether it ran out, was
+  cleared or was replaced by another boost.
   The Tune the plan fold under the chart edits the plan as a points curve
   (`shape: points` and `points`) and says it in words. Presets (Even,
   Back-loaded, Front-loaded, S-curve) set the points from two knobs, the day
@@ -143,7 +144,8 @@ status.
   seat able to spend it, strikes through each seat's refused or full stretches,
   and runs past now to show what comes back at each reset if no more is used.
   Lines draws each seat's use, with each refused or full stretch sleeved as on
-  Current window and what ended it, and its side list totals the pool's use in
+  Current window and what ended it, and each boost marked and glowing as
+  there, and its side list totals the pool's use in
   seats' worth a week. Both shade the stretches in which every seat was refused
   or full at once, and mark each reset with ↻. On a weekly window, brackets
   over the plot give the pool's use per local day, or per week from Monday once

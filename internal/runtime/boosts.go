@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -15,7 +16,7 @@ import (
 )
 
 // boostsFileName is the file, beside the history file, that carries the live
-// boosts from one run to the next. Its name does not end in .json for the
+// and ended boosts from one run to the next. Its name does not end in .json for the
 // reason bindingsFileName's does not.
 const boostsFileName = "boosts.state"
 
@@ -27,6 +28,9 @@ const boostsFileVersion = 1
 type boostsFile struct {
 	Version int           `json:"version"`
 	Boosts  []model.Boost `json:"boosts"`
+	// Ended is each credential's ended boosts, oldest first, keyed by
+	// credential id. A build that does not know the key ignores it.
+	Ended map[string][]model.BoostSpan `json:"ended,omitempty"`
 }
 
 // ErrNoReset is the error Boost returns for a BoostReset span on a credential
@@ -36,7 +40,9 @@ var ErrNoReset = errors.New("the seat's reading names no reset")
 // ErrUnknownSpan is the error Boost returns for a span it does not name.
 var ErrUnknownSpan = errors.New("unknown boost span")
 
-// boostStore holds the live boosts by credential id. It locks internally, so
+// boostStore holds the live boosts, and the ended ones, by credential id. A
+// boost that runs out moves to the ended ones when the store next reads it.
+// It locks internally, so
 // a pick reads it without the plugin's mutex. saveMu is held across each
 // change and the file write that follows it, and across a restore, so the
 // file and the table never disagree once a change returns unless the write
@@ -44,6 +50,9 @@ var ErrUnknownSpan = errors.New("unknown boost span")
 type boostStore struct {
 	mu     sync.Mutex
 	boosts map[string]model.Boost
+	// ended holds each credential's ended boosts, oldest first, at most
+	// model.BoostsEndedMax of them.
+	ended map[string][]model.BoostSpan
 	// missed holds the boosted credentials the latest listing left out.
 	missed map[string]struct{}
 	saveMu sync.Mutex
@@ -53,7 +62,30 @@ type boostStore struct {
 }
 
 func newBoostStore() *boostStore {
-	return &boostStore{boosts: make(map[string]model.Boost)}
+	return &boostStore{boosts: make(map[string]model.Boost), ended: make(map[string][]model.BoostSpan)}
+}
+
+// endLocked records b on authID as ended at t for the reason end, dropping
+// the oldest ended boosts past model.BoostsEndedMax. A boost that ends where
+// it was set is not recorded. The caller holds mu.
+func (s *boostStore) endLocked(authID string, b model.Boost, t time.Time, end string) {
+	if !t.After(b.SetAt) {
+		return
+	}
+	spans := append(s.ended[authID], b.Ended(t, end))
+	if n := len(spans) - model.BoostsEndedMax; n > 0 {
+		spans = slices.Clone(spans[n:])
+	}
+	s.ended[authID] = spans
+}
+
+// sweepLocked moves the boost on authID to the ended ones when it has run out
+// by now. The caller holds mu.
+func (s *boostStore) sweepLocked(authID string, now time.Time) {
+	if b, ok := s.boosts[authID]; ok && !b.Active(now) {
+		delete(s.boosts, authID)
+		s.endLocked(authID, b, b.Until, model.BoostEndRanOut)
+	}
 }
 
 // active returns the boost on authID that holds at now.
@@ -72,71 +104,128 @@ func (s *boostStore) boosted(now time.Time) func(string) bool {
 	}
 }
 
-// set records b, replacing any boost on its credential.
+// set records b, ending any boost live on its credential where b begins.
 func (s *boostStore) set(b model.Boost) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.sweepLocked(b.AuthID, b.SetAt)
+	if prev, ok := s.boosts[b.AuthID]; ok {
+		s.endLocked(b.AuthID, prev, b.SetAt, model.BoostEndReplaced)
+	}
 	s.boosts[b.AuthID] = b
 }
 
-// clear drops the boost on authID and reports whether there was one.
-func (s *boostStore) clear(authID string) bool {
+// clear ends the boost live on authID at now and reports whether there was
+// one.
+func (s *boostStore) clear(authID string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.boosts[authID]
-	delete(s.boosts, authID)
+	s.sweepLocked(authID, now)
+	b, ok := s.boosts[authID]
+	if ok {
+		delete(s.boosts, authID)
+		s.endLocked(authID, b, now, model.BoostEndCleared)
+	}
 	return ok
 }
 
-// live returns every boost that holds at now, by credential id, and drops the
-// ones that ended.
+// seat returns the boost live on authID at now, or nil, and a copy of its
+// ended boosts.
+func (s *boostStore) seat(authID string, now time.Time) (*model.Boost, []model.BoostSpan) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sweepLocked(authID, now)
+	var live *model.Boost
+	if b, ok := s.boosts[authID]; ok {
+		live = &b
+	}
+	return live, slices.Clone(s.ended[authID])
+}
+
+// live returns every boost that holds at now, by credential id, moving the
+// ones that ran out to the ended ones.
 func (s *boostStore) live(now time.Time) []model.Boost {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.liveLocked(now)
+}
+
+// liveLocked is live for a caller that holds mu.
+func (s *boostStore) liveLocked(now time.Time) []model.Boost {
 	out := make([]model.Boost, 0, len(s.boosts))
-	for id, b := range s.boosts {
-		if !b.Active(now) {
-			delete(s.boosts, id)
-			continue
+	for id := range s.boosts {
+		s.sweepLocked(id, now)
+		if b, ok := s.boosts[id]; ok {
+			out = append(out, b)
 		}
-		out = append(out, b)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].AuthID < out[j].AuthID })
 	return out
 }
 
-// prune drops every boost on a credential that neither keep nor the listing
-// before it holds, the one listing's grace quota.Store.Prune gives a
-// credential's history, and reports whether it dropped any.
+// table returns every boost that holds at now, as live does, and a copy of
+// every credential's ended boosts, read under one hold of mu so that no
+// boost is in both.
+func (s *boostStore) table(now time.Time) ([]model.Boost, map[string][]model.BoostSpan) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	live := s.liveLocked(now)
+	ended := make(map[string][]model.BoostSpan, len(s.ended))
+	for id, spans := range s.ended {
+		ended[id] = slices.Clone(spans)
+	}
+	return live, ended
+}
+
+// prune drops every boost, live or ended, on a credential that neither keep
+// nor the listing before it holds, the one listing's grace quota.Store.Prune
+// gives a credential's history, and reports whether it dropped any.
 func (s *boostStore) prune(keep map[string]struct{}) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dropped := false
 	missed := make(map[string]struct{})
-	for id := range s.boosts {
+	check := func(id string) {
 		if _, ok := keep[id]; ok {
-			continue
+			return
 		}
 		if _, ok := s.missed[id]; ok {
 			delete(s.boosts, id)
+			delete(s.ended, id)
 			dropped = true
-			continue
+			return
 		}
 		missed[id] = struct{}{}
+	}
+	for id := range s.boosts {
+		check(id)
+	}
+	for id := range s.ended {
+		check(id)
 	}
 	s.missed = missed
 	return dropped
 }
 
-// replace swaps the table for boosts that hold at now.
-func (s *boostStore) replace(boosts []model.Boost, now time.Time) {
+// replace swaps the table for boosts and ended, moving a boost that ran out
+// by now to the ended ones.
+func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.boosts = make(map[string]model.Boost, len(boosts))
-	for _, b := range boosts {
-		if b.AuthID != "" && b.Active(now) {
-			s.boosts[b.AuthID] = b
+	s.ended = make(map[string][]model.BoostSpan, len(ended))
+	for id, spans := range ended {
+		if id == "" || len(spans) == 0 {
+			continue
 		}
+		s.ended[id] = slices.Clone(spans[max(0, len(spans)-model.BoostsEndedMax):])
+	}
+	for _, b := range boosts {
+		if b.AuthID == "" {
+			continue
+		}
+		s.boosts[b.AuthID] = b
+		s.sweepLocked(b.AuthID, now)
 	}
 }
 
@@ -172,7 +261,7 @@ func (p *Plugin) Boost(authID, span string, now time.Time) (model.Boost, error) 
 func (p *Plugin) Unboost(authID string, now time.Time) bool {
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
-	ok := p.boosts.clear(authID)
+	ok := p.boosts.clear(authID, now)
 	if ok {
 		p.saveBoostsLocked(now)
 	}
@@ -240,8 +329,8 @@ func (p *Plugin) boostsPath() string {
 	return filepath.Join(filepath.Dir(p.opts.HistoryFile), boostsFileName)
 }
 
-// saveBoostsLocked writes the live boosts to the boosts file, or removes the
-// file when none is live. The caller holds saveMu. A failed write marks the
+// saveBoostsLocked writes the live and ended boosts to the boosts file, or
+// removes the file when it would hold none. The caller holds saveMu. A failed write marks the
 // table unsaved, and the next change, each poll tick, each configure other
 // than a build's register or first configure, plugin.quiesce and a shutdown
 // of a build not yet handed over each write an unsaved table again; a
@@ -252,8 +341,8 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 	if path == "" {
 		return
 	}
-	live := p.boosts.live(now)
-	if len(live) == 0 {
+	live, ended := p.boosts.table(now)
+	if len(live) == 0 && len(ended) == 0 {
 		err := os.Remove(path)
 		if errors.Is(err, os.ErrNotExist) {
 			err = nil
@@ -264,7 +353,7 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 		}
 		return
 	}
-	body, err := json.Marshal(boostsFile{Version: boostsFileVersion, Boosts: live})
+	body, err := json.Marshal(boostsFile{Version: boostsFileVersion, Boosts: live, Ended: ended})
 	if err == nil {
 		err = quota.WriteFile(path, body)
 	}
@@ -303,7 +392,7 @@ func (p *Plugin) restoreBoosts(now time.Time) {
 	p.boosts.unsaved = false
 	body, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		p.boosts.replace(nil, now)
+		p.boosts.replace(nil, nil, now)
 		return
 	}
 	var f boostsFile
@@ -315,8 +404,8 @@ func (p *Plugin) restoreBoosts(now time.Time) {
 	}
 	if err != nil {
 		p.host.log("warn", "claude-seat-pacer could not restore the boosts", map[string]any{"error": err.Error()})
-		p.boosts.replace(nil, now)
+		p.boosts.replace(nil, nil, now)
 		return
 	}
-	p.boosts.replace(f.Boosts, now)
+	p.boosts.replace(f.Boosts, f.Ended, now)
 }

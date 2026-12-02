@@ -607,6 +607,9 @@ type AuthStatus struct {
 	Login *Login `json:"login,omitempty"`
 	// Boost is the operator's live boost on the credential; nil when none.
 	Boost *Boost `json:"boost,omitempty"`
+	// BoostsEnded is the operator's ended boosts on the credential, oldest
+	// first, at most BoostsEndedMax of them.
+	BoostsEnded []BoostSpan `json:"boosts_ended,omitempty"`
 }
 
 // Boost spans an operator picks from.
@@ -636,6 +639,36 @@ type Boost struct {
 // Active reports whether the boost holds at now.
 func (b Boost) Active(now time.Time) bool {
 	return b.Until.IsZero() || now.Before(b.Until)
+}
+
+// How a boost ended.
+const (
+	// BoostEndRanOut is a boost that lasted to its Until.
+	BoostEndRanOut = "ran-out"
+	// BoostEndCleared is a boost the operator cleared.
+	BoostEndCleared = "cleared"
+	// BoostEndReplaced is a boost the operator replaced with another on the
+	// same credential, which starts where it ends.
+	BoostEndReplaced = "replaced"
+)
+
+// BoostsEndedMax is the most ended boosts kept for one credential; past it
+// the oldest go.
+const BoostsEndedMax = 64
+
+// BoostSpan is a boost that has ended: its span, when it was set, and when
+// and how it ended.
+type BoostSpan struct {
+	Span  string    `json:"span"`
+	SetAt time.Time `json:"set_at"`
+	Ended time.Time `json:"ended"`
+	// End is one of the BoostEnd values.
+	End string `json:"end"`
+}
+
+// Ended is b as ended at t for the reason end.
+func (b Boost) Ended(t time.Time, end string) BoostSpan {
+	return BoostSpan{Span: b.Span, SetAt: b.SetAt, Ended: t, End: end}
 }
 
 // SpendRates is how much of a seat's 7-day window, and of its 5-hour window,

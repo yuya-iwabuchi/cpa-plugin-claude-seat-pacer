@@ -5716,36 +5716,49 @@ time[data-ts] { cursor: help; }
     });
   }
 
-  /* A live boost on a seat's line: from where the boost began, or the
-     window's start for a boost set before it, to the present mark, the line
-     glows on its top side under the line, and a small boost glyph in the
-     seat's colour, a stop of its own, stands just above the line where the
-     glow begins. A glyph that would meet the present mark stands just above
-     that mark instead, or below it at the top of the plot. Samples run start
-     to tNow, where the line stands at uNow, and may be empty; v is the line's
-     vertices, or null where no line is drawn. Returns whether a glyph was
-     drawn. */
+  /* A seat's boosts on its line, the ended ones and the live one: from
+     where each began, or the window's start for one set before it, to where
+     it ended or the present mark, the line glows on its top side under the
+     line, and a small boost glyph in the seat's colour, a stop of its own,
+     stands just above the line where the glow begins. A glyph that would
+     meet the present mark at cx, cy stands just above that mark instead, or
+     below it at the top of the plot. Samples run start to tNow, where the
+     line stands at uNow, and may be empty; v is the line's vertices, or null
+     where no line is drawn. inView, where given, is the History chart's test
+     of a stretch against the range it shows: there a glyph stands only for a
+     boost set inside this window, since the window it was set in draws it,
+     and only where it is in view. Returns whether a glyph was drawn. */
   var BOOST_R = 5, BOOST_LIFT = 6, BOOST_SCALE = 0.6;
-  function boostAt(layers, a, head, key, samples, v, start, tNow, uNow, xOf, Y, cx, cy, now) {
-    var b = boostOf(a), set = b && parseT(a.boost.set_at);
-    if (!set) return false;
-    var before = set.getTime() < start, t = clamp(set.getTime(), start, tNow);
-    var spec = Object.assign({}, head, { type: "boost", label: "boost",
-      when: before ? "set before this window" : spanClock(set.getTime(), now), dur: "",
-      lines: [{ t: boostText(b, now) }, { t: "ahead of every other eligible seat for new conversations, whatever its pace" }] });
-    if (v) boostGlow(seatLayer(layers.under, a.auth_id), head.col, boostOutline(v, t, tNow, xOf, Y), Y);
-    var x = xOf(t), y = Y(samples.length ? levelAt(samples, t, tNow, uNow) : uNow) - BOOST_LIFT;
-    var clear = PT_R + PT_RING + BOOST_R + 2;
-    if (Math.hypot(x - cx, y - cy) < clear) {
-      x = cx;
-      y = cy - clear < Y(Infinity) + BOOST_R ? cy + clear : cy - clear;
-    }
-    var mk = svg("g", { "class": "boost-at" }, seatLayer(layers.over, a.auth_id));
-    svg("circle", { "class": "hit", cx: x, cy: y, r: BOOST_R, fill: "transparent" }, mk);
-    boostGlyph(mk, x, y, head.col, BOOST_SCALE);
-    setTip(mk, spec);
-    tipStop(mk, spec, "boost:" + key);
-    return true;
+  function boostAt(layers, a, head, key, samples, v, start, tNow, uNow, xOf, Y, cx, cy, now, inView) {
+    var drew = false;
+    boostSpans(a).forEach(function (bs) {
+      if (bs.end !== null && bs.end <= start) return;
+      /* The History chart's earlier windows end before a later boost began;
+         the other charts' lines run to the present. */
+      if (bs.set >= tNow && (bs.end !== null || inView)) return;
+      var before = bs.set < start, t = clamp(bs.set, start, tNow), end = bs.end === null ? tNow : Math.min(bs.end, tNow);
+      if (v) boostGlow(seatLayer(layers.under, a.auth_id), head.col, boostOutline(v, t, end, xOf, Y), Y);
+      if (inView && (before || !inView(t, t))) return;
+      var spec = Object.assign({}, head, { type: "boost", label: "boost",
+        when: before ? "set before this window" : spanClock(bs.set, now),
+        dur: bs.end === null ? "" : durText(Math.round((bs.end - bs.set) / 1000)),
+        lines: bs.end === null
+          ? [{ t: boostText(bs.live, now) }, { t: "ahead of every other eligible seat for new conversations, whatever its pace" }]
+          : [{ t: "set " + boostSpanText(bs.span) }, { t: (BOOST_ENDED[bs.how] || "ended") + " " + clockAt(new Date(bs.end), now) }] });
+      var x = xOf(t), y = Y(samples.length ? levelAt(samples, t, tNow, uNow) : uNow) - BOOST_LIFT;
+      var clear = PT_R + PT_RING + BOOST_R + 2;
+      if (Math.hypot(x - cx, y - cy) < clear) {
+        x = cx;
+        y = cy - clear < Y(Infinity) + BOOST_R ? cy + clear : cy - clear;
+      }
+      var mk = svg("g", { "class": "boost-at" }, seatLayer(layers.over, a.auth_id));
+      svg("circle", { "class": "hit", cx: x, cy: y, r: BOOST_R, fill: "transparent" }, mk);
+      boostGlyph(mk, x, y, head.col, BOOST_SCALE);
+      setTip(mk, spec);
+      tipStop(mk, spec, "boost:" + key + ":" + bs.set);
+      drew = true;
+    });
+    return drew;
   }
 
   /* The line over vertices v from instant a to b, as the [x, y] points of
@@ -6256,7 +6269,7 @@ time[data-ts] { cursor: help; }
     li.appendChild(document.createTextNode("reset"));
   }
 
-  /* A legend row for a live boost as the plots draw it: the glyph, then a
+  /* A legend row for a boost as the plots draw it: the glyph, then a
      line glowing above. */
   var SW_BOOST = "height:6px;border-radius:0;border-bottom:1.4px solid var(--ink-2);" +
     "background:linear-gradient(to top, color-mix(in srgb, var(--ink-2) 35%, transparent), transparent)";
@@ -6264,7 +6277,7 @@ time[data-ts] { cursor: help; }
     var li = leg.appendChild(h("li", "", ""));
     li.appendChild(h("span", "gl", "⤒")).style.cssText = "width:13px;text-align:center;font-size:10px;color:var(--ink-2)";
     li.appendChild(h("span", "sw")).style.cssText = SW_BOOST;
-    li.appendChild(document.createTextNode("boosted since"));
+    li.appendChild(document.createTextNode("boosted"));
   }
 
   /* Current window's legend, under its plot: what markLegend keys, then the
@@ -6294,8 +6307,9 @@ time[data-ts] { cursor: help; }
       "refusal shows is use from before it, and counts as usage, unless the window read full up to the refusal. " +
       "A mark with a pause where its dot would be is " +
       "a seat held now (refused, full or held by host); a mark with a cross is a seat the host has disabled. " +
-      "\u21bb marks an early reset. \u2912 marks where a live boost began, and the line glows above from there to " +
-      "the present mark: the seat takes every new conversation it is eligible for, so its line climbs ahead of its pace.";
+      "\u21bb marks an early reset. \u2912 marks where a boost began, and the line glows above for as long as it " +
+      "lasted, to the present mark for a live one: a boosted seat takes every new conversation it is eligible for, so " +
+      "its line climbs ahead of its pace.";
   }
 
   /* One entry of a note: the term that names the topic, and the definition
@@ -8030,6 +8044,9 @@ time[data-ts] { cursor: help; }
           sectionHits(gl, win.sections, win.v, X, Y, sd.col,
             function (sec) { return sectionTip(sd.head, sec, win.samples, win.end, win.endU, now, !!next || sd.cur === null); },
             function (sec) { return !!(sec.spans && sec.spans.length) && inView(sec.a, sec.b); }, sd.key);
+          var mark = !next && sd.cur !== null;
+          boostAt({ under: gLock, over: gResets }, sd.a, sd.head, sd.key, win.samples, win.v, win.start, win.end, win.endU,
+            X, Y, mark ? X(now) : NaN, mark ? Y(sd.cur) : NaN, now, inView);
           if (!next) return;
           var first = next.samples[0], x = X(win.end).toFixed(1);
           svg("path", { "class": "hs-reset", d: "M" + x + " " + Y(last.u).toFixed(1) + "V" + Y(0).toFixed(1), stroke: sd.col }, gl);
@@ -8163,6 +8180,10 @@ time[data-ts] { cursor: help; }
       })).forEach(function (it) { legendRow(leg, it[0], it[1]); });
       resetRow(leg);
       if (!stk) markLegend(leg, holds, anyEst, anyGap);
+      if (!stk && data.some(function (sd) {
+        var first = sd.wins[0], last = sd.wins[sd.wins.length - 1];
+        return !!first && boostSpans(sd.a).some(function (bs) { return bs.set < last.end && (bs.end === null || bs.end > first.start); });
+      })) boostRow(leg);
       if (stk ? data.some(function (sd) { return refusedSpans(sd.a, view, tMin, tMax, now).length; }) : anyLock) {
         legendRow(leg, stk ? SW_STACK_LOCK : SW_LOCK, LOCK_KEY);
       }
@@ -10645,6 +10666,30 @@ time[data-ts] { cursor: help; }
 
   function boostText(b, now) {
     return b.until ? "boosted until " + clockAt(b.until, now) : "boosted until cleared";
+  }
+
+  /* A boost span as the boost menu words it, or the span itself for one the
+     menu does not offer. */
+  function boostSpanText(span) {
+    var named = BOOST_SPANS.filter(function (s) { return s[0] === span; })[0];
+    return named ? named[1] : span;
+  }
+
+  /* How a boost ended, by the end the status gives it. */
+  var BOOST_ENDED = { "ran-out": "ran out", cleared: "cleared", replaced: "replaced by another boost" };
+
+  /* A seat's boosts as {span, set, end, how, live}, set and end in ms,
+     oldest first: each ended one, then the live one, whose end is null and
+     live its boostOf. */
+  function boostSpans(a) {
+    var out = [];
+    (a.boosts_ended || []).forEach(function (e) {
+      var set = parseT(e.set_at), end = parseT(e.ended);
+      if (set && end) out.push({ span: e.span, set: set.getTime(), end: end.getTime(), how: e.end, live: null });
+    });
+    var b = boostOf(a), set = b && parseT(a.boost.set_at);
+    if (set) out.push({ span: b.span, set: set.getTime(), end: null, how: "", live: b });
+    return out;
   }
 
   /* Sets or clears (span "off") the boost on the seat the page names by its
