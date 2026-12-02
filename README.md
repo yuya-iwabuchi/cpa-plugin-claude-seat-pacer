@@ -45,8 +45,8 @@ reason. This plugin is that pick.
   every response your own requests get. The usage read is its only request of
   its own.
 - **It declines rather than breaks.** The pick reads memory only and never
-  fails a request. When it can't help, the host's own selector routes the
-  request.
+  fails a request. When it can't help, the host routes the request as it
+  would without the plugin.
 
 ## See the pool
 

@@ -336,8 +336,9 @@ type SchedulerAuthCandidate struct {
 // SchedulerPickResponse returns the routing decision.
 // Casing: PascalCase. Source: sdk/pluginapi/types.go:522.
 //
-// Handled false declines and hands the choice to the host's own selector; it
-// is the only answer that cannot change routing. With Handled true, AuthID
+// Handled false declines and hands the choice to the next scheduler plugin
+// (host 8.1.1+), or to the host's own selector once none is left; it is the
+// only answer that cannot change routing. With Handled true, AuthID
 // must name a candidate from the request or DelegateBuiltin must name a
 // built-in scheduler, or the host logs the response as invalid and falls back
 // (internal/pluginhost/scheduler.go:26). Returning an error envelope instead

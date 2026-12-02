@@ -149,6 +149,6 @@ starts with none.
 
 When no seat is eligible, a conversation still gets one stable seat: first one
 Anthropic has neither refused nor reported full, then the one with the fewest
-live conversations. A request with no session id and no eligible seat goes to
-the host's own selector. A request the host pins to one seat leaves its
-conversation's binding alone.
+live conversations. A request with no session id and no eligible seat is
+declined, and the host routes it as it would without the plugin. A request the
+host pins to one seat leaves its conversation's binding alone.

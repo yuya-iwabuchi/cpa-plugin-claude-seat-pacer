@@ -17,7 +17,8 @@ type Config struct {
 	Priority int  `yaml:"priority" json:"priority"`
 
 	// Providers limits which upstream providers the plugin governs. A request
-	// for any other provider is declined so the host's own selector runs.
+	// for any other provider is declined, so the host routes it as it would
+	// without this plugin.
 	Providers []string `yaml:"providers" json:"providers"`
 	// Models limits which models the plugin governs. Empty governs all.
 	Models []string `yaml:"models" json:"models"`

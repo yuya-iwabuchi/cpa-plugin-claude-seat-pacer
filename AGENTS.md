@@ -83,7 +83,8 @@ the run. Do not remove that test.
   host callback, and the server stops passing its own log lines to the host
   once it starts closing.
 - **Never return an error envelope from `scheduler.pick`.** It hard-fails the
-  request with no fallback to the host's selector. `Handled: false` is the safe
+  request with no fallback to another scheduler plugin or the host's
+  selector. `Handled: false` is the safe
   decline and the answer to anything the plugin is unsure about;
   `runtime.Degrade` gives each method its least damaging failure.
 - **`pick` is called concurrently with no serialization.** Config is held in an
@@ -130,8 +131,19 @@ the run. Do not remove that test.
   that a usage read no longer reports, at most once per refusal span. An
   older host answers `unsupported host callback`, and the status page warns
   instead.
-- **Only one scheduler plugin is ever consulted**: the first non-fused one by
-  plugin priority, then id.
+- **The host asks scheduler plugins in order, and a decline falls through.**
+  It orders the non-fused scheduler plugins by plugin `priority`, highest
+  first, then by id. Host 8.1.1+ (`Host.PickAuth` in
+  `internal/pluginhost/scheduler.go`) asks each in turn: a plugin that answers
+  `Handled: false`, or one whose `Handled: true` answer is invalid, passes the
+  request to the next, minus the `ExcludeCandidates` every earlier decline
+  named, and the host's own selector runs only after every one declines. An
+  error from any of them ends the pick there. `SchedulerWantsAcrossPriorities`
+  holds when any active scheduler plugin opts in. A host before 8.1.1 asks
+  only the first one and gives its decline to its own selector. So on 8.1.1+
+  this plugin's decline can reach another scheduler plugin before the
+  built-in selector, and a scheduler plugin ordered ahead of it can take a
+  Claude request, or narrow the candidates, before this plugin sees it.
 - **Home mode bypasses the scheduler hook entirely**, while
   `request.intercept_before` still runs. No field the plugin receives names the
   mode, so the status page cannot warn about it; the symptom is a decision log
