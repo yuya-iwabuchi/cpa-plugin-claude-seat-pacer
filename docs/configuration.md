@@ -33,7 +33,7 @@ plugins:
   that tier. Give the seats you want paced together the same `priority`; a
   seat on a lower priority takes requests only while no seat above it can
   take them.
-- On CLIProxyAPI 8.1.1 and newer, the plugin runs beside another scheduler
+- On CLIProxyAPI 8.1.1 and newer, the plugin can run beside another scheduler
   plugin, such as one for Codex accounts. The host asks scheduler plugins in
   order of their `priority` in `plugins.configs`, highest first, then by plugin
   id; each declines the requests it doesn't route, the next one gets them,

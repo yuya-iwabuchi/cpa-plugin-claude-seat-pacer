@@ -100,7 +100,9 @@ the run. Do not remove that test.
   Disabled, cooling, model-incompatible and already-tried credentials are gone
   before the plugin is asked, and lower tiers are never offered, so the plugin
   paces only across the seats sharing the highest usable `priority`; a lower
-  tier is a fallback the host reaches on its own. The status view applies the
+  tier is a fallback the host reaches on its own. On host 8.1.1+ the cap
+  applies to what earlier scheduler plugins' `ExcludeCandidates` leave, so
+  one that excludes every top-tier seat leaves this plugin the next tier. The status view applies the
   same filter where it can see it: `runtime.ApplyHostState` scores a seat the
   host has disabled, or holds in a credential-wide cooldown, as
   `not-a-candidate`, taking a cooldown to be credential-wide when it names no
@@ -138,8 +140,7 @@ the run. Do not remove that test.
   `Handled: false`, or one whose `Handled: true` answer is invalid, passes the
   request to the next, minus the `ExcludeCandidates` every earlier decline
   named, and the host's own selector runs only after every one declines. An
-  error from any of them ends the pick there. `SchedulerWantsAcrossPriorities`
-  holds when any active scheduler plugin opts in. A host before 8.1.1 asks
+  error from any of them ends the pick there. A host before 8.1.1 asks
   only the first one and gives its decline to its own selector. So on 8.1.1+
   this plugin's decline can reach another scheduler plugin before the
   built-in selector, and a scheduler plugin ordered ahead of it can take a

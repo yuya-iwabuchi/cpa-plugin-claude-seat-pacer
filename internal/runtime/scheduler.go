@@ -12,9 +12,9 @@ import (
 )
 
 // pickEnvelope answers scheduler.pick. It never returns an error: an error
-// envelope hard-fails the request with no fallback to the host's selector
-// (sdk/cliproxy/auth/conductor_selection.go:807), so even an undecodable
-// payload declines.
+// envelope hard-fails the request with no fallback to another scheduler plugin
+// or the host's selector (sdk/cliproxy/auth/conductor_selection.go:807), so
+// even an undecodable payload declines.
 func (p *Plugin) pickEnvelope(payload []byte) ([]byte, error) {
 	var req SchedulerPickRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
