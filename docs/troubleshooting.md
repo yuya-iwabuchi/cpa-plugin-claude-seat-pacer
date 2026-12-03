@@ -1,5 +1,10 @@
 # Troubleshooting
 
+Most problems show up first as a warning on the [status page](status-page.md).
+The entries below start from what you see.
+
+## Install and access
+
 **The host does not list the plugin.** Plugins are off by default: set
 `plugins.enabled: true` and point `plugins.dir` at the directory above
 `<goos>/<goarch>/`. The plugin id comes from the library filename minus
@@ -7,11 +12,15 @@ its extension and `-v<version>`, and the config block, routes and history
 directory all carry it, so keep the library's file name.
 
 **An Intel Mac host crashes or logs `cliproxy_plugin_init returned 1`.**
-A library older than v0.2.1 shares the host's Go runtime state on Intel Macs
-and corrupts it. Update the plugin. Any other Go plugin built with stock Go
-does the same, and two plugins built with the same slot patch collide with
-each other, so an Intel host runs this plugin beside no other Go plugin of
-either kind.
+Either the plugin is older than v0.2.1, which corrupts the host's Go runtime
+on Intel Macs, so update it, or another Go plugin is loaded beside this one,
+which an Intel host cannot run; remove one of them.
+[Install](install.md#other-ways-to-install) says why.
+
+**The page says the management API is off (HTTP 404).** The host serves the
+management API only once `management.secret-key` is set
+(`remote-management.secret-key` before 8.0). Set it, restart the host, and
+enter that key on the page.
 
 **The page keeps asking for the key.** The key is kept per browser tab. A 401
 means the host did not accept the key; a 403 names its reason, either remote
@@ -19,20 +28,58 @@ management being off for a connection from another machine, or the address
 being locked out for 30 minutes after five failed tries, a lock the Management
 Center shares.
 
-**The page says the management API is off (HTTP 404).** The host serves the
-management API only once `management.secret-key` is set
-(`remote-management.secret-key` before 8.0). Set it, restart the host, and
-enter that key on the page.
+**`history.json` shows up under Auth Files.** The host loads every `.json`
+file under its auth directory as a credential, and the plugin's data
+directory sits there by default. It is the plugin's history, not a
+credential; deleting it there deletes the history.
+
+## Configuration
+
+**The page warns that the plugin is disabled.** Either the block sets
+`enabled: false`, or it does not parse, which loads the plugin disabled with
+defaults; the host log carries the parse error. Fix the YAML; the host applies
+the fix live, without a restart. A `pace.points` written as one string rather
+than a YAML list does this too.
+
+**The page warns about a setting.** A value past its upper bound runs at the
+bound, a `max-staleness` under twice `poll-interval` runs at twice it, a
+`usage-url` that is not Anthropic or loopback runs at the default, a
+`points` list the plugin cannot use runs the linear plan, and a dotted key
+that disagrees with its nested twin wins over it. `affinity.override-threshold`
+and `pace.hysteresis-margin` are no longer settings and only raise a warning;
+remove them. The warning names the key; [Configuration](configuration.md) has
+the bounds.
+
+## Routing
+
+**The routing log stays empty under live traffic.** The plugin is never asked
+to pick. Either the host runs in home mode, which skips scheduler plugins
+entirely, or another scheduler plugin ranks first: the host consults only one,
+the first by plugin priority, then id. Nothing the plugin receives says which,
+so the page cannot warn about it.
 
 **Every new conversation lands on one seat.** Either that seat is alone on the
-top `priority` tier, or the other seats on its tier, or every seat on the tiers
-above it, are unavailable to the host or refused upstream. The status page
-warns which, and names the seats when it is the tier layout. It can also be by
-design: a boosted seat ranks ahead of every other until its boost ends, a seat
-with no weekly cap on the model ranks ahead of every seat with one that is not
-boosted, and a seat with no 5-hour limit is the only one with room while the
-others wait out a full 5-hour window. The Seats chart lists every live boost
-under it, and Current window shows the rest.
+top `priority` tier, or the other seats on its tier, or every seat on the
+tiers above it, are unavailable to the host or refused upstream. The status
+page warns which, and names the seats when it is the tier layout. It can also
+be by design: a boosted seat ranks ahead of every other until its boost ends,
+a seat with no weekly cap on the model ranks ahead of every capped seat that
+is not boosted, and a seat with no 5-hour limit is the only one with room
+while the others wait out a full 5-hour window. The Seats chart lists every
+live boost under it, and Current window shows the rest.
+
+**A seat shows as ineligible.** The page gives the reason on its row:
+
+- **full** or **refused**: Anthropic reports the window full or refused a
+  request on it. The seat comes back at the window's reset, or earlier if a
+  later reading shows room.
+- **not read yet**, **usage read failing** or **reading too old**: the plugin
+  has no reading for the seat, or none newer than `max-staleness`. Check the
+  poll warning for why, then wait one `poll-interval` or press Sync now.
+- **no window applies**: the seat's windows cap other model families only.
+- **bad reading**: the usage endpoint reported a value that is not a number.
+- **held by host** or **host disabled**: the host has the seat in a cooldown
+  that covers every model, or disabled.
 
 **A seat whose quota came back early still gets no requests.** The host keeps
 the cooldown from the 429 the seat had until the reset that 429 named. When
@@ -46,10 +93,7 @@ page does not mention, reset the seat with `POST /v0/management/reset-quota
 `routing.cooldown.save-cooldown-status` (`save-cooldown-status` before 8.0) is
 on.
 
-**Seats show as ineligible.** Their reading is missing, older than
-`max-staleness`, or has never succeeded. The page names the reason per seat
-and carries the poll error; wait one `poll-interval` or click Sync now on the
-status page.
+## Usage reads
 
 **The page warns that the usage endpoint is throttled.** The endpoint limits
 how often one caller reads it, across every seat at once, so a sweep that
@@ -58,6 +102,41 @@ routes on it until it is older than `max-staleness`; the next poll reads
 again. A `poll-interval` shorter than the default, or Sync now pressed
 repeatedly, makes this more likely.
 
-**The config block seems ignored.** A block that does not parse loads the
-plugin disabled with defaults, and the page warns that the plugin is disabled.
-Fix the YAML; the host applies the fix live, without a restart.
+**The page warns that a quota poll is failing.** The warning names the seat
+and a category:
+
+- `auth`: Anthropic refused the seat's token (401). A seat whose login has
+  expired gets a login card instead; see below.
+- `forbidden`: the seat's account has no access to the usage endpoint (403).
+- `rate-limited`: the throttle above, on a seat that has no reading to fall
+  back on yet.
+- `transport` or `timeout`: the host could not reach Anthropic, as behind a
+  VPN, proxy or DNS problem. Every seat usually shows it at once.
+- `bad-status`, `bad-json` or `oversize`: the endpoint answered with
+  something the plugin could not read. It retries at the next poll.
+
+A busy seat stays eligible through failing reads, because the headers on its
+responses keep its reading fresh; an idle one goes stale.
+
+**The page warns that the credential listing is failing.** The host could
+not list its credentials, or listed no Claude credential, as when its auth
+directory is unreadable or holds no Claude login yet. The plugin keeps its
+seats' last readings and tries again shortly.
+
+## Logins
+
+**A seat reads "login expired", or a card says "login failing".** The seat needs a
+new Claude login. Use the card's **Log in** button, or
+`cliproxyapi -config <the host's config> -claude-login` on the host. [Status
+page](status-page.md#warnings-and-logins) explains each card.
+
+**Every seat shows an overdue renewal at once.** The host most likely cannot
+reach Anthropic; the logins are fine and renew once it can.
+
+## Local API
+
+**The page warns "local API not served".** The plugin could not bind
+`api.sock`. Typical causes: the socket's path is longer than 103 bytes, which
+a long home directory can cause; the data directory belongs to another user;
+or another process already serves on that path. The plugin tries again on its
+next usage read. [Local API](local-api.md) covers turning it on.

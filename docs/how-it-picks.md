@@ -1,154 +1,197 @@
 # How it picks
 
 Every new conversation goes to the eligible seat furthest behind its weekly
-plan, and then stays on that seat. Seats with no weekly cap on the requested
-model go first, after any boosted seat, paced against their 5-hour window
-instead.
+plan, and then stays on that seat. A boosted seat goes ahead of the ranking,
+and so does a seat with no weekly cap on the requested model, which is paced
+against its 5-hour window instead.
 
-Each weekly window's plan rises from nothing at the window's start. At the
-default `landing-target: 1.10` on the linear shape it reaches the full quota
-about nine-tenths of the way through the week, and keeps rising to 110% at the
-reset. Any quota a seat still holds near its reset puts it behind its plan, at
-1.10 or at 1.0, and past full the gap keeps growing as the reset nears, so a
-seat with a little left that expires in hours goes ahead of a mid-week seat
-further behind. `hold-at-full: true` holds the plan at 100% instead, which
-scores a seat past that point by the quota it has left. A full seat is
-ineligible either way. How far behind a
-seat is counts the all-models weekly window in full and a model-family window
-at half. On a seat with a weekly cap, the 5-hour window can make it
-ineligible but carries no weight by default: it resets several times a day and
-nothing in it carries over.
+## The plan
 
-`shape: points` draws the plan through points of your own instead, for
-example `points: ["0:0", "3:30", "5:100 straight", "7:110 straight"]`. Each
-is a day of a 7-day week and the share of the quota the plan reaches by then,
-and the curve runs into each point smoothly, in a straight line, as a step
-that holds the earlier value until the point, or bent toward a guide:
-`"5:100 via 4:20"` bends the stretch into day 5 toward day 4 at 20%, and
-`pull 2` after the guide draws it closer (from 0.1, nearly straight, to 10;
-1 when left out). A guide lies inside the box its stretch's two points span,
-so the plan still never falls. A 5-hour window follows the
-same curve scaled to its length. Days rise from point to point and the plan
-never falls; a curve that starts after day 0 starts there at 0%, and one that
-stops before day 7 holds its last value to it. A curve holds at most 16
-points, counting the ends the plugin adds, and reaches at most 400%. The
-landing and `hold-at-full` do not apply: the last point is the landing, and a
-flat run at 100% holds. A list that is empty, breaks any of these rules,
-names a day past 7, starts above 0% on day 0 or has an entry the plugin cannot
-read runs the linear curve and raises a warning on the status page. `points`
-must be a YAML list: a single string, such as `"0:0, 7:110"`, fails the whole
-block's parse like any value of the wrong type, and the plugin stays off with
-a warning in the host log.
+Each weekly window gets a plan: how much of the quota the seat should have
+used by now. On the default linear shape the plan rises from nothing at the
+window's start, reaches the full quota about nine-tenths of the way through
+the week (about 15 hours before the reset), and keeps rising to 110% at the
+reset (`landing-target: 1.10`).
 
-Sending everything to the seat that resets soonest looks only at the clock: it
-keeps feeding a nearly spent seat while one with most of its week unused
-waits. A fixed usage cutoff looks only at the meter, and wastes whatever sits
-above the cutoff. A plan per weekly window weighs both. It says how much a
-seat should have used by now, and the seat furthest behind its plan is the
-one most at risk of reaching its reset with quota left.
+A seat's **cost** on the status page is how far ahead of its plan it is,
+negative while it is behind, and the lowest cost takes the next new
+conversation. The cost counts the all-models
+weekly window in full and, for a model with a weekly window of its own (Fable,
+say), that window at half. On a seat with a weekly cap, the 5-hour window can
+make the seat ineligible but carries no weight by default: it resets several
+times a day and nothing in it carries over.
 
-The defaults suit my pool: each seat's plan reaches full quota about 15 hours
-before its reset. Set `landing-target: 1.0` to plan each seat to finish at its
-reset instead. For an even spread, disable the plugin; the host's own strategy,
+The plan rising past 100% is deliberate. Any quota a seat still holds near
+its reset puts it behind its plan, and past full the gap keeps growing as the
+reset nears, so a seat with a little left that expires in hours goes ahead of
+a mid-week seat further behind. `landing-target: 1.0` plans each seat to
+finish exactly at its reset instead, and `hold-at-full: true` holds the plan
+at 100% once it gets there. A full seat takes nothing either way.
+
+Why a plan rather than a simpler rule: sending everything to the seat that
+resets soonest looks only at the clock, and keeps feeding a nearly spent seat
+while one with most of its week unused waits. A fixed usage cutoff looks only
+at the meter, and wastes whatever sits above the cutoff. A plan weighs both,
+and the seat furthest behind it is the one most at risk of reaching its reset
+with quota left.
+
+The plan's shape is yours to change: `power` and `sigmoid` curves, or a curve
+through points of your own (`shape: points`). The status page's **Tune the
+plan** fold edits the curve on the chart and previews the new ranking before
+it saves; [Configuration](configuration.md#a-plan-of-your-own) gives the
+syntax. For an even spread, disable the plugin: the host's own strategy,
 round-robin by default, takes over.
 
-Some seats, including some Team seats, report no all-models weekly window, only
-a 5-hour window and a Fable weekly window. On a model outside Fable such a seat
-has no weekly cap: its 5-hour window is its only quota, and it resets several
-times a day. Every eligible seat with no weekly cap goes ahead of every seat
-with one that is not boosted, and a seat with a weekly cap that is not boosted
-takes a new conversation for that model, other than a subagent joining its
-parent's seat, only while no seat without one can. Once a seat with no weekly
-cap has room again after its 5-hour reset, new conversations go back to it, and
-a conversation already bound to a seat with a weekly cap stays there. Among
-seats with no weekly cap, the one furthest behind its plan on the 5-hour window
-goes first, whatever the weights; a seat whose 5-hour window has not opened yet
-is neither behind nor ahead of its plan. On Fable these seats have a weekly cap
-like any other and are paced the usual way. No setting controls this: it
-follows each seat's latest readings, so a seat whose usage read or responses
-report an all-models weekly window is paced like any other, and a pool in which
-every seat has a weekly cap on the requested model is ranked on its weekly
-pacing alone.
+## Who goes first
 
-A seat whose usage read reports weekly windows and no 5-hour window, as a plan
-with no 5-hour limit does, has no 5-hour limit to gate it. It is ranked on its
-weekly windows alone, so it stays eligible while seats with a 5-hour limit wait
-out a full one, though a seat with no weekly cap on the model, or a boosted
-seat, still goes first.
-With a `session-weight` above 0, the seats it is compared with carry a 5-hour
-term it does not. A refusal of the 5-hour window it had before ends at the
-first read that no longer reports the window, and the plugin then ends the
-host's cooldown from that refusal as it does after an early reset.
+Among the eligible seats on the tier the host offers:
 
-You can boost a seat from the arrow (⤒) at the end of its row on the Seats
-chart, which shows when you point at the row: for an hour, for four hours,
-until its reset, or until you clear it. Of the windows the seat's latest
-reading names a reset for, that reset is the all-models weekly window's, else
-the soonest of its model-family weekly windows', else the 5-hour window's
-while it lies ahead. The menu says "until its weekly reset" or "until its
-5-hour reset" to match, and greys the option out on a seat whose reading names
-no such reset. A weekly reset the reading names as passed counts as the next
-reset on its weekly cycle, whole weeks after it. While a boost lasts, the
+1. A **boosted** seat, until its boost ends.
+2. A seat with **no weekly cap** on the requested model.
+3. Every other seat, lowest cost first.
+
+A subagent joining its parent's seat skips the ranking altogether; see
+[Keeping a conversation on its seat](#keeping-a-conversation-on-its-seat).
+
+### Seats with no weekly cap
+
+Some seats, including some Team seats, report no all-models weekly window,
+only a 5-hour window and a Fable weekly window. On a model outside Fable such
+a seat has no weekly quota to lose: its 5-hour window is its only quota, and
+it comes back several times a day. Every eligible seat with no weekly cap
+goes ahead of every capped seat that is not boosted, so a capped seat takes a
+new conversation for that model only while no uncapped seat can. Once an
+uncapped seat has room again after its 5-hour reset, new conversations go
+back to it; a conversation already bound to a capped seat stays there.
+
+Among uncapped seats, the one furthest behind its plan on the 5-hour window
+goes first, whatever the weights. A seat whose 5-hour window has not opened
+yet is neither behind nor ahead. On Fable these seats have a weekly cap like
+any other and are paced the usual way.
+
+No setting controls this. It follows each seat's latest usage read: a seat
+whose read or responses report an all-models weekly window is paced like any
+other, and a seat the plugin knows only from response headers is always
+treated as capped.
+
+### Plans with no 5-hour limit
+
+A seat whose usage read reports weekly windows and no 5-hour window, as a
+plan with no 5-hour limit does, is ranked on its weekly windows alone. It
+stays eligible while seats with a 5-hour limit wait out a full one. With a
+`session-weight` above 0, the seats it is compared with carry a 5-hour term it
+does not. A refusal of the 5-hour window it had before ends at the first read
+that no longer reports the window, and the plugin then ends the host's
+cooldown from that refusal as it does after an early reset.
+
+## Boosts
+
+Boost a seat from the arrow (⤒) at the end of its row on the status page's
+Seats chart, which shows when you point at the row: for an hour, for four
+hours, until its reset, or until you clear it. While a boost lasts, the
 boosted seat takes every new conversation it is eligible for, other than a
-subagent joining its parent's seat, ahead of seats with no weekly cap and of
-the pace ranking. Two boosted seats are ranked against each other as
-usual. A boost moves no conversation that is already bound, and it never makes
-an ineligible seat eligible: a full or refused seat takes nothing, boosted or
-not. It also works only among the seats the host offers, which are the ones on
-the highest `priority` in use. Boosts, and the ones that have ended, are kept
-in `boosts.state` beside the history file, so they survive a plugin update or
-a host restart.
+subagent joining its parent's seat. Two boosted seats are ranked against each
+other as usual, and setting a new boost on a seat replaces its live one.
 
-A seat is ineligible when:
+"Until its reset" means the all-models weekly reset, else the soonest of the
+seat's model-family weekly resets, else its 5-hour reset while one lies
+ahead; the menu names which, and greys the option out when the seat's reading
+names none. A weekly reset the reading names as passed counts as the next
+reset on its weekly cycle, whole weeks after it.
 
-- Anthropic has refused a request on a window covering the requested model's
-  family,
+A boost moves no conversation that is already bound, and it never makes an
+ineligible seat eligible: a full or refused seat takes nothing, boosted or
+not. It also works only among the seats the host offers, which are the ones
+on the highest `priority` in use. Boosts, live and ended, are kept in
+`boosts.state` and survive a plugin update or host restart; a seat's boosts
+are dropped once two host listings in a row leave the seat out.
+
+## When a seat is ineligible
+
+A seat takes no new conversation for a model when:
+
+- Anthropic has refused a request on a window covering the model's family,
 - such a window reads full, or not as a number,
-- no window covers the requested model's family,
-- its usage read has never succeeded, or
-- its reading is older than `max-staleness`.
+- no window covers the model's family,
+- the plugin has no reading for it at all: no usage read has succeeded and no
+  response has reported its windows, or
+- its reading is older than `max-staleness` (15 minutes by default).
 
-A seat's reading comes from two sources. The usage endpoint reports each window
-the seat has: the 5-hour window, the weekly all-models window and each model
-family's weekly window; the plugin reads it every `poll-interval`, two minutes
-by default, and again a few seconds after each reset. Between reads, the
-rate-limit headers on every completed response update the 5-hour, weekly and
-Fable weekly windows and record any refusal, so the seat taking new
-conversations closes its gap as it works, and once another seat outranks it,
-new conversations go there. A seat refused or full on a window takes no new
-conversation for the models that window caps while another seat has room, until
-a later reading shows room on it.
+A seat refused or full on a window takes no new conversation for the models
+that window caps until a later reading shows room on it.
 
-CLIProxyAPI's own session affinity never binds a conversation a plugin routes,
-so the plugin binds each one itself. A subagent on the same model with no
-live binding of its own joins its parent's seat, even a full one, unless that
-seat has refused the model. Once bound, it keeps its own seat like any
-conversation, even after its parent moves.
+## Where the readings come from
 
-Once bound, a conversation:
+The plugin sends no probe requests. A seat's reading comes from two sources:
+
+- **The usage endpoint.** It reports each window the seat has: the 5-hour
+  window, the all-models weekly window and each model family's weekly window,
+  plus any limit resets the seat holds. The plugin reads it for every seat
+  each `poll-interval` (two minutes by default), again a few seconds after
+  each reset, and when you press Sync now on the status page.
+- **Response headers.** The rate-limit headers on every response your own
+  requests get update the 5-hour, weekly and Fable weekly windows and record
+  any refusal. The seat taking new conversations closes its gap as it works,
+  and once another seat outranks it, new conversations go there.
+
+Because headers count as a reading, a busy seat stays fresh even while its
+usage reads fail; an idle one goes stale after `max-staleness`. The usage
+endpoint limits how often one caller reads it, and a throttled sweep keeps
+each seat's last reading until the next poll.
+
+When a seat's quota comes back early, through a limit reset or a plan change,
+the host may still hold it in the cooldown from the refusal it had. On host
+8.0.12 and newer the plugin ends that cooldown once a usage read shows the
+quota back; on an older host the status page warns instead, and
+[Troubleshooting](troubleshooting.md) has the workaround.
+
+## Keeping a conversation on its seat
+
+CLIProxyAPI's own session affinity never binds a conversation a plugin
+routes, so the plugin binds each one itself.
+
+**What counts as a conversation.** The plugin takes the first of: Claude
+Code's `X-Claude-Code-*` session headers; a `Session-Id`, `X-Session-Id`,
+`X-Conversation-Id` or `X-Thread-Id` header; the session id in the body's
+`metadata.user_id`; another id field in the body; and finally a digest of the
+system prompt's cache breakpoints and the first message. Subagents are
+recognised from Claude Code's agent headers or from the agent ids in
+`metadata.user_id`.
+
+**Subagents.** A subagent on the same model with no live binding of its own
+joins its parent's seat, even a full one, unless that seat has refused the
+model. Once bound, it keeps its own seat like any conversation, even after
+its parent moves.
+
+**Once bound, a conversation:**
 
 - stays on its seat while the host still offers it, even when another seat is
-  further behind or its own runs out, because the cache hit is worth more than
-  the rebalance;
+  further behind or its own runs out, because the cache hit is worth more
+  than the rebalance;
 - moves when a request on its seat fails, a refusal included, and the host
   retries it on another seat, since the retry no longer offers the failed one;
 - otherwise moves after a refusal for its model only when another seat can
   take that model;
 - loses its binding once neither it nor, with `affinity.subagents` on, its
-  subagents on the same model have sent a request for `affinity.ttl`: the
-  binding stops counting as live at once and is cleared after the next
-  background poll.
+  subagents on the same model have sent a request for `affinity.ttl` (an hour
+  by default).
 
 Bindings are per model, so a conversation that switches model is placed
-separately for the new one. With `affinity.persist` on, the default, they
-outlast a new plugin version and a host restart: the plugin saves the live ones
-when the host stops it and reads them back when it starts. After a host
-exits without stopping the plugin, the plugin restores only what the last stop
-saved, and a change to `affinity.ttl` or `max-sessions` while the plugin runs
-starts with none.
-
-When no seat is eligible, a conversation still gets one stable seat: first one
-Anthropic has neither refused nor reported full, then the one with the fewest
-live conversations. A request with no session id and no eligible seat goes to
-the host's own selector. A request the host pins to one seat leaves its
+separately for the new one. A request the host pins to one seat leaves its
 conversation's binding alone.
+
+**Across updates and restarts.** With `affinity.persist` on, the default, the
+plugin saves the live bindings when the host stops it and reads them back
+when it starts, so a new plugin version or a host restart moves no
+conversation. Bindings idle past `affinity.ttl` by then are dropped. After a
+host exits without stopping the plugin, only what the last stop saved comes
+back, and a change to `affinity.ttl` or `max-sessions` while the plugin runs
+starts afresh: each open conversation gets a new pick, and those that land
+on another seat lose their cache once.
+
+## When no seat is eligible
+
+A conversation still gets one stable seat: first one Anthropic has neither
+refused nor reported full, then the one with the fewest live conversations. A
+request with no conversation id and no eligible seat goes to the host's own
+selector.

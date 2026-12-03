@@ -42,7 +42,7 @@ all optional:
 |---|---|
 | `session` | A Claude Code session id, at most 128 bytes; a longer one is a 400. The answer's `binding` names the seat that session is on. |
 | `model` | The model the seats are scored for. A bracketed suffix such as `[1m]` is dropped, as Claude Code drops it from its requests. With no model, the model the plugin last routed, or `claude-opus-5` before its first request. |
-| `since` | An RFC 3339 instant within the last 8 days. Each window then carries `used_since`. Write a `+` offset as `%2B`. |
+| `since` | An RFC 3339 instant within the last 8 days. Each window then carries `used_since`. |
 | `since_five_hour` | The same, for the 5-hour window in place of `since`. |
 
 A `since` or `since_five_hour` that is not such an instant is ignored, and the

@@ -17,10 +17,10 @@ source to add.
 3. Click Update when a new release shows as one, within about an hour of its
    publication.
 
-If you installed it from the author's
-[registry](https://github.com/yuya-iwabuchi/cpa-plugin-registry) before it
-joined the official store, it keeps updating from there as long as that
-registry stays in your plugin sources. Moving to the official store means
+An install from the author's
+[registry](https://github.com/yuya-iwabuchi/cpa-plugin-registry), made before
+the plugin joined the official store, keeps updating from there while that
+registry stays in your plugin sources. Moving it to the official store means
 deleting the plugin in the Management Center, which drops its saved settings
 and needs a host restart while the plugin is loaded, then installing it again.
 
@@ -35,9 +35,11 @@ Download your platform's zip from the [latest
 release](https://github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/releases/latest)
 and put the library in `~/.cli-proxy-api/plugins/<goos>/<goarch>/`, keeping
 its file name. The libraries load on macOS 12, Windows 10, or Linux with glibc
-2.34, or newer: on Apple silicon Macs, Windows and Linux from v0.1.1, and on
-Intel Macs from v0.2.1. [SECURITY.md](../SECURITY.md) shows how to verify the
-zip.
+2.34, or newer. [SECURITY.md](../SECURITY.md) shows how to verify the zip.
+
+On an Intel Mac, the plugin cannot share the host with another Go plugin: the
+library is built to keep its Go runtime apart from the host's, and a second
+Go plugin, built either way, collides with it or with the host.
 
 Or build from source, with Go 1.25 and a C toolchain. On an Intel Mac the
 build first compiles a patched Go toolchain from source, which takes a few
