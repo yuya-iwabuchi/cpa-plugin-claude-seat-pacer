@@ -27,6 +27,12 @@ ahead of every other eligible seat for new conversations, other than a
 subagent joining its parent's seat, until it ends; it moves no bound
 conversation and never makes an ineligible seat eligible.
 
+An operator's ceiling (kept in the same store) makes a seat unusable for any
+request a window at or above it bears on: the seat starts no conversation,
+its bound conversations move, a subagent does not follow its parent there,
+and when no other candidate remains the pick declines with the capped seats
+in `ExcludeCandidates` rather than choose one.
+
 The preference is a policy, not a bug to fix: `LandingTarget` defaults above
 full on purpose, because weekly quota left at reset is lost. 1.0 removes only
 the extra lean that plans each seat to finish early; a seat still holding
@@ -92,8 +98,8 @@ the run. Do not remove that test.
   log lock internally; everything else mutable sits behind a mutex held only
   for field access and never across a host callback. The locks that
   serialize the poll loop's and the local API socket's start, stop and polls,
-  the boost store's `saveMu`, which serializes each boost change with its
-  file write, and `claimMu`, which runs one limit-reset claim at a time, are
+  the boost store's `saveMu`, which serializes each boost or ceiling change
+  with its file write, and `claimMu`, which runs one limit-reset claim at a time, are
   held across that work, host callbacks and bounded waits included; the pick
   never takes them.
 - **Candidates are pre-filtered and capped at the highest priority tier.**

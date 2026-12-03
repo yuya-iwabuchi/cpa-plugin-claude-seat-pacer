@@ -317,6 +317,7 @@ The routes sit under `/v0/management/plugins/claude-seat-pacer/`:
 | `GET status?model=<id>` | The full, unmasked status as JSON. |
 | `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. |
 | `POST page-boost?seat=<id>&span=<span>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`. |
+| `POST page-ceiling?seat=<id>&level=<level>` | Sets or clears a ceiling; `level` is a whole percent from `10` to `99`, or `off`. |
 | `POST page-reset?seat=<id>&grant=<grant id>&request=<request id>` | Uses one of the grant's resets and returns the endpoint's answer; the same request id gets the same answer, so a retry uses at most one reset. |
 | `POST page-reset?seat=<id>&check=1` | Reads the seat again, at most once every 15 seconds. |
 | `POST refresh` | Reads every seat now. |
