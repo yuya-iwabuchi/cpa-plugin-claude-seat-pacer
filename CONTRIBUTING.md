@@ -14,7 +14,7 @@ and whether a change is worth that review is settled in the issue first. A
 pull request with no issue behind it is closed. When an issue settles on a
 change you want to make, say so there and a pull request is arranged.
 
-The MIT licence permits a fork. When your needs diverge from this plugin's
+The MIT license permits a fork. When your needs diverge from this plugin's
 design, a fork is the intended path rather than a pull request that moves it.
 
 Report a vulnerability privately through the repository's Security tab rather
