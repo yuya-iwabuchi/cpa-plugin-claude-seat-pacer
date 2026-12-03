@@ -9296,12 +9296,12 @@ time[data-ts] { cursor: help; }
   }
 
   /* Where traffic goes while the plugin is switched off in the host config:
-     the host's own selector, which this page cannot see into. The bar says
+     the host, which this page cannot see into. The bar says
      so in the place a reader looks for the pick, so a ranking the plugin
      still computes is never mistaken for one it applies. */
   var DISABLED_TEXT = "plugin disabled · host routes every request";
   var DISABLED_TIP = "plugins.configs.claude-seat-pacer.enabled is false, or that block does not parse. " +
-    "The host routes every request by its own priority and binds nothing; this page still ranks the seats.";
+    "The host routes every request without this plugin, which binds nothing; this page still ranks the seats.";
 
   /* Where the next new conversation lands, one line per request family and
      every line named: scoring differs by family, so an unlabelled seat would

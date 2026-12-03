@@ -236,9 +236,10 @@ func (p *Plugin) Call(method string, payload []byte) (raw []byte, ok bool) {
 // Degrade is the answer for a method the plugin could not serve. It is per
 // method because an error envelope costs more than a decline on every hook the
 // host routes traffic through: scheduler.pick hard-fails the request with no
-// fallback to the host's own selector, an interceptor error makes the host drop
-// the whole response so the bridge headers are never cleared, and
-// management.handle turns into a 502. The default is an error envelope, which
+// fallback to another scheduler plugin or the host's own selector, an
+// interceptor error makes the host drop the whole response so the bridge
+// headers are never cleared, and management.handle turns into a 502. The
+// default is an error envelope, which
 // the host handles for the lifecycle methods and answers for
 // management.register by skipping the plugin's routes entirely, status page
 // included (internal/pluginhost/management.go:50-52).

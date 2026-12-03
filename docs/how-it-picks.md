@@ -193,5 +193,5 @@ on another seat lose their cache once.
 
 A conversation still gets one stable seat: first one Anthropic has neither
 refused nor reported full, then the one with the fewest live conversations. A
-request with no conversation id and no eligible seat goes to the host's own
-selector.
+request with no conversation id and no eligible seat is declined, and the host
+routes it as it would without the plugin.

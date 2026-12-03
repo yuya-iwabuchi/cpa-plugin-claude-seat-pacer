@@ -508,7 +508,8 @@ const (
 	// DecisionFailover rebinds because the bound credential is not among the
 	// candidates the host offered.
 	DecisionFailover = "failover"
-	// DecisionDeclined hands the choice back to the host's own selector.
+	// DecisionDeclined hands the choice back to the host, which offers it to
+	// the next scheduler plugin (8.1.1+) or its own selector.
 	DecisionDeclined = "declined"
 )
 

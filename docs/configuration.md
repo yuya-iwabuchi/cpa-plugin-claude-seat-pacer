@@ -33,6 +33,15 @@ plugins:
   that tier. Give the seats you want paced together the same `priority`; a
   seat on a lower priority takes requests only while no seat above it can
   take them.
+- On CLIProxyAPI 8.1.1 and newer, the plugin can run beside another scheduler
+  plugin, such as one for Codex accounts. The host asks scheduler plugins in
+  order of their `priority` in `plugins.configs`, highest first, then by plugin
+  id; each declines the requests it doesn't route, the next one gets them,
+  and the host's own selector routes what every one declines. This plugin
+  declines every provider outside `providers`, so the order matters only when
+  two scheduler plugins would both route the same request. Before 8.1.1 the
+  host asks only the first scheduler plugin in that order, and a second one
+  routes nothing.
 - A seat is named by its credential's `note` (set on the auth-file card in the
   Management Center, or as a `note` key in the file), or else by its account
   email, masked to `y…@example.com`.

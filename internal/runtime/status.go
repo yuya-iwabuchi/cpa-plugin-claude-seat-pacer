@@ -343,7 +343,7 @@ const ThrottleWarning = "usage endpoint throttled; seats keep their last reading
 func Warnings(enabled bool, configWarnings []string, listErr string, singleCandidateProviders []string, rows []model.AuthStatus, seats map[string]SeatWarningState) []string {
 	warnings := make([]string, 0, 4)
 	if !enabled {
-		warnings = append(warnings, "plugin is disabled by configuration; the host's own selector routes every request")
+		warnings = append(warnings, "plugin is disabled by configuration; the host routes every request without it")
 	}
 	warnings = append(warnings, configWarnings...)
 	if listErr != "" {

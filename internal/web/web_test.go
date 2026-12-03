@@ -1212,7 +1212,7 @@ func TestPublicTextKeepsPluginText(t *testing.T) {
 		"no session key; not bound",
 		"follows the parent session",
 		"provider claude: the host offers only seat-a (priority 10); the fallback tier (seat-b) takes no new conversation until the top tier runs out.",
-		"plugin is disabled by configuration; the host's own selector routes every request",
+		"plugin is disabled by configuration; the host routes every request without it",
 		"run with routing.session-affinity: false and quota.poll-interval at 2m",
 		"resets at 2026-09-04T15:04:05Z, 15:04 local",
 		"binding list truncated to 500 of 540 entries for this view",
