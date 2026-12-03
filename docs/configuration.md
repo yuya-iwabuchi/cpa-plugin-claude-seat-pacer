@@ -51,15 +51,16 @@ plugins:
 These keys go under `claude-seat-pacer:`. Every key is optional;
 `landing-target`, `affinity.ttl` and `poll-interval` are the ones worth tuning.
 The host applies changes live. Changing `affinity.ttl` or `max-sessions` while
-the plugin runs clears the bindings, costing each open conversation one
-prompt-cache miss. The pace settings can also be tried and saved from the
-status page's Tune the plan fold, which previews the ranking before it saves.
+the plugin runs clears the bindings: each open conversation gets a fresh pick,
+and one that lands on another seat loses its prompt cache once. The pace
+settings can also be tried and saved from the status page's Tune the plan
+fold, which previews the ranking before it saves.
 
 ```yaml
       providers: [claude]       # provider keys the plugin routes; others fall to the host
       models: []                # model ids the plugin routes; empty means all
       affinity:
-        enabled: true
+        enabled: true           # false picks every request afresh and binds nothing
         ttl: 1h                 # idle time before a conversation's binding expires
         subagents: true         # a subagent on the same model with no live binding joins its parent conversation's seat
         max-sessions: 65536     # bindings held before the least recently seen is dropped
@@ -78,7 +79,7 @@ status page's Tune the plan fold, which previews the ranking before it saves.
         poll-interval: 2m       # usage-endpoint read cadence; below 30s falls back to the default
         request-timeout: 10s    # one usage read; at most 1m
         max-staleness: 15m      # a reading older than this makes the seat ineligible; at least twice poll-interval
-        persist-history: true   # keep utilization history and last readings across host restarts
+        persist-history: true   # keep history.json (utilization history, last readings) across host restarts
         usage-url: https://api.anthropic.com/api/oauth/usage
       web:
         enabled: true           # serve the status page
@@ -96,13 +97,9 @@ receives every seat's token, so it must be `https` to `api.anthropic.com`, or
 status-page warning. Each read adds `cedar_ember=1` and `skip_spend=1` to
 the URL's query where it does not set them already, asking for the seat's
 limit resets and leaving out its spend. A reset used from the status page
-goes to the same host. Under `shape: points`, a `points`
-list the plugin cannot use runs the linear shape with a status-page warning: an empty list, an entry
-it cannot read, days that do not rise, a percent that falls, a day past 7, a
-start above 0% on day 0, more than 16 points counting the ends the plugin
-adds, a point above 400%, a guide into day 0 or outside its stretch's box, or
-a pull outside 0.1 to 10. A block that doesn't parse loads the plugin
-disabled, as does a `points` that is not a YAML list.
+goes to the same host. A block that doesn't parse loads the plugin disabled:
+the host log carries the parse error, and the status page says only that the
+plugin is disabled.
 `affinity.override-threshold` and `pace.hysteresis-margin` are no longer
 settings: a bound conversation stays on its seat however far another seat is
 behind its plan, and the status page warns while the block still sets either.
@@ -110,3 +107,50 @@ behind its plan, and the status page warns while the block still sets either.
 The Management Center saves each field as a top-level dotted key, such as
 `affinity.ttl: 2h`, which wins over the nested form. When the two disagree the
 status page names the dotted key; remove one.
+
+## A plan of your own
+
+`shape: points` draws the plan through points you choose. The status page's
+Tune the plan fold is the easy way to make one: drag points on the chart and
+it writes the list for you. By hand, it looks like this:
+
+```yaml
+      pace:
+        shape: points
+        points: ["0:0", "3:30", "5:100 straight", "7:110 straight"]
+```
+
+Each entry is `day:percent`: a day of a 7-day week and the share of the quota
+the plan reaches by then. A 5-hour window follows the same curve, scaled to
+its length. After the percent, say how the curve runs into the point:
+
+| Entry | Stretch into the point |
+|---|---|
+| `"5:100"` or `"5:100 smooth"` | a smooth curve that never overshoots its neighbours |
+| `"5:100 straight"` | a straight line |
+| `"5:100 step"` | holds the earlier value until day 5, then steps up |
+| `"5:100 via 4:20"` | bends toward day 4 at 20% |
+| `"5:100 via 4:20 pull 2"` | bends harder: pull runs from 0.1 (nearly straight) to 10, 1 when left out |
+
+A curve that starts after day 0 starts there at 0%, and one that stops before
+day 7 holds its last value to it. The last point is the landing, so
+`landing-target` and `hold-at-full` do not apply, and a flat run at 100%
+holds.
+
+The plugin runs the linear shape instead, with a status-page warning, when
+the list is empty or any entry breaks these rules:
+
+- days rise from point to point, and percents never fall;
+- no day is past 7, and no percent above 400;
+- the curve does not start above 0% on day 0;
+- at most 16 points, counting the ends the plugin adds;
+- each entry reads as the table shows;
+- a guide lies inside the box its stretch's two points span, and never on the
+  point at day 0;
+- an entry names a stretch kind (`smooth`, `straight`, `step`) or a guide,
+  not both;
+- a pull is from 0.1 to 10.
+
+`points` must be a YAML list. A single string, such as `"0:0, 7:110"`, fails
+the whole block's parse like any value of the wrong type, and the plugin stays
+off with a warning.

@@ -51,9 +51,9 @@ across a plugin update or host restart: for each, the provider, model,
 conversation key, credential id, when it was made and last used, and its hit
 count. A conversation key is a digest of the ids the client sends or of the
 conversation's opening, never the text itself. The file follows
-`affinity.persist`, not `persist-history`; with `affinity.persist` or
-`affinity.enabled` off, or a config block the plugin cannot parse, the plugin
-deletes it when the host next stops the plugin.
+`affinity.persist`, not `persist-history`; with the plugin, `affinity.persist`
+or `affinity.enabled` off, or a config block the plugin cannot parse, the
+plugin deletes it when the host next stops the plugin.
 
 `boosts.state` in the same directory keeps the live boosts and up to 64 ended
 ones per credential: for each, the credential id, its span, when it was set,
@@ -64,7 +64,10 @@ the next change, and reads as ended from when it ran out. The plugin deletes
 the file at a change that leaves no boost in it.
 
 Uninstalling the plugin leaves these files in place; delete the directory to
-remove them.
+remove them. The directory sits under the host's auth directory by default,
+and the host loads every `.json` file there as a credential, so `history.json`
+shows up in the Management Center's auth file list with provider "unknown".
+It holds no credential; deleting it there deletes the plugin's history.
 
 No token, refresh token or request body is ever logged, and an error that
 would carry a token is scrubbed first.

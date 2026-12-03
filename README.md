@@ -1,68 +1,87 @@
 # <img src="docs/logo.svg" width="28" height="28" alt=""> Claude Seat Pacer
 
-A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin for pooling several Claude subscriptions. It spends each seat's weekly quota before the reset instead of letting it lapse, and keeps each conversation on one seat so its prompt cache keeps hitting.
+**Spend every Claude seat's weekly quota before it resets, without breaking
+prompt caches.**
+
+A [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) plugin that
+picks which of your Claude logins (seats) takes each new conversation, and
+keeps it there.
+
+[Install](#install) · [How it decides](#how-it-decides) ·
+[Status page](#the-status-page) · [Docs](#documentation)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.png">
-  <img src="docs/hero-light.png" width="900" alt="Screenshot of the Claude Seat Pacer status page, showing the live bar naming the seat the next new conversation will land on, three seats with their rank and cost, the one taking the next conversation highlighted, and the Current window plot of 7d Standard with the cost-ordered seat list beside it.">
+  <img src="docs/hero-light.png" width="900" alt="Three seats on the status page. seat-1 is the next pick, 4.5 points behind its 7d Standard plan. seat-2 is 5.1 points ahead. seat-3 is full and takes no new conversations until it resets in under 12 hours.">
 </picture>
 
 ## Why
 
-A Claude subscription has weekly limits, and most plans add a 5-hour limit;
-weekly quota left at the reset is gone. More seats raise the ceiling, and
-CLIProxyAPI, a proxy that puts several subscription logins behind one API
-endpoint, makes pooling them easy. Its fill-first and round-robin strategies
-don't track how far each seat is into its week, though, so a seat can reach its
-reset with quota to spare while work goes to seats whose weeks have days left.
+Every seat's weekly quota resets on its own schedule, and whatever you haven't
+used by then is gone. CLIProxyAPI's round-robin and fill-first can't see that
+one seat resets tonight with 40% left while another has five days to go.
 
-Moving a conversation has a price too. Anthropic's prompt cache never crosses
-organizations, and a long conversation's input is nearly all cache reads, so a
-conversation moved to another seat pays full price for everything it has
-already sent.
+And you can't just move running conversations around. Most of a long
+conversation's input is cached, and the cache belongs to the seat's
+organization. Move a conversation to another organization and it pays full
+price for everything it has already sent.
 
-I run several Claude Code sessions at once across a few seats, and wanted a
-pick that spends every seat's week and never moves a conversation without a
-reason. This plugin is that pick.
+I run Claude Code on several seats and kept watching quota expire unused,
+so I wrote this.
 
-## How it works
+## How it decides
 
-- **Every seat gets a plan for its week.** The plan rises from nothing at the
-  window's start to the full quota a little before its reset. A seat resetting
-  in a day with 5% left is on track; one resetting in three days with 70% left
-  is behind.
-- **The seat furthest behind takes the next conversation.** A seat still
-  holding quota near its reset goes first, and one that just reset waits until
-  the others are closer to their plans. A seat with no weekly cap on the
-  model, whose 5-hour window is its only quota, goes ahead of them all unless
-  you boost another seat.
-- **Conversations stay on their seat.** Each conversation, and its subagents
-  on the same model, keeps its seat. It moves only if that seat refuses it,
-  fails a request or drops out of the host's rotation, or after an hour idle.
-- **It sends no probe requests.** Each seat's reading comes from Anthropic's
-  usage endpoint, read every two minutes, and from the rate-limit headers on
-  every response your own requests get. The usage read is its only request of
-  its own.
-- **It declines rather than breaks.** The pick reads memory only and never
-  fails a request. When it can't help, the host routes the request as it
-  would without the plugin.
+Each seat gets a plan for its week, and each new conversation goes to the seat
+with room that is furthest behind its plan. By default the plan is a straight
+line that reaches 100% at about day 6.4 of 7 and keeps climbing to 110% at the
+reset, so a seat still holding quota near its reset falls behind and gets
+picked sooner. Boosted seats go first. After them come seats with no weekly cap
+on the requested model, paced on their 5-hour window instead.
 
-## See the pool
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/current-window-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/current-window-light.png">
+  <img src="docs/current-window-light.png" width="780" alt="The Current window chart for 7d Standard: each seat's use this week against the plan line, which reaches 100% at day 6.4 and 110% at the reset. Below, seat-1 ranks first at 4.5 points behind and on course to leave 60% unused, seat-2 is 5.1 points ahead, and seat-3 is full.">
+</picture>
 
-The plugin adds a status page to the Management Center showing the next pick,
-every seat against its plan, each seat's limit resets, what one would give back
-and a dialog to use one, the live bindings and the routing log. Over time piles every seat's use into the pool's total and totals each day, so you can
-see whether the pool has enough seats.
+Here seat-1 is 4.5 points behind, so it gets the next conversation.
 
-<img src="docs/over-time-stacked.png" width="900" alt="The Over time chart in its Stacked form over two weeks of 7d Standard: three seats' use piled into the pool's total under the 300% line of what the pool holds, a bracket over each day with the pool's use, each seat's share inside its band, each band hatched where its seat was full, reset marks where a seat's band falls, and past now each band held until its seat's reset; beside it, what the pool has used of what it holds and what each reset brings back.">
+A conversation stays on its seat while it's active, unless that seat can't
+serve it. By default it keeps the seat through plugin updates and clean
+restarts. A new subagent joins its parent's seat when it can.
+
+The plugin sends no test prompts. It polls Anthropic's usage endpoint every two
+minutes by default and reads the rate-limit headers on your own responses, so
+a pick never waits on the network. [How it picks](docs/how-it-picks.md) covers
+the rest.
+
+## The status page
+
+The plugin adds a page to the Management Center that shows which seat is next
+and why. There you can:
+
+- reshape the plan with a preset or by dragging points, and see which seat
+  would go next before you save
+- boost a seat to the front of the queue
+- use a limit reset Anthropic has granted a seat
+- log a seat back in before its login runs out
+- see whether the pool has enough seats
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/plan-editor-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/plan-editor-light.png">
+  <img src="docs/plan-editor-light.png" width="780" alt="Tune the plan with an unsaved S-curve draft that spends slow at both ends and fastest midweek, full by day 6.4. The preview says the next Standard pick would be seat-2 instead of seat-1.">
+</picture>
+
+An S-curve draft would hand the next pick to seat-2 before you save.
 
 ## Install
 
-You need CLIProxyAPI 7.2.145 or newer; the plugin is tested against 7.3.10,
-7.3.15, 8.0.4, 8.0.13, 8.0.15, 8.0.20 and 8.0.35.
+You need CLIProxyAPI 7.2.145 or newer, with your Claude logins added to it.
 
-1. Turn plugins on and set a management key, which the status page asks for:
+1. Turn plugins on and set a management key for the status page. Keep any
+   key or plugin directory you already have:
 
    ```yaml
    management:
@@ -73,48 +92,44 @@ You need CLIProxyAPI 7.2.145 or newer; the plugin is tested against 7.3.10,
    ```
 
    Before CLIProxyAPI 8.0, `management` is `remote-management`.
-2. Install Claude Seat Pacer from the Plugin Store in the Management Center.
-   It loads without a restart.
-3. Keep the seats you want paced together on one `priority`. They share one
-   by default.
+2. If the key is new, restart CLIProxyAPI. Then install Claude Seat Pacer from
+   the Plugin Store in the Management Center. It loads without a restart.
+3. Open **Claude Seat Pacer** in the Management Center and enter the
+   management key. Start a new conversation through CLIProxyAPI and look for
+   **new pick** in the **Routing log**, with the seat that took it.
 
-Every setting has a default. [Configuration](docs/configuration.md) lists them,
-and [Install](docs/install.md) covers manual installs, building from source,
-updating and uninstalling.
+Nothing else needs setting up. The plugin paces the seats on CLIProxyAPI's
+highest `priority`, and seats share one priority until you set it
+([Configuration](docs/configuration.md)).
 
 ## Privacy
 
-The plugin sends each seat's token only to Anthropic's usage endpoint, and to
-its reset endpoint when you use a limit reset from the status page, or to a
-loopback host you set as `usage-url`, through the host's own HTTP client, and
-never logs a token or a request body. The status page masks email addresses,
-so it is safe to put on a screen. [Privacy and data](docs/privacy.md) covers
-what it stores.
+The plugin sends seat tokens to two places only: the usage endpoint on each
+poll, and the limit-reset endpoint when you use a reset. Both are on
+`api.anthropic.com` by default. The plugin never logs a token or a request
+body. The status page shows no data without the management key, and it masks
+emails. History, bindings and boosts stay in files on the host. See [Privacy
+and data](docs/privacy.md).
 
 ## Documentation
 
-- [How it picks](docs/how-it-picks.md): when a seat is eligible, how it is
-  ranked, and when a conversation moves.
-- [Status page](docs/status-page.md): every section of the page, and its
-  routes.
-- [Configuration](docs/configuration.md): every setting and its bounds.
-- [Install](docs/install.md): the Plugin Store, manual installs, building from
-  source, updating.
-- [Local API](docs/local-api.md): the seat a Claude Code session is on, for a
-  status line or a Claude Code mod.
-- [Privacy and data](docs/privacy.md): what the plugin sends, shows and
-  stores.
-- [Troubleshooting](docs/troubleshooting.md): the failures seen so far.
+- [How it picks](docs/how-it-picks.md)
+- [Status page](docs/status-page.md)
+- [Configuration](docs/configuration.md)
+- [Install](docs/install.md): manual installs and building from source
+- [Local API](docs/local-api.md): the seat a session is on, for a status line
+- [Privacy and data](docs/privacy.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Security](SECURITY.md): reporting a vulnerability, verifying a release
 
 ## Contributing
 
 Bug reports and questions go to
 [Issues](https://github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/issues).
-Open an issue before writing code; [CONTRIBUTING.md](CONTRIBUTING.md) has the
-policy, the build and the commit convention.
+Please open an issue before writing code, and see
+[CONTRIBUTING.md](CONTRIBUTING.md) for the build and commit conventions.
 
-## Licence
+## License
 
-MIT; see `LICENSE`. `NOTICE` carries the attribution for the CLIProxyAPI ABI
-types this plugin mirrors, and `THIRD_PARTY_NOTICES` the licences of the code
-the library links statically. Each release zip carries all three.
+MIT, see [LICENSE](LICENSE). Attributions are in [NOTICE](NOTICE) and
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
