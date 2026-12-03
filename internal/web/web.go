@@ -112,6 +112,16 @@ type Booster interface {
 	Unboost(authID string, now time.Time) bool
 }
 
+// Ceiler is what a Source implements to take the page's ceilings. A Source
+// that does not implement it answers every ceiling request 501.
+type Ceiler interface {
+	// SetCeiling sets the credential's ceiling to level, a fraction.
+	SetCeiling(authID string, level float64, now time.Time) (model.Ceiling, error)
+	// ClearCeiling clears the credential's ceiling and reports whether it had
+	// one.
+	ClearCeiling(authID string, now time.Time) bool
+}
+
 // Claimer is what a Source implements to use a seat's limit resets from the
 // page. A Source that does not implement it answers every reset request 501.
 type Claimer interface {
@@ -142,7 +152,8 @@ type Source interface {
 // NewHandler serves the app at app-relative paths: "/index.html" for the page,
 // "/api/status" for its data, which the plugin reaches from the page-status
 // management route, "/api/boost" for its boosts, which it reaches from the
-// page-boost management route, "/api/reset" for its limit resets, which it
+// page-boost management route, "/api/ceiling" for its ceilings, which it
+// reaches from the page-ceiling management route, "/api/reset" for its limit resets, which it
 // reaches from the page-reset management route, and "/api/seats" for one
 // conversation's seat, which the plugin serves only on its Unix socket and
 // cmd/webdev serves for its own fixtures. A bare "/" reaches it only from cmd/webdev:
@@ -169,6 +180,8 @@ func newHandler(src Source, key func() []byte) http.Handler {
 			serveStatus(w, r, src, key())
 		case "/api/boost":
 			serveBoost(w, r, src, key())
+		case "/api/ceiling":
+			serveCeiling(w, r, src, key())
 		case "/api/reset":
 			serveReset(w, r, src, key())
 		case "/api/seats":
@@ -269,6 +282,50 @@ func previewPace(raw string) (model.PaceConfig, bool, error) {
 	}
 	cfg.Normalize()
 	return cfg.Pace, true, nil
+}
+
+// serveCeiling sets or clears a ceiling on the seat the request names by its
+// published id: ?seat=<id>&level=<whole percent>, where level off clears it.
+// It answers the seat's ceiling with the seat named the same way, and null
+// once cleared.
+func serveCeiling(w http.ResponseWriter, r *http.Request, src Source, key []byte) {
+	if r.Method != http.MethodPost {
+		setCommonHeaders(w)
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	c, ok := src.(Ceiler)
+	if !ok {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this build takes no ceilings"})
+		return
+	}
+	now := time.Now()
+	seat := r.URL.Query().Get("seat")
+	authID := seatOf(src, key, seat, now)
+	if authID == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such seat"})
+		return
+	}
+	raw := r.URL.Query().Get("level")
+	if raw == "off" {
+		c.ClearCeiling(authID, now)
+		writeJSON(w, http.StatusOK, map[string]any{"seat": seat, "ceiling": nil})
+		return
+	}
+	pct, err := strconv.Atoi(raw)
+	level := float64(pct) / 100
+	if err != nil || !model.ValidCeilingLevel(level) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("level must be a whole percent from %.0f to %.0f, or off", model.CeilingMin*100, model.CeilingMax*100)})
+		return
+	}
+	ceiling, err := c.SetCeiling(authID, level, now)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	ceiling.AuthID = seat
+	writeJSON(w, http.StatusOK, map[string]any{"seat": seat, "ceiling": ceiling})
 }
 
 // serveBoost sets or clears a boost on the seat the request names by its
@@ -473,6 +530,11 @@ func reduceForPage(st model.Status, key []byte) model.Status {
 			boost := *a.Boost
 			boost.AuthID = a.AuthID
 			a.Boost = &boost
+		}
+		if a.Ceiling != nil {
+			ceiling := *a.Ceiling
+			ceiling.AuthID = a.AuthID
+			a.Ceiling = &ceiling
 		}
 		auths[i] = a
 	}
