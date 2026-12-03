@@ -391,10 +391,10 @@ func (f *fixture) applyCeiling(a *model.AuthStatus, modelID string) {
 		return
 	}
 	a.Ceiling = &c
-	if a.Score.Eligible && c.Reached(a.Snapshot.Windows, model.FamilyOf(modelID)) {
-		a.Score.Eligible = false
-		a.Score.Reason = model.ReasonCeiling
-	}
+	scored := []model.Score{a.Score}
+	pace.ApplyCeilings(scored, map[string]model.AuthSnapshot{a.Score.AuthID: a.Snapshot}, modelID,
+		func(string) (model.Ceiling, bool) { return c, true })
+	a.Score = scored[0]
 }
 
 // Boost boosts a fixture seat the way the plugin does, ending a reset span at

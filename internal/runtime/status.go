@@ -131,6 +131,12 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			Cache:    cache[id],
 			History:  p.quota.History(id, quota.HistoryPublishMax, now),
 		}
+		if c, ok := p.boosts.ceiling(id); ok {
+			row.Ceiling = &c
+			scored := []model.Score{row.Score}
+			pace.ApplyCeilings(scored, snapshots, modelID, func(string) (model.Ceiling, bool) { return c, true })
+			row.Score = scored[0]
+		}
 		if row.History == nil {
 			row.History = []model.WindowHistory{}
 		}

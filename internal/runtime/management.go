@@ -43,6 +43,9 @@ const (
 	// routePageBoost sets or clears a boost on the seat the page names by its
 	// published id, which only the status app can resolve.
 	routePageBoost = "/page-boost"
+	// routePageCeiling sets or clears a ceiling on the seat the page names by
+	// its published id.
+	routePageCeiling = "/page-ceiling"
 	// routePageReset uses one of a seat's limit resets, on the seat the page
 	// names by its published id.
 	routePageReset = "/page-reset"
@@ -51,6 +54,10 @@ const (
 // appBoostPath is where the status app answers routePageBoost inside the
 // plugin.
 const appBoostPath = "/api/boost"
+
+// appCeilingPath is where the status app answers routePageCeiling inside the
+// plugin.
+const appCeilingPath = "/api/ceiling"
 
 // appResetPath is where the status app answers routePageReset inside the
 // plugin.
@@ -116,6 +123,7 @@ func (p *Plugin) managementRegister(payload []byte) ([]byte, error) {
 		resp.Routes = append(resp.Routes,
 			ManagementRoute{Method: http.MethodGet, Path: prefix + routePageStatus, Description: "The status page's data. Takes ?model=<id>, ?sync=1 to read usage first, and ?preview=<pace block as JSON> to score draft pace settings."},
 			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageBoost, Description: "Boost or unboost a seat the status page names. Takes ?seat=<published id>&span=1h|4h|reset|cleared|off."},
+			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageCeiling, Description: "Set or clear a seat's ceiling the status page names. Takes ?seat=<published id>&level=<10-99>|off."},
 			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageReset, Description: "Use one of a limit-reset grant's resets on a seat the status page names. Takes ?seat=<published id>&grant=<grant id>&request=<request id>, or ?seat=<published id>&check=1 to read the seat again."})
 		resp.Resources = []ResourceRoute{
 			{Path: resourceBase + resourceIndexPath, Menu: menuLabel, Description: "Status page. Its data comes from " + prefix + routePageStatus + ", which needs the management key."},
@@ -169,7 +177,7 @@ func (p *Plugin) managementHandle(payload []byte) ([]byte, error) {
 	if method == "" {
 		method = http.MethodGet
 	}
-	want := map[string]string{routeStatus: http.MethodGet, routePageStatus: http.MethodGet, routePageBoost: http.MethodPost, routePageReset: http.MethodPost, routeRefresh: http.MethodPost, routeUnbind: http.MethodPost, routeSweep: http.MethodPost}[route]
+	want := map[string]string{routeStatus: http.MethodGet, routePageStatus: http.MethodGet, routePageBoost: http.MethodPost, routePageCeiling: http.MethodPost, routePageReset: http.MethodPost, routeRefresh: http.MethodPost, routeUnbind: http.MethodPost, routeSweep: http.MethodPost}[route]
 	switch {
 	case want == "":
 		return okEnvelope(jsonResponse(http.StatusNotFound, map[string]string{"error": "unknown path"}))
@@ -185,6 +193,8 @@ func (p *Plugin) managementHandle(payload []byte) ([]byte, error) {
 		return okEnvelope(p.serveResource(req, appStatusPath))
 	case routePageBoost:
 		return okEnvelope(p.serveResource(req, appBoostPath))
+	case routePageCeiling:
+		return okEnvelope(p.serveResource(req, appCeilingPath))
 	case routePageReset:
 		return okEnvelope(p.serveResource(req, appResetPath))
 	case routeRefresh:
@@ -226,7 +236,8 @@ func (p *Plugin) refreshTimeout() time.Duration {
 
 // serveResource hands a request to the status app at an app-relative path:
 // /index.html for the resource route, /api/status for routePageStatus,
-// /api/boost for routePageBoost and /api/reset for routePageReset. Without an
+// /api/boost for routePageBoost, /api/ceiling for routePageCeiling and
+// /api/reset for routePageReset. Without an
 // installed app it answers 503 rather than 404, whatever web.enabled says,
 // which tells an operator the build is missing its front end. With an app and
 // web.enabled off, none of these paths is declared and each answers 404,

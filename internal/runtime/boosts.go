@@ -16,8 +16,8 @@ import (
 )
 
 // boostsFileName is the file, beside the history file, that carries the live
-// and ended boosts from one run to the next. Its name does not end in .json for the
-// reason bindingsFileName's does not.
+// and ended boosts and the ceilings from one run to the next. Its name does
+// not end in .json for the reason bindingsFileName's does not.
 const boostsFileName = "boosts.state"
 
 // boostsFileVersion is the format of the boosts file; a file of another
@@ -31,6 +31,9 @@ type boostsFile struct {
 	// Ended is each credential's ended boosts, oldest first, keyed by
 	// credential id. A build that does not know the key ignores it.
 	Ended map[string][]model.BoostSpan `json:"ended,omitempty"`
+	// Ceilings is every credential's ceiling. A build that does not know the
+	// key ignores it.
+	Ceilings []model.Ceiling `json:"ceilings,omitempty"`
 }
 
 // ErrNoReset is the error Boost returns for a BoostReset span on a credential
@@ -40,20 +43,22 @@ var ErrNoReset = errors.New("the seat's reading names no reset")
 // ErrUnknownSpan is the error Boost returns for a span it does not name.
 var ErrUnknownSpan = errors.New("unknown boost span")
 
-// boostStore holds the live boosts, and the ended ones, by credential id. A
-// boost that runs out moves to the ended ones when the store next reads it.
-// It locks internally, so
-// a pick reads it without the plugin's mutex. saveMu is held across each
-// change and the file write that follows it, and across a restore, so the
-// file and the table never disagree once a change returns unless the write
-// failed, which unsaved records.
+// boostStore holds the live boosts, the ended ones and the ceilings, by
+// credential id. A boost that runs out moves to the ended ones when the store
+// next reads it. It locks internally, so a pick reads it without the plugin's
+// mutex. saveMu is held across each change and the file write that follows
+// it, and across a restore, so the file and the table never disagree once a
+// change returns unless the write failed, which unsaved records.
 type boostStore struct {
 	mu     sync.Mutex
 	boosts map[string]model.Boost
 	// ended holds each credential's ended boosts, oldest first, at most
 	// model.BoostsEndedMax of them.
 	ended map[string][]model.BoostSpan
-	// missed holds the boosted credentials the latest listing left out.
+	// ceilings holds each credential's ceiling.
+	ceilings map[string]model.Ceiling
+	// missed holds the credentials with a boost or a ceiling the latest
+	// listing left out.
 	missed map[string]struct{}
 	saveMu sync.Mutex
 	// unsaved marks a table the boosts file does not hold because its last
@@ -62,7 +67,7 @@ type boostStore struct {
 }
 
 func newBoostStore() *boostStore {
-	return &boostStore{boosts: make(map[string]model.Boost), ended: make(map[string][]model.BoostSpan)}
+	return &boostStore{boosts: make(map[string]model.Boost), ended: make(map[string][]model.BoostSpan), ceilings: make(map[string]model.Ceiling)}
 }
 
 // endLocked records b on authID as ended at t for the reason end, dropping
@@ -177,9 +182,57 @@ func (s *boostStore) table(now time.Time) ([]model.Boost, map[string][]model.Boo
 	return live, ended
 }
 
-// prune drops every boost, live or ended, on a credential that neither keep
-// nor the listing before it holds, the one listing's grace quota.Store.Prune
-// gives a credential's history, and reports whether it dropped any.
+// setCeiling records c, replacing any ceiling on its credential.
+func (s *boostStore) setCeiling(c model.Ceiling) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ceilings[c.AuthID] = c
+}
+
+// clearCeiling drops the ceiling on authID and reports whether there was one.
+func (s *boostStore) clearCeiling(authID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, ok := s.ceilings[authID]
+	delete(s.ceilings, authID)
+	return ok
+}
+
+// ceiling returns the ceiling on authID.
+func (s *boostStore) ceiling(authID string) (model.Ceiling, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.ceilings[authID]
+	return c, ok
+}
+
+// ceilingTable returns a copy of every ceiling by credential id.
+func (s *boostStore) ceilingTable() map[string]model.Ceiling {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]model.Ceiling, len(s.ceilings))
+	for id, c := range s.ceilings {
+		out[id] = c
+	}
+	return out
+}
+
+// ceilingList returns every ceiling, ordered by credential id.
+func (s *boostStore) ceilingList() []model.Ceiling {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]model.Ceiling, 0, len(s.ceilings))
+	for _, c := range s.ceilings {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].AuthID < out[j].AuthID })
+	return out
+}
+
+// prune drops every boost, live or ended, and every ceiling on a credential
+// that neither keep nor the listing before it holds, the one listing's grace
+// quota.Store.Prune gives a credential's history, and reports whether it
+// dropped any.
 func (s *boostStore) prune(keep map[string]struct{}) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -192,6 +245,7 @@ func (s *boostStore) prune(keep map[string]struct{}) bool {
 		if _, ok := s.missed[id]; ok {
 			delete(s.boosts, id)
 			delete(s.ended, id)
+			delete(s.ceilings, id)
 			dropped = true
 			return
 		}
@@ -203,17 +257,27 @@ func (s *boostStore) prune(keep map[string]struct{}) bool {
 	for id := range s.ended {
 		check(id)
 	}
+	for id := range s.ceilings {
+		check(id)
+	}
 	s.missed = missed
 	return dropped
 }
 
-// replace swaps the table for boosts and ended, moving a boost that ran out
-// by now to the ended ones.
-func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, now time.Time) {
+// replace swaps the table for boosts, ended and ceilings, moving a boost that
+// ran out by now to the ended ones and skipping a ceiling at a level an
+// operator cannot set.
+func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, ceilings []model.Ceiling, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.boosts = make(map[string]model.Boost, len(boosts))
 	s.ended = make(map[string][]model.BoostSpan, len(ended))
+	s.ceilings = make(map[string]model.Ceiling, len(ceilings))
+	for _, c := range ceilings {
+		if c.AuthID != "" && model.ValidCeilingLevel(c.Level) {
+			s.ceilings[c.AuthID] = c
+		}
+	}
 	for id, spans := range ended {
 		if id == "" || len(spans) == 0 {
 			continue
@@ -268,8 +332,38 @@ func (p *Plugin) Unboost(authID string, now time.Time) bool {
 	return ok
 }
 
-// pruneBoosts drops every boost on a credential absent from keep and from
-// the listing before it, and saves the table when it dropped one.
+// ErrCeilingLevel is the error SetCeiling returns for a level an operator
+// cannot set.
+var ErrCeilingLevel = errors.New("ceiling level out of range")
+
+// SetCeiling sets authID's ceiling to level, a fraction in whole percent
+// between model.CeilingMin and model.CeilingMax, and saves the table.
+func (p *Plugin) SetCeiling(authID string, level float64, now time.Time) (model.Ceiling, error) {
+	if !model.ValidCeilingLevel(level) {
+		return model.Ceiling{}, fmt.Errorf("%w: %v", ErrCeilingLevel, level)
+	}
+	c := model.Ceiling{AuthID: authID, Level: level, SetAt: now}
+	p.boosts.saveMu.Lock()
+	defer p.boosts.saveMu.Unlock()
+	p.boosts.setCeiling(c)
+	p.saveBoostsLocked(now)
+	return c, nil
+}
+
+// ClearCeiling clears authID's ceiling, saves the table, and reports whether
+// there was one.
+func (p *Plugin) ClearCeiling(authID string, now time.Time) bool {
+	p.boosts.saveMu.Lock()
+	defer p.boosts.saveMu.Unlock()
+	ok := p.boosts.clearCeiling(authID)
+	if ok {
+		p.saveBoostsLocked(now)
+	}
+	return ok
+}
+
+// pruneBoosts drops every boost and ceiling on a credential absent from keep
+// and from the listing before it, and saves the table when it dropped one.
 func (p *Plugin) pruneBoosts(keep map[string]struct{}, now time.Time) {
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
@@ -329,8 +423,8 @@ func (p *Plugin) boostsPath() string {
 	return filepath.Join(filepath.Dir(p.opts.HistoryFile), boostsFileName)
 }
 
-// saveBoostsLocked writes the live and ended boosts to the boosts file, or
-// removes the file when it would hold none. The caller holds saveMu. A failed write marks the
+// saveBoostsLocked writes the live and ended boosts and the ceilings to the
+// boosts file, or removes the file when it would hold none. The caller holds saveMu. A failed write marks the
 // table unsaved, and the next change, each poll tick, each configure other
 // than a build's register or first configure, plugin.quiesce and a shutdown
 // of a build not yet handed over each write an unsaved table again; a
@@ -342,7 +436,8 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 		return
 	}
 	live, ended := p.boosts.table(now)
-	if len(live) == 0 && len(ended) == 0 {
+	ceilings := p.boosts.ceilingList()
+	if len(live) == 0 && len(ended) == 0 && len(ceilings) == 0 {
 		err := os.Remove(path)
 		if errors.Is(err, os.ErrNotExist) {
 			err = nil
@@ -353,7 +448,7 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 		}
 		return
 	}
-	body, err := json.Marshal(boostsFile{Version: boostsFileVersion, Boosts: live, Ended: ended})
+	body, err := json.Marshal(boostsFile{Version: boostsFileVersion, Boosts: live, Ended: ended, Ceilings: ceilings})
 	if err == nil {
 		err = quota.WriteFile(path, body)
 	}
@@ -375,7 +470,8 @@ func (p *Plugin) retryBoostSave() {
 	}
 }
 
-// restoreBoosts replaces the boost table with the boosts file's. It runs when
+// restoreBoosts replaces the boost table and the ceilings with the boosts
+// file's. It runs when
 // a build registers or takes its first configure; from then on the table in
 // memory is the build's own, and each change writes it to the file. A host
 // that loads the same library again reuses the build's memory and registers
@@ -392,7 +488,7 @@ func (p *Plugin) restoreBoosts(now time.Time) {
 	p.boosts.unsaved = false
 	body, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		p.boosts.replace(nil, nil, now)
+		p.boosts.replace(nil, nil, nil, now)
 		return
 	}
 	var f boostsFile
@@ -404,8 +500,8 @@ func (p *Plugin) restoreBoosts(now time.Time) {
 	}
 	if err != nil {
 		p.host.log("warn", "claude-seat-pacer could not restore the boosts", map[string]any{"error": err.Error()})
-		p.boosts.replace(nil, nil, now)
+		p.boosts.replace(nil, nil, nil, now)
 		return
 	}
-	p.boosts.replace(f.Boosts, f.Ended, now)
+	p.boosts.replace(f.Boosts, f.Ended, f.Ceilings, now)
 }
