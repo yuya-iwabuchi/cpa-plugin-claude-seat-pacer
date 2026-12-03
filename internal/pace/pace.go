@@ -300,7 +300,7 @@ func ApplyBoosts(scores []model.Score, boosted func(authID string) bool) {
 // window of the credential's snapshot bearing on modelID has reached, and
 // orders the scores again. An ineligible score keeps its reason. The slice is
 // sorted in place.
-func ApplyCeilings(scores []model.Score, snaps map[string]model.AuthSnapshot, modelID string, ceilingOf func(authID string) (model.Ceiling, bool)) {
+func ApplyCeilings(scores []model.Score, snaps map[string]model.AuthSnapshot, modelID string, now time.Time, ceilingOf func(authID string) (model.Ceiling, bool)) {
 	if ceilingOf == nil {
 		return
 	}
@@ -311,7 +311,7 @@ func ApplyCeilings(scores []model.Score, snaps map[string]model.AuthSnapshot, mo
 			continue
 		}
 		c, ok := ceilingOf(scores[i].AuthID)
-		if ok && c.Reached(snaps[scores[i].AuthID].Windows, family) {
+		if ok && c.Reached(snaps[scores[i].AuthID].Windows, family, now) {
 			scores[i].Eligible = false
 			scores[i].Reason = model.ReasonCeiling
 			changed = true

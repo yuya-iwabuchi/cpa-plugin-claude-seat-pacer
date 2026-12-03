@@ -1405,7 +1405,7 @@ func TestApplyCeilings(t *testing.T) {
 		}},
 	} {
 		scores := Rank(cfg, snaps, ids, tc.modelID, now)
-		ApplyCeilings(scores, snaps, tc.modelID, ceilingOf)
+		ApplyCeilings(scores, snaps, tc.modelID, now, ceilingOf)
 		for id, reason := range tc.want {
 			s := scoreOf(t, scores, id)
 			if s.Reason != reason || s.Eligible != (reason == model.ReasonEligible) {
@@ -1422,7 +1422,7 @@ func TestApplyCeilings(t *testing.T) {
 	// No lookup leaves every score as ranked.
 	scores := Rank(cfg, snaps, ids, opus, now)
 	before := slices.Clone(scores)
-	ApplyCeilings(scores, snaps, opus, nil)
+	ApplyCeilings(scores, snaps, opus, testNow, nil)
 	if !slices.EqualFunc(scores, before, func(a, b model.Score) bool { return a.AuthID == b.AuthID && a.Reason == b.Reason }) {
 		t.Errorf("a nil lookup changed the scores: %v", rankedIDs(scores))
 	}

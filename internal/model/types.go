@@ -646,9 +646,13 @@ func ValidCeilingLevel(level float64) bool {
 }
 
 // Reached reports whether a window bearing on family has reached the
-// ceiling.
-func (c Ceiling) Reached(windows []Window, family string) bool {
+// ceiling at now. A window whose reset has passed holds nothing: the
+// provider has emptied it, whatever the last reading says.
+func (c Ceiling) Reached(windows []Window, family string, now time.Time) bool {
 	for _, w := range windows {
+		if !w.ResetsAt.IsZero() && !now.Before(w.ResetsAt) {
+			continue
+		}
 		if w.BearsOn(family) && w.Utilization >= c.Level {
 			return true
 		}

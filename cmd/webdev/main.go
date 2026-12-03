@@ -384,7 +384,7 @@ func (f *fixture) ClearCeiling(authID string, _ time.Time) bool {
 
 // applyCeiling marks a's score held at its ceiling the way the plugin's pick
 // does. The caller holds mu.
-func (f *fixture) applyCeiling(a *model.AuthStatus, modelID string) {
+func (f *fixture) applyCeiling(a *model.AuthStatus, modelID string, now time.Time) {
 	c, ok := f.ceilings[a.AuthID]
 	if !ok {
 		a.Ceiling = nil
@@ -392,7 +392,7 @@ func (f *fixture) applyCeiling(a *model.AuthStatus, modelID string) {
 	}
 	a.Ceiling = &c
 	scored := []model.Score{a.Score}
-	pace.ApplyCeilings(scored, map[string]model.AuthSnapshot{a.Score.AuthID: a.Snapshot}, modelID,
+	pace.ApplyCeilings(scored, map[string]model.AuthSnapshot{a.Score.AuthID: a.Snapshot}, modelID, now,
 		func(string) (model.Ceiling, bool) { return c, true })
 	a.Score = scored[0]
 }
@@ -756,7 +756,7 @@ func (f *fixture) rows(now time.Time, modelID string) []model.AuthStatus {
 			a.Score.Boosted = true
 		}
 		a.BoostsEnded = slices.Clone(f.ended[a.AuthID])
-		f.applyCeiling(&a, modelID)
+		f.applyCeiling(&a, modelID, now)
 		auths = append(auths, a)
 	}
 	sort.Slice(auths, func(i, j int) bool { return auths[i].AuthID < auths[j].AuthID })
@@ -780,7 +780,7 @@ func (f *fixture) Preview(now time.Time, modelID string, draft model.PaceConfig)
 		if a.Boost != nil {
 			a.Score.Boosted = true
 		}
-		f.applyCeiling(a, st.Model)
+		f.applyCeiling(a, st.Model, st.Now)
 	}
 	return st
 }

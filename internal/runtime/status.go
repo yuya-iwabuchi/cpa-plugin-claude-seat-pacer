@@ -134,7 +134,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 		if c, ok := p.boosts.ceiling(id); ok {
 			row.Ceiling = &c
 			scored := []model.Score{row.Score}
-			pace.ApplyCeilings(scored, snapshots, modelID, func(string) (model.Ceiling, bool) { return c, true })
+			pace.ApplyCeilings(scored, snapshots, modelID, now, func(string) (model.Ceiling, bool) { return c, true })
 			row.Score = scored[0]
 		}
 		if row.History == nil {

@@ -95,14 +95,15 @@ func (in pickInput) refused(authID string) bool {
 // capped reports whether a candidate's latest reading, however old, shows a
 // window bearing on the requested model at or above the ceiling on it. A
 // reading too old to score still holds a credential at its ceiling: the
-// operator's limit stands until a reading shows the window below it.
+// operator's limit stands until a reading shows the window below it or the
+// window's reset passes.
 func (in pickInput) capped(authID string) bool {
 	c, ok := in.ceilings[authID]
 	if !ok {
 		return false
 	}
 	snap, ok := in.snaps[authID]
-	return ok && c.Reached(snap.Windows, model.FamilyOf(in.req.Model))
+	return ok && c.Reached(snap.Windows, model.FamilyOf(in.req.Model), in.now)
 }
 
 // cappedCandidates lists the candidates at their ceiling, in the order the
@@ -215,7 +216,7 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 		return decline("no session key and no usable quota reading")
 	}
 	in.scores = pace.RankWithStaleness(cfg, in.snaps, in.candidates, req.Model, now)
-	pace.ApplyCeilings(in.scores, in.snaps, req.Model, func(id string) (model.Ceiling, bool) {
+	pace.ApplyCeilings(in.scores, in.snaps, req.Model, now, func(id string) (model.Ceiling, bool) {
 		c, ok := in.ceilings[id]
 		return c, ok
 	})

@@ -42,3 +42,20 @@ func TestRiseCountsEachCycleFromItsLevelAtSince(t *testing.T) {
 		t.Errorf("rise of a cycle first seen after since = %v, want 0.1", got)
 	}
 }
+
+func TestCeilingReachedSkipsAWindowPastItsReset(t *testing.T) {
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	c := Ceiling{Level: 0.9}
+	held := Window{Kind: WindowWeekly, Utilization: 0.95, ResetsAt: now.Add(time.Hour)}
+	rolled := Window{Kind: WindowWeekly, Utilization: 0.95, ResetsAt: now.Add(-time.Minute)}
+	undated := Window{Kind: WindowWeekly, Utilization: 0.95}
+	for _, tc := range []struct {
+		name string
+		w    Window
+		want bool
+	}{{"open", held, true}, {"past its reset", rolled, false}, {"no reset named", undated, true}} {
+		if got := c.Reached([]Window{tc.w}, "", now); got != tc.want {
+			t.Errorf("%s: Reached = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
