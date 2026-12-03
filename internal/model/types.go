@@ -455,6 +455,10 @@ const (
 	// ReasonSpent marks a credential whose bearing window the provider reports
 	// as full: the endpoint says there is nothing left in that window.
 	ReasonSpent = "spent"
+	// ReasonCeiling marks a credential with a bearing window at or above the
+	// ceiling an operator set on it: the plugin treats the window as full
+	// although the provider would still serve it.
+	ReasonCeiling = "at-ceiling"
 	// ReasonFetchFailed marks a credential whose usage read has never
 	// succeeded, so nothing is known about its caps. It is distinct from
 	// ReasonNoWindow, which says the caps were read and none of them applies.
@@ -611,6 +615,45 @@ type AuthStatus struct {
 	// BoostsEnded is the operator's ended boosts on the credential, oldest
 	// first, at most BoostsEndedMax of them.
 	BoostsEnded []BoostSpan `json:"boosts_ended,omitempty"`
+	// Ceiling is the operator's ceiling on the credential; nil when none.
+	Ceiling *Ceiling `json:"ceiling,omitempty"`
+}
+
+// Ceiling bounds, as fractions of a window.
+const (
+	CeilingMin = 0.10
+	CeilingMax = 0.99
+)
+
+// Ceiling is an operator's limit on how full the plugin lets one credential's
+// windows get. Once a window bearing on a request reaches Level, the plugin
+// sends that request elsewhere: it starts no conversation there, moves the
+// conversations bound there, and when every other seat is unusable, declines
+// with the credential excluded rather than send it there. It stands until the
+// operator clears it, and each window holds the credential off only until
+// that window resets.
+type Ceiling struct {
+	AuthID string `json:"auth_id"`
+	// Level is a fraction between CeilingMin and CeilingMax, in whole
+	// percent.
+	Level float64   `json:"level"`
+	SetAt time.Time `json:"set_at"`
+}
+
+// ValidCeilingLevel reports whether level is a ceiling an operator can set.
+func ValidCeilingLevel(level float64) bool {
+	return level >= CeilingMin-1e-9 && level <= CeilingMax+1e-9 && math.Abs(level*100-math.Round(level*100)) < 1e-9
+}
+
+// Reached reports whether a window bearing on family has reached the
+// ceiling.
+func (c Ceiling) Reached(windows []Window, family string) bool {
+	for _, w := range windows {
+		if w.BearsOn(family) && w.Utilization >= c.Level {
+			return true
+		}
+	}
+	return false
 }
 
 // Boost spans an operator picks from.
