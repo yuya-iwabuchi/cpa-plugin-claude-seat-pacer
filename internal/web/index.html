@@ -529,8 +529,7 @@ td .seat-mark { max-width: 22ch; }
   border: 1px solid color-mix(in srgb, var(--tone) 34%, transparent);
 }
 .chip-glyph { font-size: 10px; line-height: 1; color: var(--tone); }
-/* The pause glyph in HTML; glyphEl sizes it and draws its bars. */
-.gl-pause { display: inline-block; flex: none; }
+.gl-pause { flex: none; }
 .chip[data-tone="good"]     { --tone: var(--good); }
 .chip[data-tone="info"]     { --tone: var(--info); }
 .chip[data-tone="serious"]  { --tone: var(--serious); }
@@ -544,6 +543,8 @@ td .seat-mark { max-width: 22ch; }
 }
 .legend li { display: flex; align-items: center; gap: 7px; font: 500 11.5px/1 var(--sans); color: var(--ink-2); text-wrap: balance; }
 .legend .sw { width: 14px; height: 9px; border-radius: 2px; flex: none; }
+.legend .sw-icon { flex: none; }
+.legend .sw-pair { display: inline-flex; align-items: center; gap: 7px; }
 /* A bar that runs past the axis, fading out toward its cut end. */
 .legend .sw-cut { width: 22px; border-radius: 2px 0 0 2px; background: linear-gradient(90deg, var(--ink-3) 40%, transparent); }
 /* A window that holds its seat, full or refused, is hatched in the critical
@@ -554,9 +555,6 @@ td .seat-mark { max-width: 22ch; }
     var(--held) !important;
 }
 .legend .gl { font: 600 11px/1 var(--mono); flex: none; }
-.legend .sw-reset {
-  display: inline-flex; align-items: center; justify-content: center; font: 700 8px/1 var(--sans); color: var(--ink-2);
-}
 /* The timeline's legend sits inside its card under the chart, 8px below it,
    in short lists rather than one long one, inset to the line the other
    cards' content starts on. The chart alone scrolls sideways, so the lists
@@ -758,15 +756,15 @@ svg.pace g.pt:not([data-focused]):not(:focus):not(:hover) .gap-hover { visibilit
 svg.pace path.hist { fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 /* A stretch reconstructed from token spend is an estimate: dashed and paler
    than the observed stretch. */
-svg.pace path.hist-est { fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; opacity: .5; stroke-dasharray: 2 3; }
+:is(svg.pace, .legend) path.hist-est { fill: none; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; opacity: .5; stroke-dasharray: 2 3; }
 /* A clearing's fall to zero, and the climb from it to the first reading
    after it where no reading between them was recorded: a straight, sparse
    dotted line, because only its two ends are known. */
-svg.pace path.hist-gap { fill: none; stroke-width: 1.4; stroke-linecap: round; opacity: .55; stroke-dasharray: 1 4; }
+:is(svg.pace, .legend) path.hist-gap { fill: none; stroke-width: 1.4; stroke-linecap: round; opacity: .55; stroke-dasharray: 1 4; }
 /* A line's sections take the pointer, the drawn strokes under them never do;
    the section under the pointer shows in the seat's colour. A square cap
    closes the corners of a step and gives an instant a target of its own. */
-svg.pace path.hist, svg.pace rect.lock-sleeve { pointer-events: none; }
+svg.pace path.hist, svg.pace .lock-sleeve { pointer-events: none; }
 svg.pace path.span-hit { fill: none; stroke-width: 9; stroke-opacity: 0; stroke-linecap: square; pointer-events: stroke; cursor: default; }
 svg.pace path.span-hit:hover { stroke-opacity: .22; }
 /* A refusal's section takes the pointer over the whole of its sleeve and
@@ -921,8 +919,6 @@ svg.pace path.boost-glow.core { stroke-width: 7; stroke-opacity: .2; }
 /* The rank column is as wide as the list's widest rank, "#" and its digits,
    so every seat's dot starts at one point. */
 .rank-no { font: 600 11px/1 var(--mono); color: var(--ink-2); min-width: calc(var(--rank-ch, 2) * 1ch); }
-/* A state's mark in the legend: its swatch then its glyph. */
-.rank-state { display: inline-flex; align-items: center; gap: 7px; }
 .rank-row .seat-mark { max-width: 100%; }
 /* The cost column is as wide as the widest figure it can print, so the two
    families' lists cut one seat's name at one point rather than two. */
@@ -1185,8 +1181,6 @@ svg.hist-tl g.rg-col:focus-visible rect.rg-hit { fill: var(--emph); stroke: var(
 svg.hist-tl text.rg-total { fill: var(--ink-1); font-weight: 650; font-variant-numeric: tabular-nums; }
 svg.hist-tl text.rg-total.rg-part { fill: var(--ink-3); font-weight: 500; }
 svg.hist-tl text.rg-seat { pointer-events: none; fill: var(--ink-1); opacity: .78; font-weight: 600; font-variant-numeric: tabular-nums; }
-svg.pace g.rs-mark circle { fill: var(--surface-1); stroke-width: 1.5; }
-svg.pace g.rs-mark path.rs-arc { fill: none; stroke-width: 1.4; stroke-linecap: round; }
 svg.hist-tl g.rs-mark.rs-ahead { opacity: .6; }
 svg.pace g.rs-mark:hover circle { stroke-width: 2.5; }
 
@@ -1198,7 +1192,7 @@ svg.pace g.rs-mark:hover circle { stroke-width: 2.5; }
 .log-card { padding: 0; }
 .log {
   max-height: 388px; overflow-y: auto; padding: 4px 0; border-radius: inherit;
-  --dec-cols: 78px 106px 92px 216px 190px minmax(140px, 1fr);
+  --dec-cols: 94px 106px 92px 216px 190px minmax(140px, 1fr);
 }
 /* The count and the column head read as the binding table's caption and
    head, whose rules they share: the count scrolls away, the head stays over
@@ -1222,7 +1216,7 @@ svg.pace g.rs-mark:hover circle { stroke-width: 2.5; }
 .dec > summary::-webkit-details-marker { display: none; }
 .dec > summary:hover { background: var(--surface-2); }
 .dec[open] > summary { background: var(--surface-2); }
-.dec-time { font: 500 11.5px/1 var(--mono); color: var(--ink-2); }
+.dec-time { font: 500 11.5px/1 var(--mono); color: var(--ink-2); white-space: nowrap; }
 .dec-key  { font: 500 11.5px/1 var(--mono); color: var(--ink-3); }
 .dec-model { font: 500 11.5px/1.3 var(--mono); color: var(--ink-2); overflow-wrap: anywhere; }
 /* The request family a decision was scored for, and the provider a binding
@@ -2358,23 +2352,11 @@ time[data-ts] { cursor: help; }
       svg("rect", { x: x, y: cy - hgt / 2, width: w, height: hgt, rx: w / 2, fill: col }, parent);
     });
   }
-  /* The pause hgt px tall in col as a CSS background, centred in its box,
-     and the width it takes. */
-  function pauseFill(col, hgt) {
-    var w = (hgt * PAUSE_BAR).toFixed(2), g = (hgt * (PAUSE_BAR + PAUSE_GAP)).toFixed(2);
-    var all = (hgt * (2 * PAUSE_BAR + PAUSE_GAP)).toFixed(2);
-    return { width: all, css: "linear-gradient(90deg, " + col + " 0 " + w + "px, transparent " + w + "px " + g + "px, " +
-      col + " " + g + "px " + all + "px) center/" + all + "px " + hgt + "px no-repeat" };
-  }
-  /* A glyph as an HTML element of class cls, the pause drawn 8px tall in
-     the text's colour. */
+  /* A glyph in the text's colour, with the pause drawn 8px tall. */
   function glyphEl(cls, glyph) {
     if (glyph !== PAUSE_GLYPH) return h("span", cls, glyph);
-    var s = h("span", cls + " gl-pause"), fill = pauseFill("currentColor", 8);
-    s.style.width = fill.width + "px";
-    s.style.height = "8px";
-    s.style.background = fill.css;
-    s.setAttribute("aria-hidden", "true");
+    var s = svg("svg", { "class": cls + " gl-pause", width: 7, height: 8, viewBox: "-3.5 -4 7 8", "aria-hidden": "true" });
+    pauseGlyph(s, 0, 0, "currentColor", 8);
     return s;
   }
   var STATE_META = {
@@ -4885,18 +4867,29 @@ time[data-ts] { cursor: help; }
     });
   }
 
-  /* A legend row: a swatch styled by css text, then a caption. */
-  function legendRow(leg, swatchCss, caption) {
+  /* A legend row with a swatch element or a swatch styled by CSS text. */
+  function legendRow(leg, swatch, caption) {
     var li = h("li", "");
-    var sw = h("span", "sw");
-    sw.style.cssText = swatchCss;
-    li.appendChild(sw);
+    if (typeof swatch === "string") {
+      var sw = h("span", "sw");
+      sw.style.cssText = swatch;
+      swatch = sw;
+    }
+    li.appendChild(swatch);
     li.appendChild(document.createTextNode(caption));
     leg.appendChild(li);
     return li;
   }
-  var SW_EST = "height:1.5px;background:repeating-linear-gradient(90deg, var(--ink-3) 0 2px, transparent 2px 5px)";
-  var SW_GAP = "height:0;border-top:2px dotted var(--ink-3);opacity:.55";
+  function legendIcon(viewBox) {
+    return svg("svg", { "class": "sw-icon", width: 14, height: 14, viewBox: viewBox || "-7 -7 14 14", "aria-hidden": "true" });
+  }
+
+  function historyLineRow(leg, cls, caption) {
+    var icon = legendIcon();
+    svg("path", { "class": cls, d: "M-6 0H6", stroke: "var(--ink-1)" }, icon);
+    legendRow(leg, icon, caption);
+  }
+
   var UNRECORDED_KEY = "not recorded after an early reset";
   var SW_LOCK = "box-sizing:border-box;width:16px;height:6px;border-radius:3px;border:1.25px solid var(--ink-2);" +
     "background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink-2) 75%, transparent) 0 1.1px, transparent 1.1px 3px)";
@@ -4910,14 +4903,6 @@ time[data-ts] { cursor: help; }
   var SW_ALL_REFUSED = "height:10px;background:linear-gradient(var(--critical) 0 2px, " +
     "color-mix(in srgb, var(--critical) 14%, transparent) 2px)";
   var ALL_REFUSED_KEY = "every seat refused or full";
-  /* The ring every mark swatch and the reset swatch share; then a present
-     mark, one held now, and one the host has disabled. */
-  var SW_RING = "box-sizing:border-box;width:13px;height:13px;margin:-.5px .5px;border-radius:50%;border:1.5px solid var(--ink-2);";
-  var SW_MARK = SW_RING + "background:radial-gradient(circle, var(--ink-2) 0 2.5px, transparent 3px)";
-  var SW_MARK_HELD = SW_RING + "background:" + pauseFill("var(--ink-2)", 6.5).css;
-  var SW_MARK_OFF = SW_RING +
-    "background:linear-gradient(45deg, transparent 40%, var(--ink-2) 40% 60%, transparent 60%) center/5px 5px no-repeat," +
-    "linear-gradient(-45deg, transparent 40%, var(--ink-2) 40% 60%, transparent 60%) center/5px 5px no-repeat";
   var SW_SIGN = "height:0;border-top:2px dotted var(--ink-2)";
   var EST_KEY = "estimated from token spend";
   var SW_CURVE = "height:0;border-top:1.5px dashed var(--ink-1);opacity:.5";
@@ -5176,18 +5161,36 @@ time[data-ts] { cursor: help; }
     return v;
   }
 
-  /* The flat runs of a polyline between instants a and b, as [t0, t1, u]
-     triples. A refused seat takes no work, so its line runs flat under a
-     refusal; a full one can still climb under its bound conversations.
-     Risers and the stretch across a clearing are left out. Empty where no
-     flat run meets the stretch. */
-  function flatRuns(v, a, b) {
-    var out = [];
+  /* The path of polyline v between instants a and b, as runs of {t, u}
+     vertices cut at a and b, broken where a clearing falls, each starting
+     and ending past any riser at its ends. A refused seat takes no work, so
+     its line runs flat under a refusal; a full one can still climb under its
+     bound conversations, and its run takes each step. Empty where the line
+     does not meet the stretch. */
+  function lockTrace(v, a, b) {
+    var out = [], run = [];
+    var close = function () {
+      while (run.length > 1 && run[0].t === run[1].t) run.shift();
+      while (run.length > 1 && run[run.length - 1].t === run[run.length - 2].t) run.pop();
+      if (run.length) out.push(run);
+      run = [];
+    };
+    var cut = function (p, q, t) { return { t: t, u: q.t === p.t ? q.u : p.u + (q.u - p.u) * (t - p.t) / (q.t - p.t) }; };
+    var add = function (pt) {
+      var last = run[run.length - 1];
+      if (!last || last.t !== pt.t || last.u !== pt.u) run.push(pt);
+    };
     for (var i = 0; i + 1 < v.length; i++) {
       var p = v[i], q = v[i + 1];
-      if (q.fresh || p.u !== q.u || q.t <= a || p.t >= b) continue;
-      out.push([Math.max(p.t, a), Math.min(q.t, b), p.u]);
+      if (q.t < a || p.t > b) continue;
+      if (q.fresh) {
+        close();
+        continue;
+      }
+      add(p.t >= a ? { t: p.t, u: p.u } : cut(p, q, a));
+      add(q.t <= b ? { t: q.t, u: q.u } : cut(p, q, b));
     }
+    close();
     return out;
   }
 
@@ -5226,20 +5229,6 @@ time[data-ts] { cursor: help; }
   }
 
   var SLEEVE_W = 6, SLEEVE_MIN = 10;
-  /* One sleeve from x0 to x1 around a line at y: its round ends centred on
-     the stretch's ends, and never shorter than SLEEVE_MIN about its middle,
-     so a brief one still shows a stripe of its hatch; the seat's hatch
-     inside a border of its colour, over whatever the plot draws under it.
-     Its inside joins clip, through which the seat's line is drawn, and the
-     whole of it joins hole, where the line itself is left out. */
-  function sleeve(parent, x0, x1, y, col, clip, hole) {
-    var w = Math.max(SLEEVE_MIN, x1 - x0 + SLEEVE_W), mid = (x0 + x1) / 2, r = SLEEVE_W / 2;
-    var box = { x: mid - w / 2, y: y - r, width: w, height: SLEEVE_W, rx: r };
-    svg("rect", Object.assign({ "class": "lock-sleeve", fill: col, opacity: .55, mask: hatchFor(parent, SLEEVE_W) }, box), parent);
-    svg("rect", Object.assign({ "class": "lock-sleeve", fill: "none", stroke: col, "stroke-width": 1.25 }, box), parent);
-    svg("rect", { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2, rx: r - 1 }, clip);
-    svg("rect", Object.assign({ fill: "#000" }, box), hole);
-  }
 
   /* Each pool-wide refusal between t0 and t1 as [x0, x1] on screen, cut to
      the plot's left to right and at least 3px wide, so a brief one shows. */
@@ -5298,55 +5287,66 @@ time[data-ts] { cursor: help; }
     return out;
   }
 
-  /* Sleeves the flat runs of a seat's line under its locks, in parent, a
-     layer under every seat's line. parts lists [spans, vertices] pairs, one
-     per stretch of the line: a window, or the hold between two. Runs that
-     meet at one level, from one span, from spans end to end or across parts,
-     make one sleeve. A run under a pixel wide draws nothing, since it would
-     sleeve a climb. The seat's line, lineG, leaves its sleeves to a copy
-     drawn through them in parent, so every other seat's line passes over a
-     held one. mark, for a seat refused now whose present mark is drawn,
-     is that mark's centre: a sleeve running into the mark reaches at least
-     SLEEVE_MIN past the mark's ring, which would otherwise cover a brief one,
-     though never before the line came to the mark's level. Reports whether
-     it drew any. */
+  /* Sleeves a seat's line under its locks, in parent, a layer under every
+     seat's line: a band SLEEVE_W wide that follows the line through every
+     step it takes there, the seat's hatch inside a border of its colour,
+     over whatever the plot draws under it. parts lists [spans, vertices]
+     pairs, one per stretch of the line: a window, or the hold between two.
+     Spans that overlap in a part make one sleeve, and sleeves that meet
+     draw as one. A sleeve's round ends sit on its stretch's ends, and one
+     under SLEEVE_MIN wide, its ends included, runs on level to that width
+     about its middle, so a brief one still shows a stripe of its hatch. The seat's
+     line, lineG, leaves its sleeves to a copy drawn through them in parent,
+     so every other seat's line passes over a held one. mark, for a seat
+     refused now whose present mark is drawn, is that mark's centre: a
+     sleeve running into the mark reaches at least SLEEVE_MIN past the
+     mark's ring, which would otherwise cover a brief one, though never
+     before the line came to the mark's level. Reports whether it drew
+     any. */
   function lockSleeves(parent, parts, xOf, Y, col, lineG, mark) {
-    var runs = [];
-    parts.forEach(function (part) {
-      part[0].forEach(function (sp) {
-        flatRuns(part[1], sp.t0, sp.t1).forEach(function (r) {
-          var a = xOf(r[0]), b = xOf(r[1]);
-          if (b - a >= 1) runs.push([a, b, Y(r[2])]);
+    var paths = [], minSpan = SLEEVE_MIN - SLEEVE_W;
+    parts.forEach(function (part, k) {
+      mergeSpans(part[0].map(function (sp) { return [sp.t0, sp.t1]; })).forEach(function (sp) {
+        lockTrace(part[1], sp[0], sp[1]).forEach(function (run) {
+          var pts = run.map(function (q) { return [xOf(q.t), Y(q.u)]; }), end = pts[pts.length - 1];
+          /* The mark ends the last part's line. */
+          if (mark && k === parts.length - 1 && Math.abs(end[0] - mark.x) < 1 && Math.abs(end[1] - mark.y) < 1) {
+            var from = levelStart(part[1], mark.x, mark.y, xOf, Y);
+            var reach = Math.max(from + SLEEVE_W / 2, mark.x - (PT_R + PT_RING + 1) - SLEEVE_MIN + SLEEVE_W / 2);
+            if (reach < pts[0][0]) pts.unshift([reach, mark.y]);
+          }
+          var x0 = pts[0][0], x1 = pts[pts.length - 1][0], grow = (minSpan - (x1 - x0)) / 2;
+          if (grow > 0) {
+            pts.unshift([x0 - grow, pts[0][1]]);
+            pts.push([x1 + grow, pts[pts.length - 1][1]]);
+          }
+          paths.push(pts.map(function (pt, i) { return (i ? "L" : "M") + pt[0].toFixed(2) + " " + pt[1].toFixed(2); }).join(""));
         });
       });
     });
-    runs.sort(function (p, q) { return p[2] - q[2] || p[0] - q[0]; });
-    var bands = [];
-    runs.forEach(function (r) {
-      var last = bands[bands.length - 1];
-      if (last && Math.abs(last[2] - r[2]) < 0.5 && r[0] <= last[1] + 1) last[1] = Math.max(last[1], r[1]);
-      else bands.push(r.slice());
-    });
-    if (!bands.length) return false;
-    if (mark) {
-      bands.forEach(function (r) {
-        if (Math.abs(r[2] - mark.y) < 1 && r[1] >= mark.x - 1) {
-          /* The mark ends the last part's line. The stretch is never cut
-             short. */
-          var from = levelStart(parts[parts.length - 1][1], mark.x, r[2], xOf, Y);
-          r[0] = Math.min(r[0], Math.max(from + SLEEVE_W / 2, mark.x - (PT_R + PT_RING + 1) - SLEEVE_MIN + SLEEVE_W / 2));
-        }
-      });
-    }
+    if (!paths.length) return false;
     var root = parent.ownerSVGElement || parent, defs = root.querySelector("defs") || svg("defs", {}, root);
-    var clip = svg("clipPath", { id: "lock-clip-" + (++maskN) }, defs);
-    var hole = svg("mask", { id: "lock-hole-" + (++maskN), maskUnits: "userSpaceOnUse", x: -5000, y: -5000, width: 20000, height: 20000 }, defs);
-    svg("rect", { x: -5000, y: -5000, width: 20000, height: 20000, fill: "#fff" }, hole);
+    var whole = { x: -5000, y: -5000, width: 20000, height: 20000 };
+    var maskOf = function (name) { return svg("mask", Object.assign({ id: name + (++maskN), maskUnits: "userSpaceOnUse" }, whole), defs); };
+    var band = function (target, d, stroke, w, more) {
+      return svg("path", Object.assign({ d: d, fill: "none", stroke: stroke, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round" }, more), target);
+    };
+    /* hole leaves the line out of every sleeve, inside lets its copy through
+       a pixel in from the border, and ring keeps the border alone, every
+       inside cut after every outside so sleeves that meet share one. */
+    var hole = maskOf("lock-hole-"), inside = maskOf("lock-in-"), ring = maskOf("lock-ring-");
+    svg("rect", Object.assign({ fill: "#fff" }, whole), hole);
+    var d = paths.join("");
+    band(hole, d, "#000", SLEEVE_W);
+    band(inside, d, "#fff", SLEEVE_W - 2);
+    band(ring, d, "#fff", SLEEVE_W + 1.25);
+    band(ring, d, "#000", SLEEVE_W - 1.25);
     lineG.setAttribute("mask", "url(#" + hole.id + ")");
-    bands.forEach(function (r) { sleeve(parent, r[0], r[1], r[2], col, clip, hole); });
+    band(parent, d, col, SLEEVE_W, { "class": "lock-sleeve", opacity: .55, mask: hatchFor(parent, SLEEVE_W) });
+    band(parent, d, col, SLEEVE_W + 1.25, { "class": "lock-sleeve", mask: "url(#" + ring.id + ")" });
     parts.forEach(function (part) {
-      var d = part[1].map(function (q, i) { return (i ? "L" : "M") + xOf(q.t).toFixed(2) + " " + Y(q.u).toFixed(2); }).join("");
-      svg("path", { "class": "hist", d: d, stroke: col, "clip-path": "url(#" + clip.id + ")" }, parent);
+      var line = part[1].map(function (q, i) { return (i ? "L" : "M") + xOf(q.t).toFixed(2) + " " + Y(q.u).toFixed(2); }).join("");
+      svg("path", { "class": "hist", d: line, stroke: col, mask: "url(#" + inside.id + ")" }, parent);
     });
     return true;
   }
@@ -6254,19 +6254,21 @@ time[data-ts] { cursor: help; }
      a recorded line can take past the plain one, each only where the chart
      draws it. Both line charts key these alike. */
   function markLegend(leg, holds, anyEst, anyUnrec) {
-    if (holds.plain) legendRow(leg, SW_MARK, "now");
-    if (holds.pause) legendRow(leg, SW_MARK_HELD, "held now");
-    if (holds.cross) legendRow(leg, SW_MARK_OFF, "host disabled");
-    if (anyEst) legendRow(leg, SW_EST, EST_KEY);
-    if (anyUnrec) legendRow(leg, SW_GAP, UNRECORDED_KEY);
+    [["plain", "now"], ["pause", "held now"], ["cross", "host disabled"]].forEach(function (key) {
+      if (!holds[key[0]]) return;
+      var icon = legendIcon();
+      presentMark(icon, 0, 0, "currentColor", key[0]);
+      legendRow(leg, icon, key[1]);
+    });
+    if (anyEst) historyLineRow(leg, "hist-est", EST_KEY);
+    if (anyUnrec) historyLineRow(leg, "hist-gap", UNRECORDED_KEY);
   }
 
   /* A legend row for the reset mark the plots draw: the glyph in a ring. */
   function resetRow(leg) {
-    var li = leg.appendChild(h("li", "", ""));
-    var sw = li.appendChild(h("span", "sw sw-reset", "\u21bb"));
-    sw.style.cssText = SW_RING;
-    li.appendChild(document.createTextNode("reset"));
+    var icon = legendIcon("-8 -8 16 16");
+    resetMark(icon, 0, 0, "currentColor");
+    legendRow(leg, icon, "reset");
   }
 
   /* A legend row for a boost as the plots draw it: the glyph, then a
@@ -6274,10 +6276,10 @@ time[data-ts] { cursor: help; }
   var SW_BOOST = "height:6px;border-radius:0;border-bottom:1.4px solid var(--ink-2);" +
     "background:linear-gradient(to top, color-mix(in srgb, var(--ink-2) 35%, transparent), transparent)";
   function boostRow(leg) {
-    var li = leg.appendChild(h("li", "", ""));
-    li.appendChild(h("span", "gl", "⤒")).style.cssText = "width:13px;text-align:center;font-size:10px;color:var(--ink-2)";
-    li.appendChild(h("span", "sw")).style.cssText = SW_BOOST;
-    li.appendChild(document.createTextNode("boosted"));
+    var key = h("span", "sw-pair"), icon = key.appendChild(legendIcon());
+    boostGlyph(icon, 0, 0, "currentColor", BOOST_SCALE);
+    key.appendChild(h("span", "sw")).style.cssText = SW_BOOST;
+    legendRow(leg, key, "boosted");
   }
 
   /* Current window's legend, under its plot: what markLegend keys, then the
@@ -7170,7 +7172,7 @@ time[data-ts] { cursor: help; }
     var r = 3.5, a0 = 50 * Math.PI / 180, a1 = 350 * Math.PI / 180;
     var p = function (a, d) { return [x + (r + (d || 0)) * Math.sin(a), y - (r + (d || 0)) * Math.cos(a)]; };
     var s0 = p(a0), s1 = p(a1), t = [Math.cos(a1), Math.sin(a1)];
-    svg("path", { "class": "rs-arc", stroke: col, d: "M" + s0[0].toFixed(2) + " " + s0[1].toFixed(2) +
+    svg("path", { fill: "none", stroke: col, "stroke-width": 1.4, "stroke-linecap": "round", d: "M" + s0[0].toFixed(2) + " " + s0[1].toFixed(2) +
       "A" + r + " " + r + " 0 1 1 " + s1[0].toFixed(2) + " " + s1[1].toFixed(2) }, parent);
     var tip = [s1[0] + t[0] * 2, s1[1] + t[1] * 2], o = p(a1, 1.75), i = p(a1, -1.75);
     svg("path", { fill: col, d: "M" + tip.map(function (v) { return v.toFixed(2); }).join(" ") +
@@ -7209,7 +7211,7 @@ time[data-ts] { cursor: help; }
   /* A reset's mark in col at x, y: the reset glyph in a ring. */
   function resetMark(parent, x, y, col, cls) {
     var mk = svg("g", { "class": "rs-mark" + (cls ? " " + cls : "") }, parent);
-    svg("circle", { cx: x, cy: y, r: 7, stroke: col }, mk);
+    svg("circle", { cx: x, cy: y, r: 7, fill: "var(--surface-1)", stroke: col, "stroke-width": 1.5 }, mk);
     resetGlyph(mk, x, y, col);
     return mk;
   }
@@ -7434,7 +7436,7 @@ time[data-ts] { cursor: help; }
           ? [lockSpans(a, view, win.end, next.samples[0].t, now).drawn, [{ t: win.end, u: 0 }, { t: next.samples[0].t, u: 0 }]]
           : null;
         [[win.locks.drawn, win.v]].concat(win.hold ? [win.hold] : []).forEach(function (part) {
-          if (part[0].some(function (sp) { return flatRuns(part[1], sp.t0, sp.t1).length; })) anyLock = true;
+          if (part[0].some(function (sp) { return lockTrace(part[1], sp.t0, sp.t1).length; })) anyLock = true;
         });
         win.samples.forEach(function (s, j) {
           if (s.est) anyEst = true;
@@ -8518,7 +8520,7 @@ time[data-ts] { cursor: help; }
   /* The legend's state mark: the state's colour, its pattern, and its glyph,
      so the legend names the state without resting on colour. */
   function stateSwatch(meta) {
-    var box = h("span", "rank-state");
+    var box = h("span", "sw-pair");
     var sw = h("span", "sw");
     sw.style.backgroundColor = meta.color;
     if (meta.pattern) sw.setAttribute("data-pattern", meta.pattern);
