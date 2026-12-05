@@ -47,7 +47,7 @@ func TestPageMath(t *testing.T) {
 	src := "var H_HOUR = 3600000, H_DAY = 86400000;" + string(tolerance) + "\n" +
 		"function num(v) { return typeof v === \"number\" && isFinite(v); }\n" +
 		pageFunctions(t, "bucketStart", "bucketAfter", "levelSteps", "stepAt", "stackSeries", "returnSchedule",
-			"poolSize", "mergeSpans", "intersectSpans", "spanTime", "histPresets", "histAhead", "levelStart",
+			"poolSize", "mergeSpans", "intersectSpans", "spanTime", "histPresets", "histAhead", "levelStart", "lockTrace",
 			"parseT", "estimatedAt", "fullRuns", "cutFull", "windowLocks", "settledStart", "settleSpans", "stackLocks", "rosterOff") + `
 var fails = [];
 function eq(name, got, want) {
@@ -149,6 +149,21 @@ eq("level start", [levelStart(climb, 25, 50, at, pct), levelStart(flat, 25, 50, 
   levelStart(climb, 25, 20, at, pct), levelStart(crept, 25, 50.2, at, pct), levelStart(stepped, 25, 50.7, at, pct), levelStart(dipped, 25, 50, at, pct),
   levelStart([], 25, 50, at, pct)],
   [10, 0, 10, 25, 0, 10, 20, 25]);
+
+// A lock's path follows the line through each step, cut at the lock's ends,
+// starts and ends past a riser at either end, breaks at a clearing, is one
+// vertex for an instant, and is empty off the line.
+var stepUp = [{ t: 0, u: 0.2 }, { t: 10, u: 0.2 }, { t: 10, u: 0.5 }, { t: 20, u: 0.5 }];
+var clearedAt = [{ t: 0, u: 0.5 }, { t: 10, u: 0.5 }, { t: 10, u: 0, fresh: true }, { t: 20, u: 0 }];
+eq("lock trace", [lockTrace(stepUp, 5, 15), lockTrace(clearedAt, 0, 20), lockTrace([{ t: 0, u: 0 }, { t: 10, u: 1 }], 5, 5),
+  lockTrace(stepUp, 30, 40), lockTrace(stepUp, 10, 15), lockTrace(stepUp, 5, 10), lockTrace(stepUp, 10, 10)],
+  [[[{ t: 5, u: 0.2 }, { t: 10, u: 0.2 }, { t: 10, u: 0.5 }, { t: 15, u: 0.5 }]],
+    [[{ t: 0, u: 0.5 }, { t: 10, u: 0.5 }], [{ t: 10, u: 0 }, { t: 20, u: 0 }]],
+    [[{ t: 5, u: 0.5 }]],
+    [],
+    [[{ t: 10, u: 0.5 }, { t: 15, u: 0.5 }]],
+    [[{ t: 5, u: 0.2 }, { t: 10, u: 0.2 }]],
+    [[{ t: 10, u: 0.5 }]]]);
 
 // A window reads full from its first reading at full to the first under it,
 // to an early clearing the next cycle opens with, or to its reset; an
