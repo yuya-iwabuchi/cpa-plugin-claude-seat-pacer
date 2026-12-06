@@ -249,6 +249,13 @@ func TestResponseEncodingUsesHostKeys(t *testing.T) {
 	if string(pickJSON) != `{"Handled":false}` {
 		t.Errorf("decline pick = %s, want {\"Handled\":false}", pickJSON)
 	}
+	excludeJSON, err := json.Marshal(SchedulerPickResponse{ExcludeCandidates: []string{"seat-a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(excludeJSON) != `{"Handled":false,"ExcludeCandidates":["seat-a"]}` {
+		t.Errorf("excluding decline = %s", excludeJSON)
+	}
 
 	interceptJSON, err := json.Marshal(RequestInterceptResponse{
 		Headers: map[string][]string{"X-Test": {"1"}},

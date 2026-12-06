@@ -34,6 +34,9 @@
      --emph, so the muted ink on the row keeps 4.5:1. */
   --down-held:    rgba(208,59,59,.07);
   --down-unread:  rgba(214,140,10,.09);
+  /* A seat held at the operator's ceiling, and the ceiling's ink. */
+  --down-ceiling: rgba(107,85,181,.07);
+  --ceil:         #6b55b5;
 
   /* The four tones a chip can take carry the non-colour encoding — glyph, bar
      fill, meter fill — so each clears 3:1 against both the card and the
@@ -93,6 +96,8 @@
     --emph:       rgba(57,135,229,.12);
     --down-held:  rgba(224,80,80,.12);
     --down-unread: rgba(250,178,25,.10);
+    --down-ceiling: rgba(169,150,234,.10);
+    --ceil:       #a996ea;
     --good:       #0ca30c;
     --serious:    #ec835a;
     --info:       #3987e5;
@@ -130,6 +135,8 @@
   --emph:       rgba(57,135,229,.12);
   --down-held:  rgba(224,80,80,.12);
   --down-unread: rgba(250,178,25,.10);
+  --down-ceiling: rgba(169,150,234,.10);
+  --ceil:       #a996ea;
   --critical:   #e05050;
   --good:       #0ca30c;
   --serious:    #ec835a;
@@ -373,6 +380,12 @@ button[aria-pressed="true"] { background: var(--ink-1); color: var(--surface-1);
 .la-item > button, .la-ctl button, .la-paste button { padding: 5px 11px; }
 .la-ctl { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 660px) { .la-ctl { flex-direction: column; align-items: stretch; } }
+/* At phone width a login card stacks: the seat and its chip, the account
+   and what to do, then the button. */
+@media (max-width: 520px) {
+  .la-item { grid-template-columns: minmax(0, 1fr); gap: 8px 0; }
+  .la-item > button { justify-self: start; }
+}
 .la-paste { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-size: 13px; }
 .la-paste .la-link {
   font: inherit; color: var(--ink-2); background: none; border: 0; padding: 0;
@@ -447,12 +460,14 @@ section { margin-top: 24px; border-radius: 12px; }
 }
 .sec-idx { font: 600 10.5px/1 var(--mono); color: var(--ink-3); letter-spacing: .1em; }
 .sec-sub { font: 400 12px/1.35 var(--sans); color: var(--ink-2); }
-svg.tl rect.row-down[data-down="held"] { fill: var(--down-held); }
+svg.tl rect.row-down:is([data-down="held"], [data-down="host"]) { fill: var(--down-held); }
 svg.tl rect.row-down[data-down="unread"] { fill: var(--down-unread); }
+svg.tl rect.row-down[data-down="ceiling"] { fill: var(--down-ceiling); }
 svg.tl text.down-note { font-size: 11.5px; }
 svg.tl text.down-note .dn-what { font-weight: 600; fill: var(--ink-1); }
 svg.tl text.down-note .dn-when { fill: var(--ink-2); }
 #seats-sub .sub-none { font-weight: 600; color: var(--neg-text); }
+#seats-sub .sub-host { color: var(--ink-1); }
 .sec-line { flex: 1 1 40px; height: 1px; background: var(--rule); }
 .sec-tools { display: flex; gap: 8px; align-items: center; margin-left: auto; }
 .sec-tools button { padding: 5px 9px; font-size: 10.5px; }
@@ -526,7 +541,7 @@ td .seat-mark { max-width: 22ch; }
   border-radius: 5px; padding: 4px 7px; white-space: nowrap;
   color: var(--ink-1);
   background: color-mix(in srgb, var(--tone) 13%, var(--surface-1));
-  border: 1px solid color-mix(in srgb, var(--tone) 34%, transparent);
+  border: 1px solid var(--tone);
 }
 .chip-glyph { font-size: 10px; line-height: 1; color: var(--tone); }
 .gl-pause { flex: none; }
@@ -535,6 +550,8 @@ td .seat-mark { max-width: 22ch; }
 .chip[data-tone="serious"]  { --tone: var(--serious); }
 .chip[data-tone="critical"] { --tone: var(--critical); }
 .chip[data-tone="muted"]    { --tone: var(--ink-3); }
+.chip[data-tone="ceil"]     { --tone: var(--ceil); }
+.chip[data-plain] { background: transparent; border-color: var(--tone); }
 
 /* -------------------------------------------------------------- timeline */
 .legend {
@@ -565,33 +582,70 @@ td .seat-mark { max-width: 22ch; }
 /* The timeline's SVG draws its own gutter at the left, so the card keeps
    less padding at its sides than the rest: more would double that gutter. */
 .tl-card { padding: 8px; }
-/* The live boosts under the timeline: each boosted seat with its Clear. It
-   shows only while a boost is live. */
-.boost-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 10px 0 0; padding: 10px 8px 2px;
-  border-top: 1px solid var(--rule); font: 400 11.5px/1.4 var(--sans); color: var(--ink-2); }
-.boost-bar .bb-title { font-weight: 600; color: var(--ink-1); }
-.boost-bar button { padding: 4px 9px; }
-.bb-live { display: contents; }
-.bb-live li { display: inline-flex; align-items: center; gap: 6px; list-style: none; }
-.bb-error { flex-basis: 100%; margin: 0; color: var(--critical); }
-.bb-error:empty { display: none; }
-/* A seat's boost menu, opened from the arrow in its row: the spans a boost
-   can last, Clear on a boosted seat, and what a boost does. It floats over
-   the page at the arrow and stays open across refreshes. */
-.boost-menu { position: absolute; z-index: 40; width: 236px; padding: 10px; background: var(--surface-1);
-  border: 1px solid var(--hairline); border-radius: 10px; box-shadow: var(--shadow);
-  font: 400 11.5px/1.4 var(--sans); color: var(--ink-2); }
-.boost-menu .bm-title { margin: 0 0 2px; font-weight: 600; color: var(--ink-1); }
-.boost-menu .bm-now { margin: 0 0 8px; color: var(--info); }
-.boost-menu .bm-now:empty { display: none; }
-.boost-menu .bm-spans { display: grid; gap: 6px; }
-.boost-menu button { padding: 6px 9px; text-align: left; }
-.boost-menu .bm-clear { color: var(--critical); }
-.boost-menu .bm-note { margin: 8px 0 0; font-size: 11px; color: var(--ink-3); }
-.boost-menu .bm-why { margin: -2px 0 0; font-size: 11px; color: var(--ink-3); }
-.boost-menu .bm-why:empty { display: none; }
-.boost-menu .bm-error { margin: 8px 0 0; color: var(--critical); }
-.boost-menu .bm-error:empty { display: none; }
+/* A seat's menu, opened from the sliders in its row or from one of its
+   purple or blue chips: a ceiling level per window, with its span under it
+   while it has one, and a row of boost spans, with the setting in force
+   chosen. It floats over the page under the control that opened it, inside
+   the window, and stays open across refreshes. */
+.seat-menu { position: absolute; z-index: 40; box-sizing: border-box; width: max-content; max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 10px 12px 12px; background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px;
+  box-shadow: var(--shadow); font: 400 11.5px/1.4 var(--sans); color: var(--ink-2); }
+/* The menu is as wide as its widest row of controls: text wraps within
+   that width rather than widening it. */
+.seat-menu :is(.sm-title, .sm-label, .sm-why, .sm-ask, .sm-error, .sm-win) { contain: inline-size; }
+.seat-menu .sm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.seat-menu .sm-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; font-weight: 600; color: var(--ink-1); text-overflow: ellipsis; white-space: nowrap; }
+.seat-menu .sm-close { padding: 2px 7px; border: 0; background: none; font-size: 15px; line-height: 1; color: var(--ink-3); }
+.seat-menu .sm-close:hover { color: var(--ink-1); }
+.seat-menu .sm-label { margin: 10px 0 5px; color: var(--ink-3); }
+.seat-menu .sm-label b { margin-right: 6px; font-weight: 600; color: var(--ink-1); }
+.seat-menu .sm-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.seat-menu .sm-row button { min-width: 36px; padding: 5px 7px; }
+.seat-menu .sm-ceils { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
+.seat-menu .sm-ceils .sm-win { color: var(--ink-2); }
+.seat-menu .sm-ceils .sm-win small { display: block; font-size: 11px; color: var(--ink-3); }
+/* The level picker draws its own caret, centred on the text, where each
+   browser's native arrow sits differently. */
+.seat-menu .sm-sel { position: relative; display: block; }
+.seat-menu .sm-sel select { appearance: none; -webkit-appearance: none; box-sizing: border-box; width: 88px; margin: 0;
+  padding: 4px 24px 4px 9px; border: 1px solid var(--hairline); border-radius: 5px;
+  background: var(--surface-1); color: var(--ink-1); font: inherit; line-height: 1.35; cursor: pointer; }
+.seat-menu .sm-sel::after { content: ""; position: absolute; top: 50%; right: 10px; width: 5px; height: 5px; margin-top: -4.5px;
+  border-right: 1.5px solid var(--ink-3); border-bottom: 1.5px solid var(--ink-3); transform: rotate(45deg); pointer-events: none; }
+.seat-menu .sm-sel select:hover { border-color: var(--ink-3); }
+.seat-menu .sm-sel select[data-on] { border-color: var(--ceil); color: var(--ceil); font-weight: 600; }
+.seat-menu .sm-sel:has(select[data-on])::after { border-color: var(--ceil); }
+.seat-menu .sm-sel select:disabled { cursor: default; opacity: .6; }
+/* A level picked but not saved yet. */
+.seat-menu .sm-sel select[data-draft] { border-style: dashed; }
+/* A window's span row opens under it once the window has a level. */
+.seat-menu .sm-for { grid-column: 1 / -1; align-items: center; margin: -1px 0 3px; padding: 0 0 0 10px;
+  border-left: 2px solid color-mix(in srgb, var(--ceil) 40%, transparent); }
+.seat-menu .sm-for[hidden] { display: none; }
+.seat-menu .sm-none { grid-column: 1 / -1; margin: 0; color: var(--ink-3); }
+/* Why To reset is off, beside it, where a keyboard reader meets it. */
+.seat-menu .sm-for .sm-off { font-size: 11px; color: var(--ink-3); }
+.seat-menu .sm-for .sm-off:empty { display: none; }
+.seat-menu .sm-for > span { margin-right: 2px; color: var(--ink-3); }
+.seat-menu .sm-for button { min-width: 0; padding: 3px 7px; }
+.seat-menu:focus { outline: none; }
+.seat-menu .sm-for button:disabled { opacity: .45; }
+.seat-menu [data-kind="ceilspan"] [aria-pressed="true"] {
+  border-color: var(--ceil); background: color-mix(in srgb, var(--ceil) 12%, var(--surface-1)); color: var(--ink-1); font-weight: 600; }
+.seat-menu [data-kind="boost"] [aria-pressed="true"] {
+  border-color: var(--info); background: color-mix(in srgb, var(--info) 14%, var(--surface-1)); color: var(--ink-1); font-weight: 600; }
+.seat-menu .sm-why:empty, .seat-menu .sm-error:empty { display: none; }
+.seat-menu .sm-why { margin: 5px 0 0; font-size: 11px; color: var(--ink-3); }
+.seat-menu .sm-ask { margin: 8px 0 0; padding: 8px; border-radius: 6px; background: color-mix(in srgb, var(--ceil) 9%, var(--surface-1)); color: var(--ink-1); }
+.seat-menu .sm-ask p { margin: 0 0 7px; }
+.seat-menu .sm-ask div { display: flex; gap: 6px; }
+.seat-menu .sm-ask .sm-go { border-color: var(--ceil); background: var(--ceil); color: var(--surface-1); font-weight: 600; }
+.seat-menu .sm-error { margin: 8px 0 0; color: var(--critical); }
+.seat-menu .sm-foot { display: flex; justify-content: flex-end; margin: 12px 0 0; }
+.seat-menu .sm-foot .sm-save { min-width: 72px; padding: 5px 14px; border-color: var(--ink-1); background: var(--ink-1); color: var(--surface-1); font-weight: 600; }
+.seat-menu .sm-foot .sm-save:disabled { border-color: var(--hairline); background: var(--surface-2); color: var(--ink-3); cursor: default; }
+@media (pointer: coarse) { .seat-menu .sm-row button, .seat-menu .sm-sel select, .seat-menu .sm-ask button, .seat-menu .sm-save { min-height: 40px; } }
 /* A seat's reset dialog, opened from the reset icon on a lane: each kind of
    reset the lane's window takes and what one gives back, a choice between
    them when the window takes two, the wait for a used reset to show, and a
@@ -659,14 +713,16 @@ svg.tl g.lane:hover rect.hit { fill: var(--surface-2); }
 svg.tl g.head { cursor: default; }
 svg.tl g.head:focus-visible rect.hit { stroke: var(--focus); stroke-width: 2; }
 svg.tl g.head:hover rect.hit { fill: var(--surface-2); }
-/* Taking a seat off this page is a discreet move, so its control keeps out of
-   the row until the row is pointed at or the control itself is tabbed to. It
-   is a stop in either case, so the keyboard reaches every seat's control in
-   the same order the rows read. */
-svg.tl g.hide { opacity: 0; cursor: pointer; }
-svg.tl g.row:hover g.hide,
-svg.tl g.hide:hover,
-svg.tl g.hide:focus-visible { opacity: 1; }
+/* A seat's controls, its menu's sliders and the eye that takes it off this
+   page, keep out of the row until the row is pointed at or a control is
+   tabbed to; the sliders also stay while their menu is open, and always show
+   where nothing can point. Each is a stop either way, so the keyboard reaches
+   every seat's controls in the order the rows read. */
+svg.tl :is(g.hide, g.seatctl) { opacity: 0; cursor: pointer; transition: opacity .12s; }
+svg.tl g.row:hover :is(g.hide, g.seatctl),
+svg.tl g.seatctl[aria-expanded="true"],
+html:not([data-quiet-focus]) svg.tl :is(g.hide, g.seatctl):focus-visible { opacity: 1; }
+@media (hover: none) { svg.tl g.seatctl { opacity: 1; } }
 svg.tl g.hide:focus-visible rect.hit { stroke: var(--focus); stroke-width: 2; }
 /* The count of seats this browser holds back, and the control that ends it,
    on the axis row where no seat's row is. It shows while the pointer is on the
@@ -678,20 +734,14 @@ svg.tl g.show-hidden:focus-visible { opacity: 1; }
 svg.tl g.show-hidden:focus-visible rect.hit { stroke: var(--focus); stroke-width: 2; }
 svg.tl g.show-hidden text { fill: var(--ink-3); }
 svg.tl g.show-hidden text.show-act { fill: var(--ink-1); text-decoration: underline; }
-svg.tl g.hide .hide-mark { fill: none; stroke: var(--ink-3); stroke-width: 1.3; stroke-linecap: round; }
-/* A seat's boost control keeps out of its row as the hide control does,
-   except on a boosted seat, where the filled arrow stays and says so. */
-svg.tl g.boost { opacity: 0; cursor: pointer; }
-svg.tl g.row:hover g.boost,
-svg.tl g.boost:hover,
-svg.tl g.boost:focus-visible,
-svg.tl g.boost[data-on="true"],
-svg.tl g.boost[aria-expanded="true"] { opacity: 1; }
-svg.tl g.boost:focus-visible rect.hit { stroke: var(--focus); stroke-width: 2; }
-svg.tl g.boost:hover rect.hit, svg.tl g.boost[aria-expanded="true"] rect.hit { fill: var(--surface-2); }
-svg.tl g.boost .boost-mark { fill: none; stroke: var(--ink-3); stroke-width: 1.3; stroke-linejoin: round; }
-svg.tl g.boost:hover .boost-mark, svg.tl g.boost:focus-visible .boost-mark { stroke: var(--ink-1); }
-svg.tl g.boost[data-on="true"] .boost-mark { fill: var(--info); stroke: var(--info); }
+svg.tl g.hide .hide-mark { fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-linecap: round; }
+svg.tl g.seatctl:focus-visible rect.hit { stroke: var(--focus); stroke-width: 2; }
+html[data-quiet-focus] svg.tl g.seatctl:focus-visible rect.hit { stroke: none; }
+svg.tl g.seatctl:hover rect.hit, svg.tl g.seatctl[aria-expanded="true"] rect.hit { fill: var(--surface-2); }
+svg.tl g.seatctl .ctl-line { fill: none; stroke: var(--ink-3); stroke-width: 1.2; stroke-linecap: round; }
+svg.tl g.seatctl .ctl-knob { fill: var(--surface-1); stroke: var(--ink-3); stroke-width: 1.2; }
+svg.tl g.seatctl:hover :is(.ctl-line, .ctl-knob), html:not([data-quiet-focus]) svg.tl g.seatctl:focus-visible :is(.ctl-line, .ctl-knob),
+svg.tl g.seatctl[aria-expanded="true"] :is(.ctl-line, .ctl-knob) { stroke: var(--ink-1); }
 svg.tl g.hide:hover .hide-mark, svg.tl g.hide:focus-visible .hide-mark { stroke: var(--ink-1); }
 /* The gap label has a lane of its own, so it never meets another. On an
    ineligible seat it steps one ink token down, as the rest of that gutter does. */
@@ -727,6 +777,21 @@ svg.tl g.fam[aria-hidden] { pointer-events: none; }
 svg.tl g.fam[data-tip] { cursor: default; }
 svg.tl g.fam:focus-visible .fam-plate { stroke: var(--focus); stroke-width: 2; }
 svg.tl text.fam-text { font-family: var(--mono); font-weight: 600; letter-spacing: .04em; }
+/* A chip's hue says who it is about: red the provider or the host, purple
+   the operator's ceiling, blue a boost, amber a login to renew. Its plate
+   is filled while that acts on the seat and outlined while it is only set
+   or coming. A chip that opens the seat's menu deepens its plate on hover. */
+svg.tl g.fam[data-hue] { --hue: var(--critical); }
+svg.tl g.fam[data-hue="ceil"] { --hue: var(--ceil); }
+svg.tl g.fam[data-hue="info"] { --hue: var(--info); }
+svg.tl g.fam[data-hue="warn"] { --hue: var(--serious); }
+svg.tl g.fam[data-hue] .fam-plate { stroke: var(--hue); }
+svg.tl g.fam[data-hue][data-on] .fam-plate { fill: color-mix(in srgb, var(--hue) 30%, var(--surface-1)); stroke-width: 1.5; }
+svg.tl g.fam[data-menu] { cursor: pointer; }
+svg.tl g.fam[data-menu]:hover .fam-plate { fill: color-mix(in srgb, var(--hue) 12%, var(--surface-1)); }
+svg.tl g.fam[data-menu][data-on]:hover .fam-plate { fill: color-mix(in srgb, var(--hue) 40%, var(--surface-1)); }
+svg.tl g.fam[data-menu][aria-expanded="true"] .fam-plate { stroke-width: 2; }
+.bind-moves { margin-left: 6px; font-size: 11px; color: var(--ceil); }
 svg.pace text { font-family: var(--sans); fill: var(--ink-1); }
 svg.pace .t-mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 svg.pace .t-muted { fill: var(--ink-3); }
@@ -1454,6 +1519,7 @@ th[aria-sort] button { color: var(--ink-1); }
 #tooltip .tip-badge[data-type="now"] { --tone: var(--ink-1); }
 #tooltip .tip-badge[data-type="reset"] { --tone: var(--ink-2); }
 #tooltip .tip-badge[data-type="boost"] { --tone: var(--info); }
+#tooltip .tip-badge[data-type="ceiling"] { --tone: var(--ceil); }
 :is(#tooltip, .reset-dialog) .tip-badge[data-type="grant"] { --tone: var(--info); }
 #tooltip .tip-muted { color: var(--ink-3); font-size: 11px; margin-top: 8px; }
 #tooltip .tip-badge[data-type="unrec"] { background: none; border: 1px dashed var(--ink-3); }
@@ -1559,6 +1625,7 @@ time[data-ts] { cursor: help; }
       <span class="sr-only" id="stale-note" role="status" aria-live="polite"></span>
       <!-- Spoken when an attempt at a first reply fails. -->
       <span class="sr-only" id="load-note" role="status" aria-live="polite"></span>
+      <span class="sr-only" id="op-note" role="status" aria-live="polite"></span>
       <div class="lb lb-sync">
         <span class="live-dot" id="live-dot" data-live="live" aria-hidden="true"></span>
         <span class="sr-only">Sync</span>
@@ -1726,8 +1793,6 @@ time[data-ts] { cursor: help; }
           <ul class="legend" id="timeline-marks" aria-label="Meter marks"></ul>
           <p class="tl-note" id="tl-std-key" hidden></p>
         </div>
-        <!-- The live boosts. The script fills it while any boost is live. -->
-        <div class="boost-bar" id="boosts" hidden></div>
       </div>
     </section>
 
@@ -2042,6 +2107,7 @@ time[data-ts] { cursor: help; }
   /* A meter's target tick, the chevron that stands for a target past full,
      and the curve tick of a window the cost does not weigh, at the meter's
      own measures. */
+  var SW_CEIL_TICK = "width:0;height:13px;margin:0 7px;border-left:1.6px solid var(--ceil)";
   var SW_TICK = "width:0;height:13px;margin:0 7px;border-left:1.5px solid var(--ink-1)";
   var SW_PAST_TICK = "box-sizing:border-box;width:6px;height:6px;margin:0 8px 0 4px;border:solid var(--ink-1);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)";
   var SW_CURVE_TICK = "width:1.5px;height:13px;margin:0 7px;background:repeating-linear-gradient(180deg, var(--ink-3) 0 2px, transparent 2px 3.6px)";
@@ -2097,13 +2163,25 @@ time[data-ts] { cursor: help; }
   }
 
   var STAMP_MODES = { rel: relText, reset: resetText, up: upText, sync: syncText,
-    next: nextResetText };
+    next: nextResetText, lift: liftText, back: backText, nextLift: nextLiftText, nextBack: nextBackText };
+
+  /* When a hold at a seat's ceiling lets go: the reset of the window that
+     holds it, or the end of the level there where that comes first. */
+  function liftText(d, base) {
+    var s = Math.floor((d.getTime() - base) / 1000);
+    return s < 10 ? "lifts at the next reading" : "lifts in " + durText(s);
+  }
 
   /* When the pool next has a seat back, overdue once it passes, as any
      reset is. */
   function nextResetText(d, base) {
     return "next seat " + resetText(d, base);
   }
+  function nextLiftText(d, base) { return "next seat " + liftText(d, base); }
+  function nextBackText(d, base) { return "next seat " + backText(d, base); }
+  /* The stamp mode a pool countdown takes from what holds its first seat
+     back: a ceiling lifts, the host's hold comes back, a window resets. */
+  function nextMode(cause) { return cause === "ceiling" ? "nextLift" : cause === "host" ? "nextBack" : "next"; }
 
   /* A <time> that keeps ticking: the stamp loop rewrites every [data-ts].
      Its tooltip names the exact instant. */
@@ -2283,7 +2361,8 @@ time[data-ts] { cursor: help; }
     "provider-rejected": "refused",
     "spent": "full",
     "bad-reading": "bad reading",
-    "not-a-candidate": "held by host"
+    "not-a-candidate": "held by host",
+    "at-ceiling": "at ceiling"
   };
 
   /* Where the traffic goes with no seat left to take it, another credential,
@@ -2374,6 +2453,10 @@ time[data-ts] { cursor: help; }
      opaque neutral, so the window that holds it is the only one whose bar,
      meter and glyph keep a state's colour. */
   var HELD_META = { color: "color-mix(in srgb, var(--ink-3) 55%, var(--track))", legend: "windows of a held seat" };
+
+  /* A window at its seat's ceiling that holds the seat off: the ceiling's
+     ink, so it reads as the operator's limit rather than the provider's. */
+  var CEIL_META = { color: "color-mix(in srgb, var(--ceil) 70%, var(--track))", legend: "held at its seat's ceiling" };
 
   function laneState(w, ws) {
     /* A provider rejection and a full reading are readings rather than
@@ -2581,10 +2664,11 @@ time[data-ts] { cursor: help; }
 
   /* Seats the reader has hidden in this browser, by published id. The
      plugin keeps routing to a hidden seat and the status payload keeps
-     carrying it: this is a view filter and nothing else, so the ranking, the
-     counts and the picks every surface below shows are of the seats on screen
-     and can differ from the pick the plugin actually makes. That is the price
-     of the filter and the page does not disguise it. */
+     carrying it: this is a view filter on the rows and nothing else. The
+     tiers, the ranks, Next pick and the next seat back are read from every
+     seat the host can offer, hidden or not (routingAuths), so they name the
+     pick the plugin makes; the rows, charts and counts are of the seats on
+     screen. */
   var hiddenSeats = Object.create(null);
   var HIDDEN_KEY = "pacer-hidden";
 
@@ -2631,8 +2715,8 @@ time[data-ts] { cursor: help; }
         return sp.kind === w.kind && (sp.scope || "") === (w.scope || "");
       }));
     }).map(function (w) {
-      var r = parseT(w.resets_at);
-      return holdLabel(w) + (r ? " \u00b7 " + resetText(r, now) : "");
+      var end = holdEndText(a, w, now);
+      return holdLabel(w, a) + (end ? " \u00b7 " + end : "");
     });
     if (hostHolds(a) || !holding.length) parts.unshift(famVerdict(a, fam, now).text);
     return parts.join(", ");
@@ -2699,6 +2783,14 @@ time[data-ts] { cursor: help; }
     return capDrawn && fams.indexOf(paceView) >= 0 ? paceView : STANDARD;
   }
 
+  /* Every seat the host can offer, hidden on this page or not, in
+     stableAuths' order: the pool the ranking and the tiers are read from. */
+  function routingAuths(st) {
+    return (st.auths || []).filter(function (a) { return !hostDisabled(a); }).sort(function (x, y) {
+      return (y.priority || 0) - (x.priority || 0) || byName(x, y);
+    });
+  }
+
   /* Seats by priority, highest first, then in name order, minus the hidden
      ones: the order every per-seat view keeps, so a change of ranking moves
      badges, not rows. Every seat list on the page comes through here, which
@@ -2720,6 +2812,13 @@ time[data-ts] { cursor: help; }
     });
   }
 
+  /* Whether binding b's seat has reached its ceiling for the binding's
+     model, so the conversation moves on its next request. */
+  function bindMoves(st, b) {
+    var a = (st.auths || []).filter(function (x) { return x.auth_id === b.auth_id; })[0];
+    return !!a && ceilReached(a, familyOf(b.model || "", scopedFamilies(st)));
+  }
+
   function visibleBindings(st) {
     var hidden = hiddenIDs(st);
     return (st.bindings || []).filter(function (b) { return !hidden[b.auth_id]; });
@@ -2737,13 +2836,65 @@ time[data-ts] { cursor: help; }
      The host takes a refused or full seat out only after a request to it
      fails, so for those this is the page's reading of the host's choice. A
      seat with no score for the family, as when that family's fetch failed, is
-     not counted as serving it. Tiers are read from the seats on screen, as
-     the ranks are. */
-  var CANNOT_SERVE = { "provider-rejected": true, "spent": true, "not-a-candidate": true };
+     not counted as serving it. Tiers are read from every seat the host can
+     offer, hidden or not, as the ranks are. */
+  var CANNOT_SERVE = { "provider-rejected": true, "spent": true, "not-a-candidate": true, "at-ceiling": true };
+
+  /* A window's key among a seat's ceiling levels: its kind, and for a
+     family's weekly window the family too. */
+  function ceilKey(w) {
+    if (w.kind !== "weekly_scoped") return w.kind;
+    return CEIL_FAMILIES.indexOf(w.scope || "") >= 0 ? "weekly_scoped:" + w.scope : "";
+  }
+  /* The families a model-family window can carry a ceiling for: model.Families,
+     which TestPageCeilingFamilies holds this list to. */
+  var CEIL_FAMILIES = ["Opus", "Sonnet", "Fable", "Haiku"];
+  /* The seat's ceiling levels that hold now, by window key, each as
+     {level, span, until}: until a Date, or null for a level that lasts
+     until cleared; null when none holds. */
+  function ceilOf(a) {
+    var c = a && a.ceiling, now = nowMs(), out = null;
+    Object.keys(c && c.levels || {}).forEach(function (k) {
+      var l = c.levels[k], until = l && parseT(l.until);
+      if (!l || !num(l.level) || (until && until.getTime() <= now)) return;
+      (out = out || {})[k] = { level: l.level, span: l.span || "cleared", until: until };
+    });
+    return out;
+  }
+  /* The seat's ceiling on window w as a fraction, or null when it has none
+     there. */
+  function ceilingFor(a, w) {
+    var c = ceilOf(a), l = c && c[ceilKey(w)];
+    return l ? l.level : null;
+  }
+  /* A ceiling as the page prints it, in whole percent. */
+  function ceilText(level) { return Math.round(level * 100) + "%"; }
+  /* Whether a window's reset has passed since its reading: the provider has
+     emptied it, whatever the reading says. */
+  function windowRolled(w) {
+    var r = parseT(w.resets_at);
+    return !!r && r.getTime() <= nowMs();
+  }
+  /* Whether a window of the seat stands at or past the seat's ceiling. */
+  function atCeiling(a, w) {
+    var lvl = ceilingFor(a, w);
+    return lvl !== null && num(w.utilization) && w.utilization >= lvl && !windowRolled(w);
+  }
+  /* Whether seat a's ceiling holds it off family fam, as the pick reads it:
+     a window bearing on fam stands at or past its level, a full window
+     included, and so the family's bound conversations move. */
+  function ceilReached(a, fam) {
+    return sortedWindows((a.snapshot || {}).windows).some(function (w) { return appliesTo(w, fam) && atCeiling(a, w); });
+  }
+  /* The windows of a seat that stand at its ceiling, short of full or
+     refused, in lane order. */
+  function ceilHeldWindows(a) {
+    return sortedWindows((a.snapshot || {}).windows).filter(function (w) { return !holdsBack(w) && atCeiling(a, w); });
+  }
 
   function servesFamily(a, fam) {
     var sc = famScore(a, fam);
-    return !!sc && !CANNOT_SERVE[sc.reason || ""];
+    return !!sc && !CANNOT_SERVE[sc.reason || ""] && !ceilReached(a, fam);
   }
 
   function tiersOf(seats, fams) {
@@ -2822,7 +2973,8 @@ time[data-ts] { cursor: help; }
      in order, whose score is missing, refused or full. One cause names
      itself in full; several are counted in short. */
   var SKIP_CAUSES = [["disabled", "disabled in the host", "disabled"], ["held", "held by host", "held by host"],
-    ["refused", "refused by the provider", "refused"], ["full", "full", "full"], ["unscored", "not scored", "not scored"]];
+    ["refused", "refused by the provider", "refused"], ["full", "full", "full"], ["ceiling", "at its ceiling", "at ceiling"],
+    ["unscored", "not scored", "not scored"]];
   function skipCause(a, fams) {
     if (hostDisabled(a)) return "disabled";
     if (hostHolds(a)) return "held";
@@ -2831,6 +2983,7 @@ time[data-ts] { cursor: help; }
       if (!sc) return "unscored";
       if (sc.reason === "provider-rejected") return "refused";
       if (sc.reason === "spent") return "full";
+      if (sc.reason === "at-ceiling") return "ceiling";
     }
     return "unscored";
   }
@@ -2847,7 +3000,8 @@ time[data-ts] { cursor: help; }
      whose ranking is unknown ranks no one. */
   function rankSeats(st) {
     var fams = familiesOf(st), byFam = Object.create(null), lead = Object.create(null), known = Object.create(null);
-    var seats = stableAuths(st.auths);
+    var capped = Object.create(null);
+    var seats = routingAuths(st);
     var tier = tiersOf(seats, fams);
     fams.forEach(function (fam) {
       byFam[fam] = Object.create(null);
@@ -2857,9 +3011,26 @@ time[data-ts] { cursor: help; }
       var ranked = rankAuths(pool, fam);
       ranked.forEach(function (a, i) { byFam[fam][a.auth_id] = i; });
       var first = firstEligible(ranked, fam);
-      if (first) lead[fam] = first.auth_id;
+      if (first && !hostPicks(seats, fam)) lead[fam] = first.auth_id;
+      var offered = pool.filter(function (a) { var sc = famScore(a, fam); return !sc || sc.reason !== "not-a-candidate"; });
+      if (offered.length && offered.every(function (a) { return ceilReached(a, fam); }) && !hostPicks(seats, fam)) capped[fam] = true;
     });
-    return { fams: fams, byFam: byFam, lead: lead, known: known, tier: tier };
+    var host = Object.create(null);
+    fams.forEach(function (fam) { if (hostPicks(seats, fam)) host[fam] = true; });
+    return { fams: fams, byFam: byFam, lead: lead, known: known, tier: tier, host: host, capped: capped };
+  }
+
+  /* Whether the host's own selector, not the plugin, picks family fam's
+     next new conversation: every seat on the highest tier the host offers
+     (one it does not hold) is at its ceiling for fam, so the plugin declines
+     with them excluded and the host picks among a lower tier's seats, of
+     which one at least is below its ceiling. */
+  function hostPicks(seats, fam) {
+    var offered = seats.filter(function (a) { var sc = famScore(a, fam); return !sc || sc.reason !== "not-a-candidate"; });
+    if (!offered.length) return false;
+    var top = offered[0].priority || 0;
+    return offered.every(function (a) { return (a.priority || 0) === top ? ceilReached(a, fam) : true; }) &&
+      offered.some(function (a) { return (a.priority || 0) < top && !ceilReached(a, fam); });
   }
 
   /* The families whose next new conversation this seat takes. */
@@ -2889,7 +3060,7 @@ time[data-ts] { cursor: help; }
   function rankText(a, ranks) {
     var fams = ranks.fams.filter(function (fam) {
       var sc = famScore(a, fam);
-      return !offTier(a, fam, ranks) && (!sc || sc.eligible);
+      return !offTier(a, fam, ranks) && !ranks.host[fam] && (!sc || sc.eligible);
     });
     function textOf(fam) {
       var r = ranks.byFam[fam][a.auth_id];
@@ -3092,6 +3263,8 @@ time[data-ts] { cursor: help; }
       Object.assign(spec, { type: "rank", tone: "var(--ink-2)", label: "fallback", when: "" });
     } else if (rank) {
       Object.assign(spec, { type: "rank", tone: lead ? "var(--info)" : "var(--ink-2)", label: rank, when: lead });
+    } else if (fams.some(function (fam) { var sc = famScore(a, fam); return ranks.host[fam] && sc && sc.eligible; })) {
+      Object.assign(spec, { type: "rank", tone: "var(--ink-2)", label: "host picks", when: "top tier at its ceiling" });
     } else {
       Object.assign(spec, { type: "limit", label: "ineligible", when: holdsText(a, ranks) || (hs !== "active" ? "host " + hs : "") });
     }
@@ -3140,6 +3313,8 @@ time[data-ts] { cursor: help; }
     return seatLabel(a) + (role ? ", " + priorityWord(a.priority || 0) + ", " + role : "") +
       ", rank " + (rankText(a, ranks) || "unranked") + (lead ? ", " + lead : "") +
       ", " + (holdsText(a, ranks) || "eligible") +
+      opAria(a) +
+      noticeChips(a, now).map(function (c) { return ", " + c.tip; }).join("") +
       ", " + WEEKLY_SHORT + " " + weeklyGapText(sc) +
       ", cost " + pairText(ranks.fams, function (fam) { return costText(famScore(a, fam)); }) +
       ", " + intFmt(a.bindings) + " live " + (a.bindings === 1 ? "conversation" : "conversations") +
@@ -3175,6 +3350,21 @@ time[data-ts] { cursor: help; }
      this model is scored on; then the gap and its weight, what a refusal or
      a reading at full does to the seat, the critical-headroom advisory, and
      an end the axis cuts. */
+  /* A seat's ceiling and boost, as its spoken name and its sliders say them. */
+  function opAria(a) {
+    var levels = ceilingsText(a), b = boostOf(a);
+    return (levels ? ", ceiling " + levels : "") + (b ? ", " + boostText(b, nowMs()) : "");
+  }
+  /* A seat's ceiling levels on the windows it has read, each with its end:
+     "5h Standard 90% until 3:00 PM, 7d Standard 80%". */
+  function ceilingsText(a) {
+    var c = ceilOf(a);
+    return menuWindows(a).filter(function (w) { return c && c[ceilKey(w)]; }).map(function (w) {
+      var l = c[ceilKey(w)];
+      return windowShort(w) + " " + ceilText(l.level) + (l.until ? " until " + clockAt(l.until, nowMs()) : "");
+    }).join(", ");
+  }
+
   function laneTip(a, w, ws, stt, cutL, cutR) {
     var now = nowMs();
     var resets = parseT(w.resets_at);
@@ -3197,6 +3387,13 @@ time[data-ts] { cursor: help; }
     if (stt === "blocked") spec.lines.push({ t: "takes no new conversations on this window's requests; bound ones " +
       "move where another seat can take the model" });
     if (stt === "spent") spec.lines.push({ t: "takes no new conversations on this window's requests until it resets" });
+    var lvl = ceilingFor(a, w);
+    if (lvl !== null && !holdsBack(w)) {
+      spec.lines.push(atCeiling(a, w)
+        ? { b: "at its " + ceilText(lvl) + " ceiling", t: "takes no new conversations on this window's requests; bound ones move" +
+            (holdEndsAt(a, w) ? "; " + holdEndText(a, w, now) : "") }
+        : { t: "ceiling " + ceilText(lvl) });
+    }
     if (advisory(w, stt)) spec.lines.push({ b: "headroom critical", t: "the provider rates it nearly full, and requests still succeed" });
     if (cutL || cutR) spec.lines.push({ t: cutL && cutR ? "runs past both ends of the axis" : cutL ? "opened before the axis begins" :
       "resets after the axis ends" });
@@ -3230,6 +3427,7 @@ time[data-ts] { cursor: help; }
       (counted(ws) ? ", target " + pct(ws.target) + ", " + overText(ws.slack) : "") +
       (gatedOnly(w, ws) && num(curve) ? ", curve " + pct(curve) : "") +
       (counted(ws) && sessionLaneNote(a, w) ? ", " + sessionLaneNote(a, w) : "") +
+      (ceilingFor(a, w) !== null ? ", ceiling " + ceilText(ceilingFor(a, w)) + (atCeiling(a, w) && !holdsBack(w) ? ", at its ceiling" : "") : "") +
       (resets ? ", " + resetText(resets, now) : "");
   }
 
@@ -3254,12 +3452,15 @@ time[data-ts] { cursor: help; }
      name and chips the payload holds, up to a share of the card that keeps
      the plot the larger part. */
   var GUT = GAP_X + GAP_W + RST_W + 12, GUT_SHARE = 0.55, PAD_R = 20, AXIS_H = 26, TOP = 8;
-  /* The room the boost and hide controls keep at the end of every seat's
-     header, gaps included. It is reserved whether or not they are showing,
-     so a row does not reflow under the pointer. */
-  var HIDE_W = 18, BOOST_W = 18, HIDE_RES = 50;
-  /* Where every seat's name starts in its header, after the seat's dot. */
-  var NAME_X = 34;
+  /* The room the hide control and the seat menu's sliders keep at the end
+     of every seat's header, gaps included, each as tall as a touch target.
+     It is reserved whether or not they are showing, so a row does not
+     reflow under the pointer. */
+  var HIDE_W = 20, CTL_W = 20, CTL_H = 24, HIDE_RES = 58;
+  /* Where every seat's name starts in its header, after the seat's dot;
+     the room its name keeps however many chips follow it; and the room a
+     "+N" chip folding the rest takes. */
+  var NAME_X = 34, NAME_MIN = 72, MORE_W = 34;
   /* The plot a date on the axis needs to itself: a "Sep 16" set at 10.5px is
      about 40 of it, and the rest is the gap to the next one. */
   var DAY_LABEL_PX = 54;
@@ -3296,7 +3497,8 @@ time[data-ts] { cursor: help; }
       }
       if (same) same.keys.push(key);
     });
-    rows.concat([Object.assign({ id: "tl-held-key", label: HELD_META.legend }, HELD_META)]).forEach(function (r) {
+    rows.concat([Object.assign({ id: "tl-ceilheld-key", label: CEIL_META.legend, glyph: PAUSE_GLYPH }, CEIL_META),
+      Object.assign({ id: "tl-held-key", label: HELD_META.legend }, HELD_META)]).forEach(function (r) {
       var li = h("li", "");
       if (r.id) { li.id = r.id; li.hidden = true; }
       if (r.keys) li.setAttribute("data-states", r.keys.join(" "));
@@ -3314,6 +3516,8 @@ time[data-ts] { cursor: help; }
     past.hidden = true;
     legendRow(marks, SW_SIGN, SIGN_KEY);
     legendRow(marks, SW_CURVE_TICK, CURVE_KEY).id = "tl-curve-key";
+    legendRow(marks, SW_CEIL_TICK, "seat's ceiling").id = "tl-ceil-key";
+    $("tl-ceil-key").hidden = true;
     legendRow(marks, SW_WEEKEND, "weekend");
     var cut = legendRow(marks, "", "runs past the axis");
     cut.id = "tl-cut-key";
@@ -3330,7 +3534,9 @@ time[data-ts] { cursor: help; }
     var sc = famScore(a, fam);
     if (!sc) return { ok: false, word: "unknown", text: "unknown", lift: "" };
     if (sc.eligible) return { ok: true, word: "eligible", text: "eligible", lift: "" };
-    var word = holdWord(a, sc.reason, fam, null, now), text = holdWord(a, sc.reason, fam, seatReturnsAt(a, fam), now);
+    var ret = seatReturn(a, fam);
+    var word = holdWord(a, sc.reason, fam, null, now).split(" \u00b7 ")[0];
+    var text = holdWord(a, sc.reason, fam, ret && ret.at, now, ret && ret.cause);
     return { ok: false, word: word, text: text, lift: text.indexOf(word + " · ") === 0 ? text.slice(word.length + 3) : "" };
   }
 
@@ -3354,7 +3560,7 @@ time[data-ts] { cursor: help; }
     fams.forEach(function (fam) {
       var v = famVerdict(a, fam, now);
       if (v.ok) {
-        if (offTier(a, fam, ranks)) return;
+        if (offTier(a, fam, ranks) || ranks.host[fam]) return;
         var r = ranks.byFam[fam][a.auth_id];
         ranked.push({ ok: true, text: r === undefined ? "#?" : "#" + (r + 1), lead: leads.indexOf(fam) >= 0, fam: fam });
         return;
@@ -3372,22 +3578,32 @@ time[data-ts] { cursor: help; }
       : agree ? [{ ok: true, lead: ranked[0].lead, label: ranked[0].text }]
       : ranked.map(function (p) { return { ok: true, lead: p.lead, label: rankLabel(p.fam) + " " + p.text }; });
     if (tierRole(a, ranks) === "fallback") chips.unshift({ ok: true, label: "fallback" });
-    var lg = loginOf(a);
-    if (lg && lg.state === "failing" && lg.access_expires_at) {
-      var stopT = parseT(lg.access_expires_at);
-      chips.push({ ok: false, tone: "warn", key: "login", label: "login stops " + relText(stopT, now), word: "login renewal failing",
-        lift: "stops serving at " + clockAt(stopT, now), win: "", tip: "login renewal failing · stops serving at " + clockAt(stopT, now) });
-    } else if (lg && lg.state === "ageing" && lg.ends_around) {
-      chips.push({ ok: true, label: "login ends ~" + dayAt(parseT(lg.ends_around)) });
-    }
     holds.forEach(function (hc) {
       var some = fams.length > 1 && hc.fams.length < fams.length;
       var label = some && !hc.window ? andList(hc.fams.map(rankLabel)) + " " + hc.label : hc.label;
-      var reach = fams.length > 1 && hc.known ? "keeps the seat off " + andList(hc.fams.map(rankLabel)) + " requests" : "";
-      chips.push({ ok: false, pause: hc.pause, key: label, label: label, word: label, lift: hc.lift, win: reach,
-        tip: [label, hc.lift, reach].filter(Boolean).join(" · ") });
+      var reach = fams.length > 1 && hc.known && hc.tone !== "note" ? "keeps the seat off " + andList(hc.fams.map(rankLabel)) + " requests" : "";
+      chips.push({ ok: false, pause: hc.pause, ceil: hc.ceil, hue: hc.hue, tone: hc.tone, key: label, label: label, word: label, lift: hc.lift, win: reach,
+        note: hc.note, tip: [label, hc.note, hc.lift, reach].filter(Boolean).join(" · ") });
     });
     return chips;
+  }
+
+  /* A seat's notices, which follow its settings on the header row: a login
+     whose renewal is failing, or one nearing the end of its life. Neither
+     holds the seat yet, and each names the deadline it is about rather than
+     counting down to it. */
+  function noticeChips(a, now) {
+    var lg = loginOf(a), word, lift;
+    if (lg && lg.state === "failing" && lg.access_expires_at) {
+      word = "login failing";
+      lift = "stops serving at " + clockAt(parseT(lg.access_expires_at), now);
+    } else if (lg && lg.state === "ageing" && lg.ends_around) {
+      word = "login ends ~" + dayShort(parseT(lg.ends_around));
+      lift = "log in again any time before then";
+    } else return [];
+    var failing = lg.state === "failing";
+    return [{ ok: false, tone: failing ? "warn" : "note", hue: "warn", on: failing, key: "login", label: word, word: word,
+      lift: lift, win: "", tip: word + " \u00b7 " + lift }];
   }
 
   /* Limit resets. A reset zeroes the windows it clears and keeps their reset
@@ -3635,89 +3851,176 @@ time[data-ts] { cursor: help; }
     return order.map(function (k) { return by[k] + " " + k + " reset" + (by[k] > 1 ? "s" : ""); }).join(", ") + " left";
   }
 
-  /* The holds keeping a seat off one family: each window that holds it, full
-     or refused, with its reset, led by the family's reason with when it lifts
-     where that reason is not one of those windows. A hold that lifts on its
-     own is set with the pause. */
+  /* The holds keeping a seat off one family: each window that holds it, full,
+     refused or at the seat's ceiling, with when it lifts, led by the family's
+     reason with when it lifts where that reason is not one of those windows.
+     A hold that lifts on its own is set with the pause. Each names who holds
+     the seat as its hue: "crit" for the provider or the host, "ceil" for the
+     operator's ceiling, "" for a seat the plugin cannot score. */
   function holdChips(a, fam, v, now) {
     var sc = famScore(a, fam), reason = sc && sc.reason;
     var out = holdingWindows(a, fam).map(function (w) {
-      var r = parseT(w.resets_at);
-      return { label: holdLabel(w), lift: r ? resetText(r, now) : "", window: true, known: true, pause: true };
+      var ceil = ceilHolds(a, w);
+      return { label: holdLabel(w, a), lift: holdEndText(a, w, now), window: true, known: true, pause: true,
+        ceil: ceil, hue: ceil ? "ceil" : "crit", note: ceil ? "ceiling " + ceilingsText(a) : "" };
     });
-    var named = out.length && (reason === "spent" || reason === "provider-rejected");
+    var named = out.length && (reason === "spent" || reason === "provider-rejected" || reason === "at-ceiling");
+    if (!out.length && reason === "at-ceiling") {
+      return [{ label: v.word, lift: v.lift, window: false, known: true, pause: false, ceil: true, hue: "ceil", tone: "note",
+        note: ceilOf(a) ? "ceiling " + ceilingsText(a) : "" }];
+    }
     var lifts = !!CANNOT_SERVE[reason] && !hostDisabled(a) && !loginIs(a, "expired");
-    return named ? out : [{ label: v.word, lift: v.lift, window: false, known: !!sc, pause: lifts }].concat(out);
+    var by = CANNOT_SERVE[reason] || hostDisabled(a) ? "crit" : "";
+    return named ? out : [{ label: v.word, lift: v.lift, window: false, known: !!sc, pause: lifts, hue: by }].concat(out);
   }
 
-  /* A seat's holds as one phrase, each with its reset: its hold chips' words. */
+  /* A seat's holds as one phrase, each with when it lifts: its hold chips'
+     words. */
   function holdsText(a, ranks) {
     return seatChips(a, ranks).filter(function (c) { return !c.ok; })
       .map(function (c) { return [c.label, c.lift].filter(Boolean).join(" · "); }).join("; ");
   }
 
-  /* A chip's text as it is set: a rank bare, a hold led by its glyph, a
-     pause taking the room of two spaces. */
-  function chipText(c) { return (c.ok ? "" : c.tone === "warn" ? "! " : c.pause ? "\u00a0\u00a0" : CROSS_GLYPH + " ") + c.label; }
+  /* A chip's text as it is set: a rank or a notice bare, a hold led by its
+     glyph, a pause taking the room of two spaces. */
+  function chipText(c) {
+    return (c.ok || c.tone === "note" ? "" : c.tone === "warn" ? "! " : c.pause ? "\u00a0\u00a0" : CROSS_GLYPH + " ") + c.label;
+  }
 
   /* One chip on a seat's header row: a plate behind a short label, a hold's
      led by its glyph, drawn at the origin so the caller can slide it beside the
      name once that has been trimmed. A chip with a tip is a stop named by
      its tip, which the rich tooltip draws; one without says nothing the
      row's own label does not, so it is out of the reading. */
+  var CHIP_HUE = { crit: "var(--critical)", ceil: "var(--ceil)", warn: "var(--serious)", info: "var(--info)" };
   function seatChip(parent, y, a, c) {
     var g = svg("g", { "class": "fam" }, parent);
     if (c.lead) g.setAttribute("data-lead", "true");
     else if (c.ok) g.setAttribute("data-quiet", "true");
+    var hue = CHIP_HUE[c.hue] || "var(--ink-2)";
     var t = svgText(g, 7, y, "", "fam-text", { "font-size": 9.5 });
-    if (!c.ok) {
-      var gl = svg("tspan", { fill: c.tone === "warn" ? "var(--serious)" : "var(--critical)" }, t);
-      gl.textContent = chipText(c).slice(0, 2);
-      if (c.pause) pauseGlyph(g, 11.5, y - 3.25, "var(--critical)", 6.5);
+    var lead = chipText(c).slice(0, chipText(c).length - c.label.length);
+    if (lead) {
+      svg("tspan", { fill: hue }, t).textContent = lead;
+      if (c.pause) pauseGlyph(g, 11.5, y - 3.25, hue, 6.5);
     }
     t.appendChild(document.createTextNode(c.label));
-    var w = t.getComputedTextLength() + 14;
-    var plate = svg("rect", { "class": "fam-plate", x: 0, y: y - 9.5, width: w, height: 13.5, rx: 3.5 }, g);
-    g.insertBefore(plate, t);
+    var w = chipPlate(g, t, y);
+    if (c.hue) g.setAttribute("data-hue", c.hue);
+    if (c.hue && (c.on || !c.ok && c.tone !== "note")) g.setAttribute("data-on", "true");
     if (c.tip) {
-      g.setAttribute("tabindex", "0");
-      g.setAttribute("role", "img");
-      g.setAttribute("data-fk", "fam:" + a.auth_id + ":" + c.key);
-      g.setAttribute("aria-label", c.tip);
-      /* The hold's word is the badge, and when it lifts follows it. */
-      setTip(g, { seat: seatLabel(a), col: seatColor(a), win: c.win, type: "limit",
-        label: c.word, when: c.lift, lines: [] });
-      g.setAttribute("data-tip-visual", "true");
+      /* The chip's word is the badge, and when it lifts follows it. */
+      chipStop(g, a, c.key, c.tip, { seat: seatLabel(a), col: seatColor(a), win: c.win,
+        type: c.ceil ? "ceiling" : c.tone === "note" ? "reset" : "limit", label: c.word, when: c.lift,
+        lines: c.note ? [{ t: c.note }] : [] }, c.ceil);
     } else {
       g.setAttribute("aria-hidden", "true");
     }
     return { g: g, w: w };
   }
 
-  /* Opens the seat's boost menu. The arrow is filled while the seat is
-     boosted, and its tooltip says until when. */
-  function boostControl(parent, x, y, a) {
-    var b = boostOf(a);
-    var g = svg("g", { "class": "boost", tabindex: 0, role: "button" }, parent);
-    var label = b ? seatLabel(a) + " " + boostText(b, nowMs()) + ": change or clear the boost" : "boost " + seatLabel(a);
-    g.setAttribute("data-fk", "boost:" + a.auth_id);
-    g.setAttribute("aria-label", label);
-    g.setAttribute("aria-haspopup", "true");
-    g.setAttribute("aria-expanded", boostMenu && boostMenu.seat === a.auth_id ? "true" : "false");
-    g.setAttribute("data-tip", label);
-    if (b) g.setAttribute("data-on", "true");
-    svg("rect", { "class": "hit", x: x, y: y - 9, width: BOOST_W, height: 18, rx: 4, fill: "transparent" }, g);
-    var bx = x + 4, by = y - 7;
-    /* An arrow up to a bar: to the top of the ranking. */
-    svg("path", { "class": "boost-mark", d: "M" + bx + " " + (by + 1) + "h10v1.4h-10z" }, g);
-    svg("path", { "class": "boost-mark", d: "M" + (bx + 5) + " " + (by + 4.2) + "l4.6 4.8h-2.9v5h-3.4v-5h-2.9z" }, g);
-    var open = function () { toggleBoostMenu(a, g); };
-    g.addEventListener("click", open);
-    g.addEventListener("keydown", function (ev) {
+  /* Sets a header chip's plate behind its text t, with a pad around it as
+     tall as a touch target, and returns the chip's width. */
+  function chipPlate(g, t, y) {
+    var w = t.getComputedTextLength() + 14;
+    g.insertBefore(svg("rect", { "class": "fam-pad", x: -3, y: y - 14.75, width: w + 6, height: 24, fill: "transparent" }, g), t);
+    g.insertBefore(svg("rect", { "class": "fam-plate", x: 0, y: y - 9.5, width: w, height: 13.5, rx: 3.5 }, g), t);
+    return w;
+  }
+
+  /* Makes a header chip a stop of its own, named by its tip and keyed for
+     the focus a re-render restores. A chip for the operator's setting is a
+     button that opens the seat's menu. */
+  function chipStop(g, a, key, tip, spec, menu) {
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", menu ? "button" : "img");
+    g.setAttribute("data-fk", "fam:" + a.auth_id + ":" + key);
+    g.setAttribute("aria-label", tip);
+    setTip(g, spec);
+    g.setAttribute("data-tip-visual", "true");
+    if (!menu) return;
+    g.setAttribute("data-menu", "true");
+    menuOpener(g, a);
+  }
+
+  /* Makes el a button that opens seat a's menu under itself: it says
+     whether the menu is open, and takes focus back when the menu closes. */
+  function menuOpener(el, a) {
+    var fk = el.getAttribute("data-fk");
+    el.setAttribute("data-seat", a.auth_id);
+    el.setAttribute("aria-haspopup", "dialog");
+    el.setAttribute("aria-expanded", seatMenu && seatMenu.opener === fk ? "true" : "false");
+    var open = function () { toggleSeatMenu(a, fk); };
+    el.addEventListener("click", open);
+    el.addEventListener("keydown", function (ev) {
       if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") return;
       ev.preventDefault();
       open();
     });
+  }
+
+  /* A seat's ceiling and boost as chips beside its name, each a fixed
+     phrase with no countdown: "ceiling set" while no window holds the seat
+     at its ceiling, since a window that does is a hold chip of its own,
+     then the boost, with its end where it has one. Their tips give the
+     levels and ends. A ceiling reached only on a window already full or
+     refused acts on the seat all the same, since its bound conversations
+     move, so its chip reads "ceiling reached", filled. A boost on a seat
+     eligible for no family the plugin picks it for, on that family's serving
+     tier, acts on nothing, so its chip is outlined. */
+  function opChipLabels(a, chips, ranks) {
+    var out = [], b = boostOf(a), now = nowMs(), levels = ceilingsText(a), fams = ranks.fams;
+    if (ceilOf(a) && !chips.some(function (c) { return c.ceil; })) {
+      var reached = fams.filter(function (fam) { return ceilReached(a, fam); });
+      out.push({ kind: "ceiling", label: reached.length ? "ceiling reached" : "ceiling set", word: "ceiling", on: reached.length > 0,
+        when: (reached.length ? "reached, so " + (reached.length < fams.length ? andList(reached.map(rankLabel)) + " " : "") +
+          "conversations move \u00b7 " : "") + (levels || "on no window read yet") });
+    }
+    if (b) {
+      var acts = anyEligible(a, fams.filter(function (f) { return !ranks.host[f] && !offTier(a, f, ranks); }));
+      var idle = acts ? "" : !anyEligible(a, fams) ? "no effect while the seat is held"
+        : fams.some(function (f) { return ranks.host[f]; }) ? "no effect while the host picks"
+        : "no effect off the serving tier";
+      out.push({ kind: "boost", label: b.until ? "boosted until " + clockAt(b.until, now) : "boosted", word: "boosted", on: acts,
+        when: (b.until ? "until " + clockAt(b.until, now) : "until you end it") + (idle ? " \u00b7 " + idle : "") });
+    }
+    return out;
+  }
+
+  /* One setting chip, drawn as seatChip draws a chip: purple for a ceiling,
+     blue and filled for a boost, which acts on the seat while it lasts. */
+  function opChip(parent, y, a, l) {
+    var g = svg("g", { "class": "fam" }, parent);
+    g.setAttribute("data-hue", l.kind === "ceiling" ? "ceil" : "info");
+    if (l.on) g.setAttribute("data-on", "true");
+    var t = svgText(g, 7, y, l.label, "fam-text", { "font-size": 9.5 });
+    var w = chipPlate(g, t, y);
+    chipStop(g, a, l.kind, l.word + " \u00b7 " + l.when, { seat: seatLabel(a), col: seatColor(a), win: "",
+      type: l.kind, label: l.word, when: l.when, lines: [] }, true);
+    return { g: g, w: w };
+  }
+
+  /* All of a seat's header chips in their order: its standing and holds,
+     then its settings, then its notices. */
+  function headerChips(a, ranks) {
+    var chips = seatChips(a, ranks);
+    return { chips: chips, ops: opChipLabels(a, chips, ranks), notes: noticeChips(a, nowMs()) };
+  }
+
+  /* Opens the seat's menu: a pair of sliders, the same on every seat. Its
+     name carries what the seat's chips show. */
+  function seatControl(parent, x, y, a) {
+    var g = svg("g", { "class": "seatctl", tabindex: 0, role: "button" }, parent);
+    var label = seatLabel(a) + ": ceiling and boost" + opAria(a).replace(/^, /, ", now ");
+    g.setAttribute("data-fk", "ctl:" + a.auth_id);
+    g.setAttribute("aria-label", label);
+    g.setAttribute("data-tip", label);
+    svg("rect", { "class": "hit", x: x, y: y - CTL_H / 2, width: CTL_W, height: CTL_H, rx: 5, fill: "transparent" }, g);
+    var bx = x + (CTL_W - 10) / 2;
+    svg("path", { "class": "ctl-line", d: "M" + bx + " " + (y - 2.5) + "h10M" + bx + " " + (y + 3) + "h10" }, g);
+    svg("circle", { "class": "ctl-knob", cx: bx + 7, cy: y - 2.5, r: 1.8 }, g);
+    svg("circle", { "class": "ctl-knob", cx: bx + 3, cy: y + 3, r: 1.8 }, g);
+    menuOpener(g, a);
     return g;
   }
 
@@ -3731,11 +4034,11 @@ time[data-ts] { cursor: help; }
     g.setAttribute("data-fk", "hide:" + a.auth_id);
     g.setAttribute("aria-label", label);
     g.setAttribute("data-tip", label);
-    svg("rect", { "class": "hit", x: x, y: y - 9, width: HIDE_W, height: 18, rx: 4, fill: "transparent" }, g);
-    var ex = x + 2;
-    svg("path", { "class": "hide-mark", d: "M" + ex + " " + y + "q7 -5.5 14 0q-7 5.5 -14 0" }, g);
-    svg("circle", { "class": "hide-mark", cx: ex + 7, cy: y, r: 1.8 }, g);
-    svg("line", { "class": "hide-mark", x1: ex + 1, y1: y + 5, x2: ex + 13, y2: y - 5 }, g);
+    svg("rect", { "class": "hit", x: x, y: y - CTL_H / 2, width: HIDE_W, height: CTL_H, rx: 5, fill: "transparent" }, g);
+    var ex = x + (HIDE_W - 12) / 2;
+    svg("path", { "class": "hide-mark", d: "M" + ex + " " + y + "q6 -4.6 12 0q-6 4.6 -12 0" }, g);
+    svg("circle", { "class": "hide-mark", cx: ex + 6, cy: y, r: 1.5 }, g);
+    svg("line", { "class": "hide-mark", x1: ex + 1, y1: y + 4.2, x2: ex + 11, y2: y - 4.2 }, g);
     g.addEventListener("click", function () { hideSeat(a.auth_id); });
     g.addEventListener("keydown", function (ev) {
       if (ev.key !== "Enter" && ev.key !== " " && ev.key !== "Spacebar") return;
@@ -3745,20 +4048,25 @@ time[data-ts] { cursor: help; }
     return g;
   }
 
-  /* The seats this page holds back, counted with the host-disabled ones
-     among them, and the one control that draws them all again; nothing when
-     none is hidden. The names are the tooltip, so the line stays short. */
+  /* The seats this page holds back, counted with the host-disabled and
+     boosted ones among them, and the one control that draws them all again;
+     nothing when none is hidden. The names, with each one's boost and
+     ceiling, are the tooltip, so the line stays short. */
   function showHiddenControl(parent, y, st) {
     var gone = (st.auths || []).filter(seatHidden);
     if (!gone.length) return null;
     var off = gone.filter(hostDisabled).length;
     var g = svg("g", { "class": "show-hidden", tabindex: 0, role: "button" }, parent);
     g.setAttribute("data-fk", "show-hidden");
-    var offText = off ? " (" + off + " host disabled)" : "";
+    var boosted = gone.filter(function (a) { return boostOf(a); }).length;
+    var offText = [off ? off + " host disabled" : "", boosted ? boosted + " boosted" : ""].filter(Boolean).join(", ");
+    offText = offText ? " (" + offText + ")" : "";
     g.setAttribute("aria-label", "show the " + gone.length + " hidden " + (gone.length === 1 ? "seat" : "seats") + offText);
     g.setAttribute("data-tip", "hidden: " + gone.map(function (a) {
-      return seatLabel(a) + (hostDisabled(a) ? " (host disabled)" : "");
-    }).join(", "));
+      var notes = [hostDisabled(a) ? "host disabled" : "", boostOf(a) ? boostText(boostOf(a), nowMs()) : "",
+        ceilOf(a) ? "ceiling " + (ceilingsText(a) || "set") : ""].filter(Boolean);
+      return seatLabel(a) + (notes.length ? " (" + notes.join(", ") + ")" : "");
+    }).join("; "));
     var t = svgText(g, 34, y, gone.length + " hidden" + offText + " \u00b7 ", "t-mono", { "font-size": 10.5 });
     var act = svg("tspan", { "class": "show-act" }, t);
     act.textContent = "show";
@@ -3823,7 +4131,9 @@ time[data-ts] { cursor: help; }
   }
 
   /* Whether a seat is eligible for no family now, and why: "held" for a hold
-     the provider or host put on it, which lifts at a known time; "unread" for
+     the provider put on it and "host" for one the host put on it, each
+     lifting at a known time; "ceiling" for a window at the seat's ceiling;
+     "unread" for
      a seat the plugin cannot score, which the scheduler still sends new
      conversations while no seat is eligible. A seat held off only some
      families is neither, and a seat the host has disabled says so in its own
@@ -3833,24 +4143,34 @@ time[data-ts] { cursor: help; }
   function seatDown(a, ranks) {
     if (hostDisabled(a) || anyEligible(a, ranks.fams)) return null;
     var sc = famScore(a, STANDARD), reason = sc && sc.reason, snap = a.snapshot || {};
-    if (CANNOT_SERVE[reason]) return { kind: "held", back: seatReturnsAt(a, STANDARD), expired: loginIs(a, "expired") };
+    if (reason === "at-ceiling" && !ceilReached(a, STANDARD) && !holdingWindows(a, STANDARD).length) return null;
+    if (CANNOT_SERVE[reason]) {
+      var ret = seatReturn(a, STANDARD);
+      return { kind: ret ? ret.cause : HOLD_CAUSE[reason], back: ret && ret.at, expired: loginIs(a, "expired") };
+    }
     var stale = reason === "stale-snapshot" && (snap.windows || []).length;
-    return { kind: "unread", reason: reason, obs: stale ? parseT(snap.observed_at) : null };
+    return { kind: "unread", reason: reason, obs: stale ? parseT(snap.observed_at) : null, capped: ceilReached(a, STANDARD) };
   }
 
   /* A down seat's note: what keeps it out, then when that ends. An unscored
      seat names its reason, or the age of the reading it is stuck on, rather
      than a consequence, since the scheduler can still pick it. */
   function downText(down, now) {
-    if (down.kind === "held") {
-      return { what: "takes no new conversations", when: down.expired ? "login expired"
-        : down.back ? resetText(down.back, now) : "no return time known" };
+    if (down.kind !== "unread") {
+      return { what: "takes no new conversations", when: down.expired ? "until you log in"
+        : down.back ? downEnd(down)(down.back, now) : "no return time known" };
     }
-    if (!down.obs) return { what: reasonText(down.reason || "no-snapshot"), when: "not scored" };
+    var chance = down.capped ? "held at its ceiling" : "may still be picked";
+    if (!down.obs) return { what: "not scored", when: chance };
     var ago = Math.max(0, Math.floor((now - down.obs.getTime()) / 1000));
     return { what: "last read " + down.obs.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
-      " (" + durText(ago) + " ago)", when: "not scored" };
+      " (" + durText(ago) + " ago)", when: "not scored \u00b7 " + chance };
   }
+
+  /* How a down seat's return reads, by what holds it: a ceiling lifts, the
+     host's hold comes back, a provider's window resets. */
+  var DOWN_ENDS = { ceiling: "lift", host: "back", held: "reset" };
+  function downEnd(down) { return STAMP_MODES[DOWN_ENDS[down.kind]]; }
 
   /* The note on a down seat's header strip, behind the glyph its chips carry:
      a pause for a hold that lifts on its own, a cross for one that waits on
@@ -3858,8 +4178,8 @@ time[data-ts] { cursor: help; }
      it returns, sized for the widest the countdown can read, is where the now
      line breaks so it never runs through the words. */
   function downNote(parent, x, y, down, now) {
-    var d = downText(down, now), held = down.kind === "held";
-    if (held && !down.expired) pauseGlyph(parent, x + 4, y - 4, "var(--critical)", 8);
+    var d = downText(down, now), held = down.kind !== "unread";
+    if (held && !down.expired) pauseGlyph(parent, x + 4, y - 4, down.kind === "ceiling" ? "var(--ceil)" : "var(--critical)", 8);
     else svgText(parent, x, y, CROSS_GLYPH, "down-note", {}).style.fill = "var(--critical)";
     var tx = x + (held && !down.expired ? 14 : 13);
     var t = svgText(parent, tx, y, "", "down-note", {});
@@ -3872,14 +4192,14 @@ time[data-ts] { cursor: help; }
     var len = t.getComputedTextLength();
     if (held && down.back && !down.expired) {
       when.setAttribute("data-ts", String(down.back.getTime()));
-      when.setAttribute("data-ts-mode", "reset");
+      when.setAttribute("data-ts-mode", DOWN_ENDS[down.kind]);
       len = Math.max(len, wide);
     }
     return { x0: x - 4, x1: tx + len + 4, y0: y - 12, y1: y + 5 };
   }
 
   function renderTimeline(st, seats, ranks) {
-    var host = $("timeline");
+    var host = $("timeline"), scrollX = host.scrollLeft;
     host.textContent = "";
     renderStateLegend();
     if (!seats.length) return;
@@ -3923,6 +4243,7 @@ time[data-ts] { cursor: help; }
       viewBox: "0 0 " + width + " " + height,
       role: "group"
     }, host);
+    host.scrollLeft = scrollX;
 
     /* The gutter takes the room the longest seat header asks for — its name
        whole and its chips — up to GUT_SHARE of the width, and never less
@@ -3938,8 +4259,12 @@ time[data-ts] { cursor: help; }
     var gut = GUT + rstSlot;
     seats.forEach(function (a) {
       var need = NAME_X + textW(root, seatLabel(a), { "font-size": geo.name, "font-weight": 600 }) + 8;
-      seatChips(a, ranks).forEach(function (c) {
+      var hc = headerChips(a, ranks);
+      hc.chips.concat(hc.notes).forEach(function (c) {
         need += textW(root, chipText(c), { "font-size": 9.5, "class": "fam-text" }) + 14 + 6;
+      });
+      hc.ops.forEach(function (l) {
+        need += textW(root, l.label, { "font-size": 9.5, "class": "fam-text" }) + 14 + 6;
       });
       need += 18 + HIDE_RES;
       gut = Math.max(gut, need);
@@ -4075,9 +4400,32 @@ time[data-ts] { cursor: help; }
          than inside it, so each hold keeps its own tooltip, and are slid
          into place once the name has been trimmed, so they hold their space
          either way. */
-      var chips = seatChips(a, ranks).map(function (c) { return seatChip(gRow, headY, a, c); });
-      var chipsW = 0;
+      var hc = headerChips(a, ranks);
+      var drawn = function (r, c, hue) { r.text = c.label; r.rank = !!c.ok; r.hue = hue; return r; };
+      var chips = hc.chips.map(function (c) { return drawn(seatChip(gRow, headY, a, c), c, c.hue); })
+        .concat(hc.ops.map(function (l) { return drawn(opChip(gRow, headY, a, l), l, l.kind === "ceiling" ? "ceil" : "info"); }))
+        .concat(hc.notes.map(function (c) { return drawn(seatChip(gRow, headY, a, c), c, c.hue); }));
+      /* The name keeps NAME_MIN of the gutter. Chips past what is left fold
+         into one "+N" chip whose tip names them, ranks first, then from the
+         end of the row, so a hold or a setting is the last to go; the "+N"
+         chip is outlined in the hue of the first chip it folds that has one. */
+      var room = gut - nameX - NAME_MIN - 18 - HIDE_RES, chipsW = 0;
       chips.forEach(function (c) { chipsW += c.w + 6; });
+      if (chipsW > room) {
+        var order = chips.filter(function (c) { return c.rank; }).reverse()
+          .concat(chips.filter(function (c) { return !c.rank; }).reverse());
+        var used = chipsW + MORE_W + 6;
+        for (var k = 0; k < order.length && used > room; k++) { order[k].fold = true; used -= order[k].w + 6; }
+        var folded = chips.filter(function (c) { return c.fold; });
+        folded.forEach(function (c) { c.g.remove(); });
+        var more = "+" + folded.length, tint = folded.filter(function (c) { return c.hue; })[0];
+        chips = chips.filter(function (c) { return !c.fold; }).concat([seatChip(gRow, headY, a, { ok: false, tone: "note",
+          hue: tint ? tint.hue : "", key: "more", label: more, word: more + " more",
+          lift: folded.map(function (c) { return c.text; }).join(", "), win: "",
+          tip: "also " + folded.map(function (c) { return c.text; }).join(", ") })]);
+        chipsW = 0;
+        chips.forEach(function (c) { chipsW += c.w + 6; });
+      }
 
       fitText(nameEl, gut - nameX - chipsW - 18 - HIDE_RES);
       var cx = nameX + nameEl.getComputedTextLength() + 8;
@@ -4086,8 +4434,8 @@ time[data-ts] { cursor: help; }
         cx += c.w + 6;
       });
 
-      boostControl(gRow, gut - 14 - HIDE_W - 4 - BOOST_W, headY - 4, a);
-      hideControl(gRow, gut - 14 - HIDE_W, headY - 4, a);
+      hideControl(gRow, gut - 14 - CTL_W - 4 - HIDE_W, headY - 4, a);
+      seatControl(gRow, gut - 14 - CTL_W, headY - 4, a);
       if (down) noteBoxes.push(downNote(gRow, gut + 8, headY, down, nowMs()));
 
       var laneFills = {}, seatRs = seatResets(a, nowMs());
@@ -4098,7 +4446,8 @@ time[data-ts] { cursor: help; }
         var meta = STATE_META[stt];
         /* A full or refused window is what holds a seat off; every other
            window of a held seat takes the neutral. */
-        var drawn = eligible || holdsBack(w) ? meta : HELD_META;
+        var ceilHeld = !holdsBack(w) && atCeiling(a, w);
+        var drawn = ceilHeld ? CEIL_META : eligible || holdsBack(w) ? meta : HELD_META;
         drawnStates[stt] = true;
         anyCurve = anyCurve || curveTicked(w, ws);
         anyPast = anyPast || pastFull(ws);
@@ -4115,14 +4464,14 @@ time[data-ts] { cursor: help; }
            rule outranks a fill attribute. */
         var nm = svgText(gRow, LANE_NAME_X, cy + 4, windowShort(w), eligible ? "t-sec" : "t-muted", { "font-size": 11.5 });
         fitText(nm, LANE_NAME_W);
-        var glCol = drawn === HELD_META ? "var(--ink-3)" : meta.color;
-        if (meta.glyph === PAUSE_GLYPH) pauseGlyph(gRow, LANE_GLYPH_X + 4, cy, glCol, 7);
+        var glCol = ceilHeld ? "var(--ceil)" : drawn === HELD_META ? "var(--ink-3)" : meta.color;
+        if (ceilHeld || meta.glyph === PAUSE_GLYPH) pauseGlyph(gRow, LANE_GLYPH_X + 4, cy, glCol, 7);
         else svgText(gRow, LANE_GLYPH_X, cy + 4, meta.glyph, "", { "font-size": 10 }).style.fill = glCol;
         svgText(gRow, LANE_PCT_X, cy + 4, pct(w.utilization), eligible ? "t-mono" : "t-mono t-sec",
           { "font-size": 11.5, "text-anchor": "end" });
         /* The budget meter is a fixed width, so utilization and its target
            stay readable even where the window is a sliver on the time axis. */
-        budgetMeter(gRow, cy, w, ws, drawn, eligible);
+        budgetMeter(gRow, cy, w, ws, drawn, eligible, holdsBack(w) ? null : ceilingFor(a, w));
 
         var resets = parseT(w.resets_at);
         var durMs = num(w.duration) ? w.duration / 1e6 : 0;
@@ -4190,6 +4539,13 @@ time[data-ts] { cursor: help; }
             fill: drawn.color
           }, g);
         }
+        /* The ceiling's level rides the same axis, as on the meter. */
+        var lv = holdsBack(w) ? null : ceilingFor(a, w);
+        var lx = num(lv) ? sx + sw * clamp(lv, 0, 1) : NaN;
+        if (lx >= bx0 && lx <= bx1) {
+          svg("line", { x1: lx, x2: lx, y1: by - 3, y2: by + barH + 3, stroke: "var(--surface-1)", "stroke-width": 4 }, g);
+          svg("line", { x1: lx, x2: lx, y1: by - 3, y2: by + barH + 3, stroke: "var(--ceil)", "stroke-width": 1.75 }, g);
+        }
         /* The pace target rides the same axis as the fill: it marks where the
            fill should reach right now. A window the cost does not weigh has no
            target to hold it to, so it carries no mark here; where it sits on
@@ -4217,6 +4573,8 @@ time[data-ts] { cursor: help; }
     stdKey.hidden = ranks.fams.length < 2;
     stdKey.textContent = "Standard windows apply to every request on a seat that has them; " + onTopText(ranks.fams);
     $("tl-held-key").hidden = !anyHeld;
+    $("tl-ceil-key").hidden = !seats.some(function (a) { return !!ceilOf(a); });
+    $("tl-ceilheld-key").hidden = !seats.some(function (a) { return ceilHeldWindows(a).length > 0; });
     $("tl-curve-key").hidden = !anyCurve;
     $("tl-past-key").hidden = !anyPast;
     [].forEach.call($("timeline-states").querySelectorAll("[data-states]"), function (li) {
@@ -4273,11 +4631,12 @@ time[data-ts] { cursor: help; }
   /* The meter's fill carries the lane state's pattern as the bar does, so a
      refused or spent window reads as one in the gutter, where a
      window that is a sliver on the time axis is read. */
-  function budgetMeter(parent, cy, w, ws, meta, eligible) {
+  function budgetMeter(parent, cy, w, ws, meta, eligible, lvl) {
     var color = meta.color, y = cy - MET_H / 2;
     svg("rect", { x: MET_X + 0.5, y: y + 0.5, width: MET_W - 1, height: MET_H - 1,
       rx: (MET_H - 1) / 2, fill: "var(--track)", stroke: "var(--track-edge)",
       "stroke-width": 1 }, parent);
+    var cx = num(lvl) ? MET_X + MET_W * lvl : NaN;
     var fw = MET_W * clamp(w.utilization, 0, 1);
     if (fw > 0.5) {
       if (meta.pattern) {
@@ -4313,16 +4672,21 @@ time[data-ts] { cursor: help; }
          and the tooltip quotes that figure, so the meter shows where: a paler
          dashed tick rather than the target's solid one, because nothing holds
          this window to it. */
-      var cx = MET_X + MET_W * clamp(curveAt(w, ws, nowMs()), 0, 1);
-      svg("line", { x1: cx, x2: cx, y1: y - 2, y2: y + MET_H + 2,
+      var kx = MET_X + MET_W * clamp(curveAt(w, ws, nowMs()), 0, 1);
+      svg("line", { x1: kx, x2: kx, y1: y - 2, y2: y + MET_H + 2,
         stroke: "var(--surface-1)", "stroke-width": 4 }, parent);
-      svg("line", { x1: cx, x2: cx, y1: y - 2, y2: y + MET_H + 2,
+      svg("line", { x1: kx, x2: kx, y1: y - 2, y2: y + MET_H + 2,
         stroke: "var(--ink-3)", "stroke-width": 1.5, "stroke-dasharray": "2 1.6" }, parent);
     }
     if (w.utilization > 1) {
       svg("path", { d: "M" + (MET_X + MET_W + 3) + " " + (cy - 3.5) +
         "L" + (MET_X + MET_W + 8) + " " + cy + "L" + (MET_X + MET_W + 3) + " " + (cy + 3.5) + "Z",
         fill: color }, parent);
+    }
+    /* The ceiling's edge, over the fill, so it shows where use has passed it. */
+    if (cx === cx) {
+      svg("line", { x1: cx, x2: cx, y1: y - 2.5, y2: y + MET_H + 2.5, stroke: "var(--surface-1)", "stroke-width": 3.4 }, parent);
+      svg("line", { x1: cx, x2: cx, y1: y - 2.5, y2: y + MET_H + 2.5, stroke: "var(--ceil)", "stroke-width": 1.6 }, parent);
     }
   }
 
@@ -5805,9 +6169,9 @@ time[data-ts] { cursor: help; }
     svg("path", { "class": "boost-glow core", d: d, stroke: col }, g);
   }
 
-  /* The boost glyph centred on x, y in col at scale s, as the Seats chart's
-     boost control draws it: an arrow up to a bar, edged in the card's colour
-     so it parts from any line under it. */
+  /* The boost glyph centred on x, y in col at scale s, marking a boost on a
+     chart's line: an arrow up to a bar, edged in the card's colour so it
+     parts from any line under it. */
   function boostGlyph(parent, x, y, col, s) {
     var n = function (k) { return (k * s).toFixed(2); };
     var d = "M" + (x - 4.5 * s).toFixed(2) + " " + (y - 6 * s).toFixed(2) + "h" + n(9) + "v" + n(1.6) + "h" + n(-9) + "z" +
@@ -6416,7 +6780,7 @@ time[data-ts] { cursor: help; }
         ? " A seat with no weekly cap on a family's requests ranks ahead of every capped seat that is not boosted, for those " +
           "requests, whatever the costs, and is paced against its " + SESSION_SHORT + " window: the gap is its whole cost."
         : "") +
-      " A seat boosted from the arrow in its row on the Seats chart ranks ahead of every other eligible seat, whatever the costs, until " +
+      " A seat boosted from the sliders in its row on the Seats chart ranks ahead of every other eligible seat, whatever the costs, until " +
       "the boost ends."));
 
     var g = def(dl, "what makes a seat ineligible");
@@ -8506,12 +8870,18 @@ time[data-ts] { cursor: help; }
       line("no weekly cap", "= " + termClause(SESSION_SHORT, 1));
     }
     /* The close says who wins, and with no seat eligible in the family shown
-       it says that: the ranking then orders seats that cannot take work. */
+       it says that: the ranking then orders seats that cannot take work.
+       While the host picks for the family, it says that instead. */
     var anyLead = !!ranks.lead[view];
     var boostedHere = (st.auths || []).some(function (a) {
       var sc = famScore(a, view);
       return sc && sc.boosted && sc.eligible && ranks.byFam[view] && ranks.byFam[view][a.auth_id] !== undefined;
     });
+    if (ranks.host[view]) {
+      host.appendChild(document.createTextNode(" · "));
+      host.appendChild(tipOnly(h("span", "", "host picks"), HOST_PICK_TIP));
+      return;
+    }
     host.appendChild(document.createTextNode(" · " + (!anyLead ? "no seat eligible"
       : (boostedHere ? "a boosted seat first, " : "") +
         (sessionOnlyHere || boostedHere ? "then lowest eligible cost wins" : "lowest eligible cost wins"))));
@@ -8543,11 +8913,15 @@ time[data-ts] { cursor: help; }
        goes: the other credential where the log shows traffic on one, else
        the seat the scheduler's least-bound pick takes. */
     if (!known) head.appendChild(h("span", "rank-fam-note", "ranking unknown · fetch failed"));
+    else if (ranks.host[fam]) head.appendChild(tipOnly(h("span", "rank-fam-note", HOST_PICK_TEXT), HOST_PICK_TIP));
+    else if (ranks.capped[fam]) head.appendChild(h("span", "rank-fam-note", "every offered seat at its ceiling · the plugin declines, " +
+      "leaving them out, and the host routes the request elsewhere or answers that none is available " +
+      "(a host before CLIProxyAPI 8.0.71 can still pick one)"));
     else if (!ranks.lead[fam]) {
       head.appendChild(overflowInLog(st)
         ? tipOnly(h("span", "rank-fam-note", OVERFLOW_TEXT), OVERFLOW_TIP)
-        : h("span", "rank-fam-note", "no seat eligible · new conversations go to the offered seat with the fewest " +
-          "live ones, refused and full seats last"));
+        : h("span", "rank-fam-note", "no seat eligible · new conversations go to the offered seat below its ceiling " +
+          "with the fewest live ones, refused and full seats last"));
     }
     block.appendChild(head);
     if (!known) return block;
@@ -8631,12 +9005,12 @@ time[data-ts] { cursor: help; }
       var sc = famScore(a, fam);
       return !sc || !sc.eligible ? "held-off" : sc.boosted ? "boosted" : sessionOnly(sc) ? "session-only" : "capped";
     };
-    var byGroup = order.some(function (a) {
+    var byGroup = !ranks.host[fam] && order.some(function (a) {
       var g = !offTier(a, fam, ranks) && groupOf(a);
       return g === "session-only" || g === "boosted";
     });
     var GROUP_HEAD = {
-      boosted: { name: "boosted", tip: "boosted from the arrow in its row on the Seats chart: ranked ahead of every other eligible seat while the boost lasts" },
+      boosted: { name: "boosted", tip: "boosted from the sliders in its row on the Seats chart: ranked ahead of every other eligible seat while the boost lasts" },
       "session-only": { name: "no weekly cap", tip: "no weekly cap on " + rankLabel(fam) + " requests: ranked ahead of every capped seat that is not boosted, paced against " + SESSION_SHORT },
       capped: { name: "weekly cap", tip: "a weekly cap on " + rankLabel(fam) + " requests: ranked by cost, after every seat with none" },
       "held-off": { name: "held off", tip: "takes no new " + rankLabel(fam) + " conversation while held off" }
@@ -8677,12 +9051,12 @@ time[data-ts] { cursor: help; }
         var cr = $("pace-curve").querySelector("svg.pace");
         if (cr) focusSeat(cr, seatOn(cr, document.activeElement));
       });
-      li.appendChild(h("span", "rank-no", elig && rank !== undefined ? "#" + (rank + 1) : ""));
+      li.appendChild(h("span", "rank-no", elig && rank !== undefined && !ranks.host[fam] ? "#" + (rank + 1) : ""));
       var outside = offTier(a, fam, ranks);
       var mark = seatMark(a);
-      /* A seat the host does not offer has no lane state of its own, so it
-         is read by its hold. */
-      mark.appendChild(h("span", "sr-only", ", " + (sc && sc.reason === "not-a-candidate" ? verdict.word : meta.label)));
+      /* A seat the host does not offer, or one its ceiling holds, has no
+         lane state of its own, so it is read by its hold. */
+      mark.appendChild(h("span", "sr-only", ", " + (sc && (sc.reason === "not-a-candidate" || sc.reason === "at-ceiling") ? verdict.word : meta.label)));
       li.appendChild(mark);
       /* Only a ranked seat prints its cost in the column the ranking reads;
          a seat outside it gives its cost in the tooltip. */
@@ -8941,7 +9315,8 @@ time[data-ts] { cursor: help; }
 
       var tdE = h("td", "");
       tdE.appendChild(s.eligible ? chip("eligible", "good", "✓")
-                                 : chip(reasonText(s.reason), "critical", CANNOT_SERVE[s.reason] ? PAUSE_GLYPH : CROSS_GLYPH));
+                                 : chip(reasonText(s.reason), s.reason === "at-ceiling" ? "ceil" : CANNOT_SERVE[s.reason] ? "critical" : "muted",
+                                     CANNOT_SERVE[s.reason] ? PAUSE_GLYPH : CROSS_GLYPH));
       /* A SessionOnly seat for the request ranks ahead of every capped seat
          that is not boosted, so the chip is what accounts for a dearer seat
          above a cheaper one. */
@@ -8996,7 +9371,7 @@ time[data-ts] { cursor: help; }
   ];
 
   function renderBindings(st) {
-    if (!regionChanged("bindings", [visibleBindings(st), state.sort, seatMarks(st)])) return;
+    if (!regionChanged("bindings", [visibleBindings(st), state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
     var host = $("bindings");
     /* The table scrolls inside its card; a rebuild puts the reader back where
        they were. */
@@ -9080,6 +9455,7 @@ time[data-ts] { cursor: help; }
       tr.appendChild(h("td", "mono", b.model || "—"));
       var seatTd = h("td", "");
       seatTd.appendChild(byID[b.auth_id] ? seatMark(byID[b.auth_id]) : h("span", "mono", b.auth_id || "—"));
+      if (bindMoves(st, b)) seatTd.appendChild(h("span", "bind-moves", "moves on next request"));
       tr.appendChild(seatTd);
       var bd = h("td", "");
       bd.appendChild(stamp(parseT(b.bound_at), "mono"));
@@ -9170,8 +9546,10 @@ time[data-ts] { cursor: help; }
   }
 
   /* The Seats subtitle: how the rows are ordered and which seat takes the
-     next new conversation, or, while no seat can take a Standard request,
-     that state and the first seat back, as the top bar counts it. A family
+     next new conversation, or that the host picks it while the top tier is
+     at its ceiling, naming the families it picks for where those are not
+     every family, or, while no seat can take a Standard request, that state
+     and the first seat back, as the top bar counts it. A family
      whose return differs has its own line in the top bar, so the subtitle
      then names the family it speaks for. Scoring is per request family, so
      with a family cap in the pool each seat carries one rank per family. */
@@ -9179,9 +9557,19 @@ time[data-ts] { cursor: help; }
     var el = $("seats-sub"), order = ranks.tier.multi ? "seats by priority, then name · " : "seats by name · ";
     var off = !!(st.config && st.config.enabled === false);
     el.textContent = "";
+    var hosted = ranks.fams.filter(function (f) { return ranks.host[f]; });
+    if (ranks.host[STANDARD] && !off) {
+      el.textContent = order;
+      el.appendChild(tipOnly(h("span", "sub-host", HOST_PICK_TEXT), HOST_PICK_TIP));
+      return;
+    }
     if (off || !stableAuths(st.auths).length || ranks.lead[STANDARD] || !ranks.known[STANDARD]) {
       el.textContent = order + (scopedFamilies(st).length ? "each family's #1 takes its next new conversation"
         : "#1 takes the next new conversation");
+      if (hosted.length && !off) {
+        el.appendChild(document.createTextNode(" · "));
+        el.appendChild(tipOnly(h("span", "sub-host", "host picks " + andList(hosted.map(rankLabel))), HOST_PICK_TIP));
+      }
       return;
     }
     if (ranks.tier.multi) el.appendChild(document.createTextNode(order));
@@ -9199,19 +9587,22 @@ time[data-ts] { cursor: help; }
     });
     if (!first) return;
     el.appendChild(document.createTextNode(" · " + (differs ? "for Standard, " : "")));
-    el.appendChild(stamp(first.at, "", "next"));
+    el.appendChild(stamp(first.at, "", nextMode(first.cause)));
     el.appendChild(document.createTextNode(" (" + seatLabel(first.a) + ")"));
   }
 
-  /* A hold in the page's words, with the instant it lifts where one is known:
-     the window's reset for a refusal or a window at full, the end of the
-     host's cooldown for a seat the host holds. Every other reason promises
-     no return, so it stands alone. */
-  function holdText(reason, back, now, word) {
-    var when = !back ? "" : reason === "provider-rejected" || reason === "spent" ? " · " + resetText(back, now)
-      : reason === "not-a-candidate" ? " · " + backText(back, now) : "";
-    return (word || reasonText(reason)) + when;
+  /* A hold in the page's words, with the instant it lifts where one is known,
+     worded by cause, what holds the seat until then, or else by the reason:
+     the window's reset for a refusal or a window at full, the ceiling's lift,
+     the end of the host's cooldown for a seat the host holds. Every other
+     reason promises no return, so it stands alone. */
+  function holdText(reason, back, now, word, cause) {
+    var by = cause || HOLD_CAUSE[reason], end = back && by && STAMP_MODES[DOWN_ENDS[by]];
+    return (word || reasonText(reason)) + (end ? " \u00b7 " + end(back, now) : "");
   }
+  /* What holds a seat, by the scorer's reason, where the hold names when it
+     lifts. */
+  var HOLD_CAUSE = { "at-ceiling": "ceiling", "provider-rejected": "held", spent: "held", "not-a-candidate": "host" };
 
   /* The end of a host's cooldown, as a countdown to the seat's return. */
   function backText(d, base) {
@@ -9221,22 +9612,54 @@ time[data-ts] { cursor: help; }
 
   /* The windows holding a seat off a family, in lane order. */
   function holdingWindows(a, fam) {
-    return sortedWindows((a.snapshot || {}).windows).filter(function (w) { return appliesTo(w, fam) && holdsBack(w); });
+    return sortedWindows((a.snapshot || {}).windows).filter(function (w) {
+      return appliesTo(w, fam) && (holdsBack(w) || atCeiling(a, w));
+    });
   }
 
-  /* A holding window as the page names it: the window, then full or refused. */
-  function holdLabel(w) { return windowShort(w) + (w.status === "rejected" ? " refused" : " full"); }
+  /* A holding window as the page names it: the window, then full or
+     refused, or at its seat's ceiling. */
+  function holdLabel(w, a) {
+    if (ceilHolds(a, w)) return windowShort(w) + " at ceiling";
+    return windowShort(w) + (w.status === "rejected" ? " refused" : " full");
+  }
+
+  /* Whether window w holds seat a at its ceiling, short of full or
+     refused. */
+  function ceilHolds(a, w) { return !!a && !holdsBack(w) && atCeiling(a, w); }
+
+  /* When a holding window lets its seat go: its reset, or for a window at
+     the seat's ceiling, that reset or the end of the ceiling's level there,
+     whichever comes first. Null where neither names an instant. */
+  function holdEndsAt(a, w) {
+    var r = parseT(w.resets_at);
+    if (!ceilHolds(a, w)) return r;
+    var c = ceilOf(a), l = c && c[ceilKey(w)], u = l && l.until;
+    return !u ? r : !r || u < r ? u : r;
+  }
+
+  /* A holding window's end in the page's words: a ceiling lifts, a full or
+     refused window resets; "" where no instant is known. */
+  function holdEndText(a, w, now) {
+    var d = holdEndsAt(a, w);
+    return !d ? "" : (ceilHolds(a, w) ? liftText : resetText)(d, now);
+  }
 
   /* The word a seat's hold chip carries. A seat the host does not offer says
      whether the host has disabled it or is holding it; a refusal or a window
      at full names the windows. */
-  function holdWord(a, reason, fam, back, now) {
+  function holdWord(a, reason, fam, back, now, cause) {
     if (reason === "not-a-candidate") {
       if (loginIs(a, "expired")) return "login expired";
-      return hostDisabled(a) ? "host disabled" : holdText(reason, back, now);
+      return hostDisabled(a) ? "host disabled" : holdText(reason, back, now, "", cause);
     }
-    var named = reason === "spent" || reason === "provider-rejected";
-    return holdText(reason, back, now, named ? holdingWindows(a, fam).map(holdLabel).join(", ") : "");
+    var named = reason === "spent" || reason === "provider-rejected" || reason === "at-ceiling";
+    var held = named ? holdingWindows(a, fam) : [];
+    /* The scores hold the seat at a ceiling no window still reaches: the
+       level has ended or the window reset since the page last fetched them,
+       and the pick has released the seat already. */
+    if (reason === "at-ceiling" && !held.length) return "ceiling lifted \u00b7 ranks at the next refresh";
+    return holdText(reason, back, now, held.map(function (w) { return holdLabel(w, a); }).join(", "), cause);
   }
 
   /* Whether a window holds its seat back with a reset to name: a refusal of
@@ -9258,19 +9681,27 @@ time[data-ts] { cursor: help; }
      brings it back, and where a hold names no instant, since an unknown
      return cannot be claimed as a time. */
   function seatReturnsAt(a, fam) {
+    var r = seatReturn(a, fam);
+    return r && r.at;
+  }
+  /* seatReturnsAt's instant with what holds the seat until then: "host",
+     "ceiling" for a window at the seat's ceiling, or "held" for a window the
+     provider refused or reads full; null where it names no instant. */
+  function seatReturn(a, fam) {
     var sc = famScore(a, fam);
     if (!sc || !CANNOT_SERVE[sc.reason] || loginIs(a, "expired")) return null;
-    var last = null, unknown = false;
+    var last = null, cause = "", unknown = false;
     if (sc.reason === "not-a-candidate") {
       last = parseT(a.host_held_until);
+      cause = "host";
       if (!last) return null;
     }
     holdingWindows(a, fam).forEach(function (w) {
-      var r = parseT(w.resets_at);
+      var r = holdEndsAt(a, w);
       if (!r) { unknown = true; return; }
-      if (!last || r > last) last = r;
+      if (!last || r > last) { last = r; cause = ceilHolds(a, w) ? "ceiling" : "held"; }
     });
-    return unknown ? null : last;
+    return unknown || !last ? null : { at: last, cause: cause };
   }
 
   /* Whether a family is waiting on a seat: a seat on its serving tier, or
@@ -9284,10 +9715,10 @@ time[data-ts] { cursor: help; }
      and when: the instant the pool can serve the family again. */
   function firstBack(st, fam, ranks) {
     var first = null;
-    stableAuths(st.auths).forEach(function (a) {
+    routingAuths(st).forEach(function (a) {
       if (!waitsOn(a, fam, ranks)) return;
-      var back = seatReturnsAt(a, fam);
-      if (back && (!first || back < first.at)) first = { a: a, at: back };
+      var back = seatReturn(a, fam);
+      if (back && (!first || back.at < first.at)) first = { a: a, at: back.at, cause: back.cause };
     });
     return first;
   }
@@ -9302,6 +9733,13 @@ time[data-ts] { cursor: help; }
      so in the place a reader looks for the pick, so a ranking the plugin
      still computes is never mistaken for one it applies. */
   var DISABLED_TEXT = "plugin disabled · host routes every request";
+  /* Where a family's next conversation goes while every seat on the tier
+     the host offers first is at its ceiling. */
+  var HOST_PICK_TEXT = "host picks · top tier at its ceiling";
+  var HOST_PICK_TIP = "Every seat on the highest priority tier the host offers is at its ceiling, so the plugin declines " +
+    "and names every seat at its ceiling for the host to leave out. CLIProxyAPI's own selector then picks among the " +
+    "seats below their ceiling on a lower tier. A host before CLIProxyAPI 8.0.71 ignores that exclusion and can " +
+    "still pick a seat at its ceiling.";
   var DISABLED_TIP = "plugins.configs.claude-seat-pacer.enabled is false, or that block does not parse. " +
     "The host routes every request without this plugin, which binds nothing; this page still ranks the seats.";
 
@@ -9313,12 +9751,15 @@ time[data-ts] { cursor: help; }
      first seat back; where the requests go meanwhile, another credential or
      the seat with the fewest live conversations, is the ranking's and the
      routing log's to say. Every seat's login expired is the one cause that
-     no countdown ends, so the line names it instead. */
+     no countdown ends, so the line names it instead. A seat hidden on this
+     page that takes the family's next conversation is named all the same,
+     marked hidden. While every seat on the tier the host offers first is at
+     its ceiling, the line says the host picks, since the plugin declines. */
   function renderPicks(st, ranks) {
     var next = $("next-pick");
     next.textContent = "";
     var byID = Object.create(null);
-    stableAuths(st.auths).forEach(function (a) { byID[a.auth_id] = a; });
+    (st.auths || []).forEach(function (a) { byID[a.auth_id] = a; });
     var seats = stableAuths(st.auths).length;
     var off = !!(st.config && st.config.enabled === false);
     ranks.fams.forEach(function (fam) {
@@ -9327,14 +9768,19 @@ time[data-ts] { cursor: help; }
       var known = ranks.known[fam];
       if (off) span.appendChild(tipOnly(h("span", "pick-none pick-wrap", DISABLED_TEXT), DISABLED_TIP));
       else if (!known && seats) span.appendChild(h("span", "pick-none", "unknown"));
-      else if (ranks.lead[fam]) span.appendChild(seatMark(byID[ranks.lead[fam]]));
+      else if (ranks.host[fam]) span.appendChild(tipOnly(h("span", "pick-none pick-wrap", HOST_PICK_TEXT), HOST_PICK_TIP));
+      else if (ranks.lead[fam]) {
+        var lead = byID[ranks.lead[fam]];
+        span.appendChild(seatMark(lead));
+        if (seatHidden(lead)) span.appendChild(h("span", "pick-none", "hidden"));
+      }
       else if (!seats) span.appendChild(h("span", "pick-none pick-wrap", "—"));
       else {
-        var none = h("span", "pick-none pick-wrap", "no seat eligible"), back = returnsAt(st, fam, ranks);
+        var none = h("span", "pick-none pick-wrap", "no seat eligible"), back = firstBack(st, fam, ranks);
         if (loginFacts(st).all) none.appendChild(document.createTextNode(" · every login expired"));
         else if (back) {
           none.appendChild(document.createTextNode(" · "));
-          none.appendChild(stamp(back, "", "next"));
+          none.appendChild(stamp(back.at, "", nextMode(back.cause)));
         }
         span.appendChild(none);
       }
@@ -9348,15 +9794,17 @@ time[data-ts] { cursor: help; }
   function loginIs(a, s) { var l = loginOf(a); return !!l && l.state === s; }
   var LOGIN_LEAD_MS = 4 * H_HOUR;
 
-  /* An instant as a clock time, led by its weekday when it is not today. */
+  /* An instant as a clock time, led by its weekday when it is not today,
+     and by its date too when it is six days or more away, where a weekday
+     alone could be this week's or the next. */
   function clockAt(d, now) {
     var day = function (t) { var x = new Date(t); x.setHours(0, 0, 0, 0); return x.getTime(); };
     var off = Math.round((day(d.getTime()) - day(now)) / 86400000);
     var t = clockText(d.getTime());
     return off === 0 ? t : off === -1 ? t + " yesterday" : off === 1 ? t + " tomorrow"
+      : Math.abs(off) >= 6 ? d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " " + t
       : d.toLocaleDateString(undefined, { weekday: "short" }) + " " + t;
   }
-  function dayAt(d) { return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }); }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
   /* Conversations the log shows leaving a seat since an instant. */
@@ -9425,7 +9873,7 @@ time[data-ts] { cursor: help; }
     });
     f.ageing.forEach(function (a) {
       var l = a.login, end = parseT(l.ends_around), began = parseT(l.logged_in_at);
-      out.push({ tone: "muted", seat: a, tag: "login ends soon", team: teamOf(l),
+      out.push({ tone: "muted", coming: true, seat: a, tag: "login ends ~" + dayShort(end), team: teamOf(l),
         what: "Logged in " + dayShort(began) + ". Logins last about 30 days, so this one ends around " + dayShort(end) + ".",
         cost: "",
         fix: "Log in again to " + teamOf(l) + " any time before then. Nothing moves." });
@@ -9455,6 +9903,13 @@ time[data-ts] { cursor: help; }
      timeline's chip gives the same state. */
   var LOGIN_GLYPH = { critical: CROSS_GLYPH, serious: "!", good: "\u2713" };
   function loginChip(text, tone) { return chip(text, tone, LOGIN_GLYPH[tone]); }
+  /* A login that ends in days, as the seat's header chip draws it: amber,
+     outlined, with no glyph, since nothing is wrong yet. */
+  function comingChip(text) {
+    var c = chip(text, "serious", "");
+    c.setAttribute("data-plain", "");
+    return c;
+  }
 
   function warningsBox() {
     var host = $("warnings");
@@ -10655,7 +11110,7 @@ time[data-ts] { cursor: help; }
   /* The page-boost route under the host's management mount, or cmd/webdev's
      app path beside the page. */
   var BOOST_PATH = HOST_MOUNT ? "plugins/" + HOST_MOUNT[2] + "/page-boost" : "boost";
-  var BOOST_SPANS = [["1h", "for 1 hour"], ["4h", "for 4 hours"], ["reset", "until its weekly reset"], ["cleared", "until cleared"]];
+  var BOOST_SPANS = [["1h", "for 1 hour"], ["4h", "for 4 hours"], ["reset", "until its weekly reset"], ["cleared", "until you end it"]];
 
   /* A seat's live boost as {span, until}, until null for one that lasts
      until cleared, or null when the seat has none. */
@@ -10667,7 +11122,7 @@ time[data-ts] { cursor: help; }
   }
 
   function boostText(b, now) {
-    return b.until ? "boosted until " + clockAt(b.until, now) : "boosted until cleared";
+    return b.until ? "boosted until " + clockAt(b.until, now) : "boosted until you end it";
   }
 
   /* A boost span as the boost menu words it, or the span itself for one the
@@ -10694,85 +11149,476 @@ time[data-ts] { cursor: help; }
     return out;
   }
 
-  /* Sets or clears (span "off") the boost on the seat the page names by its
-     published id, then reads the status again. A failure is said in the menu
-     when it is open, and under the timeline otherwise; a success ends the
-     seat's failure said under the timeline. */
-  var boostBusy = false;
-  function sendBoost(seat, span) {
-    if (boostBusy) return;
-    boostBusy = true;
-    setBoostError("", seat);
-    mgmtCall("POST", BOOST_PATH + "?seat=" + encodeURIComponent(seat) + "&span=" + encodeURIComponent(span))
+  /* The page-ceiling route under the host's management mount, or cmd/webdev's
+     app path beside the page. */
+  var CEIL_PATH = HOST_MOUNT ? "plugins/" + HOST_MOUNT[2] + "/page-ceiling" : "ceiling";
+  /* Every level the plugin takes, a whole percent from 10 to 99, highest
+     first under Off, so the levels in use sit near the top. */
+  var CEIL_LEVELS = ["off"];
+  for (var lv = 99; lv >= 10; lv--) CEIL_LEVELS.push(lv);
+  var BOOST_KEYS = [["off", "Off"], ["1h", "1h"], ["4h", "4h"], ["reset", "To reset"], ["cleared", "No end"]];
+
+  /* Saves each write in turn, each {path, name, done}, then reads the
+     status again. The menu waits with its controls off and closes on
+     success. A failure stops the writes there and says in place which ones
+     the seat took and which it did not; each one taken has run its done, so
+     the menu no longer holds that choice as a change, and Save sends only
+     the rest. A write the plugin refuses for its end (409) runs its
+     refused, and its row takes focus. */
+  function sendSettings(writes, said) {
+    var menu = seatMenu;
+    if (!menu || menu.busy) return;
+    menu.busy = true;
+    setMenuBusy(menu, true);
+    var took = [], endBack = null;
+    writes.reduce(function (p, wr) {
+      return p.then(function () {
+        return mgmtCall("POST", wr.path).then(function () { took.push(wr.name); wr.done(); }, function (e) { e.write = wr; throw e; });
+      });
+    }, Promise.resolve())
       .then(function () {
-        if (boostError && boostError.seat === seat) boostError = null;
-        closeBoostMenu(true);
+        if (seatMenu === menu) closeSeatMenu(true);
+        $("op-note").textContent = said;
         refresh(true);
       }, function (e) {
-        setBoostError((span === "off" ? "The boost was not cleared: " : "The boost did not apply: ") +
-          unescapeHost(e.message || String(e)) + ".", seat);
+        var endChanged = e.httpStatus === 409;
+        if (endChanged) endBack = e.write;
+        if (endChanged && e.write && e.write.refused) e.write.refused();
+        if (seatMenu === menu) {
+          menu.error.textContent = (took.length ? "Saved " + andList(took) + ". " : "") +
+            (e.write ? e.write.name.charAt(0).toUpperCase() + e.write.name.slice(1) + " not saved: " : "Not saved: ") +
+            (endChanged && e.write.why ? e.write.why : unescapeHost(e.message || String(e))) + ".";
+        }
+        refresh(true);
       })
-      .then(function () { boostBusy = false; });
+      .then(function () {
+        menu.busy = false;
+        setMenuBusy(menu, false);
+        /* A refused end shows its row asking for a span at once, with focus
+           on the span it had picked. */
+        var back = endBack && endBack.focus;
+        if (seatMenu === menu && back) { refreshSeatMenu(menu.a); back.focus({ preventScroll: true }); }
+      });
+  }
+  /* Turns a menu control off or on, or while a save holds every control
+     off, sets what it returns to once the save ends. */
+  function setOff(menu, b, off) {
+    if (menu.busy && b.hasAttribute("data-was")) b.setAttribute("data-was", off ? "1" : "");
+    else b.disabled = off;
+  }
+  function setMenuBusy(menu, on) {
+    [].forEach.call(menu.el.querySelectorAll("button, select"), function (b) {
+      if (b.classList.contains("sm-close")) return;
+      if (on) { b.setAttribute("data-was", b.disabled ? "1" : ""); b.disabled = true; }
+      else if (b.hasAttribute("data-was")) { b.disabled = b.getAttribute("data-was") === "1"; b.removeAttribute("data-was"); }
+    });
   }
 
-  /* The failure said under the timeline, as {seat, text}: it stands while
-     its seat is listed there as boosted. */
-  var boostError = null;
-  function setBoostError(text, seat) {
-    if (!boostMenu) boostError = text ? { seat: seat, text: text } : null;
-    var el = boostMenu ? boostMenu.error : $("boosts").querySelector(".bb-error");
-    if (el) el.textContent = text;
-    if (!boostMenu && text) $("boosts").hidden = false;
+  /* A seat's ceiling on window key as the menu holds it: "off" or a whole
+     percent. */
+  function ceilValue(a, key) {
+    var c = ceilOf(a), l = c && c[key];
+    return l ? String(Math.round(l.level * 100)) : "off";
   }
 
-  /* The open boost menu, as {seat, el, now, reset, why, clear, error}, or
-     null. */
-  var boostMenu = null;
-
-  function toggleBoostMenu(a, anchor) {
-    var same = boostMenu && boostMenu.seat === a.auth_id;
-    closeBoostMenu(false);
-    if (!same) openBoostMenu(a, anchor);
+  /* The open menu's choices against the seat's settings: rows maps each
+     window key to its {lv, span} as chosen or in force, lv "off" or a whole
+     percent; ceil maps each window key to save to {level, span}, span null
+     to keep the window's end, or is null when no level changed; leveled
+     says whether any level stays on; boost is the boost span to save, or
+     null when it is unchanged. A timed span picked again counts as a
+     change, since saving it starts the span over from now. */
+  function menuChanges(a) {
+    var m = seatMenu, rows = {}, ceil = {}, any = false, leveled = false, b = boostOf(a), c = ceilOf(a) || {};
+    m.rows.forEach(function (r) {
+      var cur = ceilValue(a, r.key), curSpan = c[r.key] ? c[r.key].span : "cleared";
+      var lv = m.dLv[r.key] !== undefined ? m.dLv[r.key] : cur;
+      var picked = m.dSpan[r.key], span = picked !== undefined ? picked : curSpan;
+      var renew = lv !== "off" && picked !== undefined && span !== "cleared";
+      rows[r.key] = { lv: lv, span: span };
+      if (lv !== "off") leveled = true;
+      if (lv === cur && (lv === "off" || span === curSpan) && !renew) return;
+      ceil[r.key] = { level: lv, span: lv !== "off" && (span !== curSpan || renew) ? span : null };
+      any = true;
+    });
+    var bcur = b ? b.span : "off", bspan = m.dBoost === null ? bcur : m.dBoost;
+    var brenew = m.dBoost !== null && bspan !== "off" && bspan !== "cleared";
+    return { rows: rows, ceil: any ? ceil : null, leveled: leveled, boost: bspan === bcur && !brenew ? null : bspan, span: bspan };
   }
 
-  function openBoostMenu(a, anchor) {
+  /* The until a level write c on window key carries: the end the menu shows
+     it will have, which the plugin checks under the write's own lock, so a
+     level that ended or a reset that moved since the reading refuses the
+     write rather than saving another end. A kept end is the level's end in
+     force, or none; a To reset end is the one shown when it was picked. An
+     hour or four from now carries none, since the plugin's clock sets it. */
+  function expectedEnd(a, key, c) {
+    if (c.level === "off") return "";
+    var cur = (ceilOf(a) || {})[key], m = seatMenu;
+    var until = c.span === null ? (cur && cur.until ? cur.until.toISOString() : "none")
+      : c.span === "reset" && m.dTarget[key] ? new Date(m.dTarget[key]).toISOString()
+      : c.span === "cleared" ? "none" : "";
+    return until ? "&until=" + encodeURIComponent(until) : "";
+  }
+
+  /* What saving the ceiling changes ceil (by window key, as menuChanges
+     gives it) would do to seat a now, from its latest reading: hits, the
+     windows a new level is reached on that the seat's ceiling does not hold
+     already, fullest first; stops, the families the seat takes new
+     conversations for now and would stop taking; moves, how many of its
+     conversations not moving already would move; all, whether it would
+     take no family after. A full window counts, since its conversations
+     move once its ceiling is reached. key names the impact, so a prompt
+     answered for one impact is not taken for another. */
+  function saveImpact(a, ceil) {
+    var st = state.data || {}, after = function (w) {
+      var c = ceil[ceilKey(w)];
+      return !c ? ceilingFor(a, w) : c.level === "off" ? null : +c.level / 100;
+    };
+    var live = sortedWindows((a.snapshot || {}).windows).filter(function (w) { return num(w.utilization) && !windowRolled(w); });
+    var reached = function (fam) {
+      return live.some(function (w) { var l = after(w); return l !== null && appliesTo(w, fam) && w.utilization >= l; });
+    };
+    var hits = live.filter(function (w) {
+      var l = after(w);
+      return ceil[ceilKey(w)] && l !== null && w.utilization >= l && !atCeiling(a, w);
+    }).sort(function (x, y) { return y.utilization - x.utilization; });
+    /* A family the seat can take now: one it is eligible for, or one the
+       scheduler may still give it with no eligible seat, as an unscored seat. */
+    var takes = function (fam) {
+      var sc = famScore(a, fam);
+      return !!sc && (sc.eligible || !CANNOT_SERVE[sc.reason]) && !ceilReached(a, fam);
+    };
+    var fams = familiesOf(st);
+    var stops = fams.filter(function (fam) { return takes(fam) && reached(fam); });
+    var left = fams.filter(function (fam) { return takes(fam) && !reached(fam); });
+    var moves = (st.bindings || []).filter(function (b) {
+      return b.auth_id === a.auth_id && !bindMoves(st, b) && reached(familyOf(b.model || "", scopedFamilies(st)));
+    }).length;
+    return { hits: hits, stops: stops, moves: moves, all: stops.length > 0 && !left.length,
+      key: stops.join("\u0000") + "\u0001" + moves };
+  }
+
+  /* Saves the menu's choices, asking first in place when a ceiling would
+     stop the seat taking new conversations or move conversations now, since
+     a moved conversation loses its cache. A save already asked about asks
+     again when a reading since has changed that impact. */
+  function saveSeatMenu(a, asked) {
+    var m = seatMenu, ch = menuChanges(a);
+    m.error.textContent = "";
+    if (ch.ceil === null && ch.boost === null) { closeSeatMenu(true); return; }
+    var stuck = menuStuck(a);
+    if (stuck.length) { hideAsk(); refreshSeatMenu(a); stuck[0].focus.focus({ preventScroll: true }); return; }
+    var hit = ch.ceil ? saveImpact(a, ch.ceil) : null;
+    if (hit && (hit.stops.length || hit.moves) && (!asked || hit.key !== m.asked)) { askHold(a, hit); return; }
+    var writes = [], said = [], seat = encodeURIComponent(a.auth_id);
+    if (ch.ceil) {
+      /* Levels that set or tighten go out first, then levels that rise, then
+         levels that clear, so the seat is never released between two
+         writes, and a write that fails leaves it held rather than free. */
+      var loosens = function (r) {
+        var c = ch.ceil[r.key], cur = ceilValue(a, r.key);
+        return c.level === "off" ? 2 : cur !== "off" && +c.level > +cur ? 1 : 0;
+      };
+      m.rows.filter(function (r) { return ch.ceil[r.key]; }).sort(function (x, y) { return loosens(x) - loosens(y); }).forEach(function (r) {
+        var c = ch.ceil[r.key], relevel = c.level !== ceilValue(a, r.key);
+        writes.push({ name: windowShort(r.w) + " ceiling",
+          path: CEIL_PATH + "?seat=" + seat + "&window=" + encodeURIComponent(r.key) + "&level=" + encodeURIComponent(c.level) +
+            (c.span === null ? "" : "&span=" + encodeURIComponent(c.span)) + expectedEnd(a, r.key, c),
+          done: function () { delete m.dLv[r.key]; delete m.dSpan[r.key]; delete m.dTarget[r.key]; },
+          /* A refused end leaves the level's choice and asks for its span
+             again, from the end the plugin now has. */
+          refused: function () {
+            delete m.dSpan[r.key];
+            delete m.dTarget[r.key];
+            if (relevel) m.was[r.key] = "refused";
+            else delete m.dLv[r.key];
+          },
+          why: c.span === "reset" ? "its window's reset has moved or gone since it was read" : "the level's end has changed since it was read",
+          focus: r.btns.filter(function (b) { return b.getAttribute("data-span") === (c.span || ""); })[0] || r.btns[0] });
+      });
+      said.push(ch.leveled ? "ceiling saved" : "ceiling off");
+    }
+    if (ch.boost !== null) {
+      /* Ending a boost goes before any ceiling write, so a level that
+         releases the seat never finds it boosted; setting one goes last. */
+      var bw = { name: "boost", path: BOOST_PATH + "?seat=" + seat + "&span=" + encodeURIComponent(ch.boost),
+        done: function () { m.dBoost = null; } };
+      if (ch.boost === "off") writes.unshift(bw); else writes.push(bw);
+      said.push(ch.boost === "off" ? "boost ended" : "boosted " + boostSpanText(ch.boost));
+    }
+    sendSettings(writes, seatLabel(a) + ": " + said.join(", "));
+  }
+
+  /* The prompt before a save with impact hit: which windows stand at or past
+     their new level, what the seat stops taking, and how many conversations
+     move and lose their cache. */
+  function askHold(a, hit) {
+    var m = seatMenu, n = hit.moves;
+    m.asked = hit.key;
+    m.ask.textContent = "";
+    var at = hit.hits.map(function (x, i) {
+      return windowShort(x) + (i ? " " : " is ") + "at " + pct(x.utilization, 0);
+    });
+    var lead = at.length ? (at.length > 2 ? at.slice(0, -1).join(", ") + " and " + at[at.length - 1] : at.join(" and ")) +
+      (at.length > 1 ? ", at or past their new levels." : ", at or past its new level.") : "";
+    var stop = !hit.stops.length ? "" : " This seat stops taking " +
+      (hit.all ? "new conversations" : andList(hit.stops.map(rankLabel)) + " requests") + " now.";
+    var move = !n ? "" : " " + (n === 1 ? "One conversation on it moves" : n + " conversations on it move") +
+      " to another seat where one can take " + (n === 1 ? "it" : "them") + ", and " + (n === 1 ? "loses its" : "lose their") + " prompt cache.";
+    var said = m.ask.appendChild(h("p", "", (lead + stop + move).trim()));
+    var acts = m.ask.appendChild(h("div", ""));
+    said.id = "sm-ask-why";
+    var go = acts.appendChild(h("button", "sm-go", "Save"));
+    go.type = "button";
+    go.setAttribute("aria-describedby", said.id);
+    go.addEventListener("click", function () { saveSeatMenu(m.a, true); });
+    var no = acts.appendChild(h("button", "", "Cancel"));
+    no.type = "button";
+    no.setAttribute("aria-describedby", said.id);
+    no.addEventListener("click", function () { hideAsk(); refreshSeatMenu(m.a); m.save.focus({ preventScroll: true }); });
+    m.ask.hidden = false;
+    m.save.disabled = true;
+    no.focus({ preventScroll: true });
+  }
+  function hideAsk() {
+    if (!seatMenu || seatMenu.ask.hidden) return;
+    seatMenu.ask.hidden = true;
+    seatMenu.ask.textContent = "";
+  }
+
+  /* The open menu, as {seat, a, el, ...}, or null: a is the seat as the
+     latest render had it, which every control of the menu reads. */
+  var seatMenu = null;
+
+  /* Opens seat a's menu under the control whose focus key is opener, or
+     closes it when that seat's menu is open already. */
+  function toggleSeatMenu(a, opener) {
+    var same = seatMenu && seatMenu.seat === a.auth_id;
+    closeSeatMenu(false);
+    if (!same) openSeatMenu(a, opener || "ctl:" + a.auth_id);
+  }
+
+  function menuButton(row, text, onClick, fk) {
+    var b = row.appendChild(h("button", "", text));
+    b.type = "button";
+    b.setAttribute("data-fk", fk);
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function openSeatMenu(a, opener, keep) {
     hideTip();
     closeResetMenu(false);
-    var el = h("div", "boost-menu");
+    var el = h("div", "seat-menu");
     el.setAttribute("role", "dialog");
-    el.setAttribute("aria-label", "Boost " + seatLabel(a));
-    el.appendChild(h("p", "bm-title", "Boost " + seatLabel(a)));
-    var now = el.appendChild(h("p", "bm-now"));
-    var spans = el.appendChild(h("div", "bm-spans"));
-    var reset = null, why = null;
-    BOOST_SPANS.forEach(function (sp) {
-      var btn = spans.appendChild(h("button", "", sp[1]));
-      btn.type = "button";
-      btn.setAttribute("data-fk", "boost:" + sp[0]);
-      btn.addEventListener("click", function () { sendBoost(a.auth_id, sp[0]); });
-      if (sp[0] === "reset") { reset = btn; why = spans.appendChild(h("p", "bm-why")); }
+    el.setAttribute("aria-label", seatLabel(a) + ": ceiling and boost");
+    var head = el.appendChild(h("div", "sm-head"));
+    head.appendChild(h("p", "sm-title", seatLabel(a)));
+    var close = head.appendChild(h("button", "sm-close", "×"));
+    close.type = "button";
+    close.setAttribute("aria-label", "Close");
+    close.addEventListener("click", function () { closeSeatMenu(true); });
+
+    var cl = el.appendChild(h("p", "sm-label"));
+    cl.appendChild(h("b", "", "Ceiling"));
+    cl.appendChild(h("span", "", "stop using this seat at"));
+    var pick = function (field, v) {
+      seatMenu[field] = v;
+      seatMenu.error.textContent = "";
+      hideAsk();
+      refreshSeatMenu(seatMenu.a);
+    };
+    /* One level per window the seat reads, and under a window with a
+       level, how long it lasts, from the boost's spans: a level is turned
+       off by its picker, so the spans have no Off of their own. */
+    var grid = el.appendChild(h("div", "sm-ceils"));
+    grid.setAttribute("role", "group");
+    grid.setAttribute("aria-label", "Ceiling per window");
+    var rows = menuWindows(a, keep).map(function (w) {
+      var key = ceilKey(w), name = windowShort(w);
+      var label = grid.appendChild(h("span", "sm-win", name));
+      var until = label.appendChild(h("small", ""));
+      var sel = grid.appendChild(h("span", "sm-sel")).appendChild(h("select", ""));
+      sel.setAttribute("aria-label", name + " ceiling");
+      sel.setAttribute("data-fk", "ceil:" + key);
+      CEIL_LEVELS.forEach(function (v) { sel.appendChild(h("option", "", v === "off" ? "Off" : v + "%")).value = String(v); });
+      sel.addEventListener("change", function () { seatMenu.dLv[key] = sel.value; pick("dLv", seatMenu.dLv); });
+      var forRow = grid.appendChild(h("div", "sm-row sm-for"));
+      forRow.setAttribute("data-kind", "ceilspan");
+      forRow.setAttribute("role", "group");
+      forRow.setAttribute("aria-label", name + " ceiling lasts");
+      forRow.appendChild(h("span", "", "for"));
+      var btns = BOOST_KEYS.filter(function (k) { return k[0] !== "off"; }).map(function (k) {
+        var b = menuButton(forRow, k[1], function () {
+          var w = seatMenu.rows.filter(function (r) { return r.key === key; })[0].w, end = draftEnd(k[0], w, nowMs());
+          if (seatMenu.was[key] === "refused") delete seatMenu.was[key];
+          if (seatMenu.dLv[key] === undefined) seatMenu.dLv[key] = ceilValue(seatMenu.a, key);
+          seatMenu.dSpan[key] = k[0];
+          seatMenu.dTarget[key] = end ? end.getTime() : null;
+          pick("dSpan", seatMenu.dSpan);
+        }, "ceilspan:" + key + ":" + k[0]);
+        b.setAttribute("data-span", k[0]);
+        return b;
+      });
+      var off = forRow.appendChild(h("span", "sm-off"));
+      off.id = "sm-off-" + key.replace(/[^a-z0-9]/gi, "-");
+      forRow.setAttribute("aria-describedby", off.id);
+      return { key: key, w: w, sel: sel, until: until, forRow: forRow, btns: btns, off: off };
     });
-    var clear = spans.appendChild(h("button", "bm-clear", "Clear the boost"));
-    clear.type = "button";
-    clear.setAttribute("data-fk", "boost:off");
-    clear.addEventListener("click", function () { sendBoost(a.auth_id, "off"); });
-    var error = el.appendChild(h("p", "bm-error"));
+    if (!rows.length) grid.appendChild(h("p", "sm-none", "No window read yet, so there is no level to set."));
+    var ask = el.appendChild(h("div", "sm-ask"));
+    ask.hidden = true;
+
+    var bl = el.appendChild(h("p", "sm-label"));
+    bl.appendChild(h("b", "", "Boost"));
+    var bcap = bl.appendChild(h("span", ""));
+    var brow = el.appendChild(h("div", "sm-row"));
+    brow.setAttribute("data-kind", "boost");
+    brow.setAttribute("role", "group");
+    brow.setAttribute("aria-label", "Boost");
+    var bbtns = BOOST_KEYS.map(function (k) {
+      var b = menuButton(brow, k[1], function () { pick("dBoost", k[0]); }, "boostspan:" + k[0]);
+      b.setAttribute("data-span", k[0]);
+      return b;
+    });
+    var why = el.appendChild(h("p", "sm-why"));
+    why.setAttribute("aria-live", "polite");
+    var error = el.appendChild(h("p", "sm-error"));
     error.setAttribute("role", "alert");
-    el.appendChild(h("p", "bm-note", "A boosted seat takes every new conversation it can, other than a subagent joining its " +
-      "parent's seat, ahead of the pace ranking, " +
-      "until the boost ends. Conversations already on other seats stay where they are. A full or refused seat takes " +
-      "none however it is boosted."));
+    var foot = el.appendChild(h("div", "sm-foot"));
+    var save = menuButton(foot, "Save", function () { saveSeatMenu(seatMenu.a, false); }, "menu:save");
+    save.className = "sm-save";
     document.body.appendChild(el);
-    anchor.setAttribute("aria-expanded", "true");
-    boostMenu = { seat: a.auth_id, el: el, now: now, reset: reset, why: why, clear: clear, error: error };
-    refreshBoostMenu(a);
-    placeBoostMenu();
-    firstBoostControl().focus({ preventScroll: true });
+    seatMenu = { seat: a.auth_id, a: a, opener: opener, el: el, rows: rows, ask: ask, bcap: bcap, bbtns: bbtns,
+      why: why, error: error, save: save, dLv: {}, dSpan: {}, dTarget: {}, dBoost: null, was: spansOf(a) };
+    refreshSeatMenu(a);
+    placeSeatMenu();
+    if (!seatMenu) return;
+    seatMenu.sizer = new ResizeObserver(placeSeatMenu);
+    seatMenu.sizer.observe(el);
+    el.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Tab") return;
+      var stops = [].filter.call(el.querySelectorAll("button, select"), function (b) { return !b.disabled && b.offsetParent; });
+      var first = stops[0], last = stops[stops.length - 1];
+      if (ev.shiftKey && (document.activeElement === first || document.activeElement === el)) { ev.preventDefault(); last.focus(); }
+      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+    });
+    /* A mouse open puts focus on the menu itself, so no control wears a
+       ring it did not ask for; a key or a touch puts it on the first
+       control. */
+    if (focusReveals) firstMenuControl().focus({ preventScroll: true });
+    else {
+      el.tabIndex = -1;
+      el.focus({ preventScroll: true });
+    }
   }
 
-  /* The open menu's first control a click reaches. */
-  function firstBoostControl() {
-    return boostMenu.el.querySelector("button:not([disabled]):not([hidden])");
+  /* The windows the seat's menu sets a level on: each window the seat reads
+     that can carry one, then each window holding a level, or named in keep
+     (the keys a menu holds a choice for), that the reading no longer
+     reports, so the level can still be cleared and the choice still seen. */
+  function menuWindows(a, keep) {
+    var read = sortedWindows((a.snapshot || {}).windows).filter(function (w) { return ceilKey(w); });
+    var have = read.map(ceilKey);
+    Object.keys(ceilOf(a) || {}).concat(keep || []).forEach(function (k) {
+      if (have.indexOf(k) >= 0) return;
+      var scoped = k.indexOf("weekly_scoped:") === 0;
+      have.push(k);
+      read.push({ kind: scoped ? "weekly_scoped" : k, scope: scoped ? k.slice(14) : undefined });
+    });
+    return read;
+  }
+
+  /* Brings the open menu to seat a as a new render has it. A menu whose
+     windows changed is built again under the same opener, keeping the
+     choices and the focus, unless a save is under way; an open prompt
+     closes, and Save asks again. Any other menu is refreshed in place. */
+  function syncSeatMenu(a) {
+    var m = seatMenu;
+    m.a = a;
+    var drafts = Object.keys(m.dLv).concat(Object.keys(m.dSpan));
+    var keys = menuWindows(a, drafts).map(ceilKey).join(), had = m.rows.map(function (r) { return r.key; }).join();
+    if (keys === had || m.busy) { refreshSeatMenu(a); return; }
+    var focus = m.el.contains(document.activeElement) ? document.activeElement.getAttribute("data-fk") : null;
+    m.sizer.disconnect();
+    m.el.remove();
+    seatMenu = null;
+    openSeatMenu(a, m.opener, drafts);
+    if (!seatMenu) return;
+    seatMenu.dLv = m.dLv;
+    seatMenu.dSpan = m.dSpan;
+    seatMenu.dTarget = m.dTarget;
+    seatMenu.was = m.was;
+    seatMenu.dBoost = m.dBoost;
+    refreshSeatMenu(a);
+    var back = focus && fkEl(focus);
+    if (back && seatMenu.el.contains(back)) back.focus({ preventScroll: true });
+  }
+
+  /* The choices in the open menu that Save cannot send as picked: a new
+     level on a window whose timed level has ended since the menu opened,
+     which would otherwise save with no end ("ended"); a To reset on a
+     window, with a level, whose reset has since passed or moved past
+     CEIL_END_TOLERANCE_MS from the instant shown when it was picked
+     ("moved"), or falls within RESET_SOON_MS ("soon"); a level whose
+     written end the plugin refused, until its span is picked again
+     ("refused"); and a To reset boost on a seat whose reading names no
+     reset ("none"). Each is {name, why,
+     focus}: its name as the menu names it, the reason, and the control to
+     put focus on. */
+  function menuStuck(a) {
+    var m = seatMenu, now = nowMs(), read = sortedWindows((a.snapshot || {}).windows), c = ceilOf(a) || {}, out = [];
+    m.rows.forEach(function (r) {
+      var lv = m.dLv[r.key] !== undefined ? m.dLv[r.key] : ceilValue(a, r.key);
+      if (lv === "off") return;
+      var stuck = function (why) { out.push({ name: windowShort(r.w), why: why, focus: r.btns[0] }); };
+      if (m.dSpan[r.key] === undefined) {
+        if (m.was[r.key] === "refused") stuck("refused");
+        else if (m.dLv[r.key] !== undefined && m.was[r.key] && m.was[r.key] !== "cleared" && !c[r.key]) stuck("ended");
+        return;
+      }
+      if (m.dSpan[r.key] !== "reset") return;
+      var w = read.filter(function (x) { return ceilKey(x) === r.key; })[0], end = w && draftEnd("reset", w, now);
+      if (!end || Math.abs(end.getTime() - m.dTarget[r.key]) > CEIL_END_TOLERANCE_MS) stuck("moved");
+      else if (end.getTime() - now < RESET_SOON_MS) stuck("soon");
+    });
+    if (m.dBoost === "reset" && !boostResetKind(a, now)) out.push({ name: "the boost", why: "none", focus: m.bbtns[0] });
+    return out;
+  }
+
+  /* What a held Save says, one sentence per reason menuStuck gives. */
+  var STUCK_SAYS = {
+    ended: function (n) { return "The timed level on " + n + " has ended since this menu opened."; },
+    refused: function (n) { return "The plugin refused the end shown for " + n + "."; },
+    moved: function (n) { return "To reset has moved for " + n + " since you picked it."; },
+    soon: function (n) { return "To reset is under a minute away for " + n + "."; },
+    none: function (n) { return "To reset names no reset for " + n + "."; }
+  };
+  function stuckText(stuck) {
+    var by = {}, order = [];
+    stuck.forEach(function (x) { if (!by[x.why]) { by[x.why] = []; order.push(x.why); } by[x.why].push(x.name); });
+    return order.map(function (why) { return STUCK_SAYS[why](andList(by[why])); }).join(" ") + " Pick a span again to save.";
+  }
+  /* How near its reset a To reset can be picked to end: closer than this, the
+     reset can pass before the write lands and the plugin carry the end a
+     week on. */
+  var RESET_SOON_MS = 60000;
+  /* How far a level's end may lie from the one the menu showed and still be
+     that end: model.CeilingEndTolerance, past which the plugin refuses the
+     write. */
+  var CEIL_END_TOLERANCE_MS = 60000;
+
+  /* Each window's span in force on seat a, by window key. */
+  function spansOf(a) {
+    var c = ceilOf(a) || {}, out = {};
+    Object.keys(c).forEach(function (k) { out[k] = c[k].span; });
+    return out;
+  }
+
+  /* The open menu's first control. */
+  function firstMenuControl() {
+    return seatMenu.el.querySelector(".sm-ceils select, .sm-row button:not([disabled])");
   }
 
   /* The reset a reset boost on the seat ends at, as the plugin reads it:
@@ -10788,64 +11634,187 @@ time[data-ts] { cursor: help; }
     return weekly ? "weekly" : session ? "session" : null;
   }
 
-  /* Brings the open menu to the seat's latest reading: the boost it holds,
-     with Clear only while it holds one, and the reset span labelled by the
-     reset the reading names, greyed out with the reason when it names none.
-     Focus on a control this hides or greys out moves to the menu's first
-     control a click reaches. */
-  function refreshBoostMenu(a) {
-    var m = boostMenu, now = nowMs(), b = boostOf(a), kind = boostResetKind(a, now);
-    var focused = m.el.contains(document.activeElement) ? document.activeElement : null;
-    m.now.textContent = b ? boostText(b, now) : "";
-    m.clear.hidden = !b;
-    m.reset.textContent = kind === "session" ? "until its 5-hour reset" : kind === "weekly" ? BOOST_SPANS[2][1] : "until its reset";
-    m.reset.disabled = !kind;
-    m.why.textContent = kind ? "" : "The seat's latest reading names no reset to end at.";
-    if (focused && (focused.disabled || focused.hidden)) firstBoostControl().focus({ preventScroll: true });
+  /* The end a span picked in the menu would give, saved now: an hour or four
+     from now, or for "reset" on window w, its reset, a weekly one carried
+     forward by whole weeks as the plugin carries it; null for no end, or a
+     reset the menu cannot name. */
+  function draftEnd(span, w, now) {
+    if (span === "1h" || span === "4h") return new Date(now + parseInt(span, 10) * H_HOUR);
+    var r = span === "reset" && w && parseT(w.resets_at);
+    if (!r || !windowResets(w, now)) return null;
+    var t = r.getTime();
+    while (t <= now) t += 7 * H_DAY;
+    return new Date(t);
   }
 
-  function boostArrow(seat) {
-    return document.querySelector('[data-fk="boost:' + (window.CSS && CSS.escape ? CSS.escape(seat) : seat) + '"]');
+  /* Whether window w names a reset a reset span can last until: a 5-hour
+     reset ahead of now, or any weekly reset. */
+  function windowResets(w, now) {
+    var r = parseT(w.resets_at);
+    return !!r && (w.kind !== "five_hour" || r.getTime() > now);
   }
 
-  /* Sets the open menu under its seat's arrow, which a render redraws, and a
-     reflow above the timeline or a scroll of the timeline moves. A menu whose
-     arrow is gone, or scrolled out of the timeline's view, closes. */
-  function placeBoostMenu() {
-    if (!boostMenu) return;
-    var anchor = boostArrow(boostMenu.seat);
-    var r = anchor && anchor.getBoundingClientRect(), view = $("timeline").getBoundingClientRect();
-    if (!r || !(r.width || r.height) || r.right <= view.left || r.left >= view.right) { closeBoostMenu(false); return; }
-    var el = boostMenu.el;
-    var left = Math.max(8, Math.min(r.right - el.offsetWidth, document.documentElement.clientWidth - el.offsetWidth - 8));
+  /* Brings the open menu to the seat's latest reading: each window's level,
+     chosen or in force, with the window's reading beside its name and the
+     end the level has, or the end the span picked would give, and its span
+     row open under it while it has a level, the reset span greyed out when
+     the window names no reset; the boost chosen or in force, its end beside
+     its name, and the reset span greyed out with the reason when the
+     reading names no reset. Save is on once a choice differs from what the
+     seat has. */
+  function refreshSeatMenu(a) {
+    var m = seatMenu, now = nowMs(), b = boostOf(a), kind = boostResetKind(a, now), c = ceilOf(a) || {};
+    var ch = menuChanges(a);
+    if (!m.busy && m.ask.hidden) m.save.disabled = ch.ceil === null && ch.boost === null;
+    var read = sortedWindows((a.snapshot || {}).windows), stuck = menuStuck(a);
+    m.rows.forEach(function (r) {
+      var seen = read.filter(function (w) { return ceilKey(w) === r.key; })[0];
+      r.w = seen || { kind: r.w.kind, scope: r.w.scope };
+      var v = ch.rows[r.key].lv, cl = c[r.key];
+      if (![].some.call(r.sel.options, function (o) { return o.value === v; })) r.sel.appendChild(h("option", "", v + "%")).value = v;
+      r.sel.value = v;
+      if (v !== "off") r.sel.setAttribute("data-on", ""); else r.sel.removeAttribute("data-on");
+      if (m.dLv[r.key] !== undefined && m.dLv[r.key] !== ceilValue(a, r.key)) r.sel.setAttribute("data-draft", "");
+      else r.sel.removeAttribute("data-draft");
+      var end = v === "off" ? null : m.dSpan[r.key] !== undefined ? draftEnd(m.dSpan[r.key], r.w, now) : cl && cl.until;
+      var glue = function (t) { return t.replace(/ /g, "\u00a0"); };
+      r.until.textContent = [!seen ? "not in the latest reading" : num(r.w.utilization) && !windowRolled(r.w) ? glue("at " + pct(r.w.utilization, 0)) : "",
+        end ? glue("until " + clockAt(end, now)) : ""].filter(Boolean).join("\u00a0\u00b7 ");
+      r.forRow.hidden = v === "off";
+      var ended = stuck.some(function (x) { return (x.why === "ended" || x.why === "refused") && x.focus === r.btns[0]; });
+      var resets = windowResets(r.w, now), soonEnd = resets && draftEnd("reset", r.w, now);
+      var soon = !!soonEnd && soonEnd.getTime() - now < RESET_SOON_MS;
+      r.btns.forEach(function (btn) {
+        var span = btn.getAttribute("data-span");
+        btn.setAttribute("aria-pressed", !ended && span === ch.rows[r.key].span ? "true" : "false");
+        if (span === "reset") {
+          setOff(m, btn, !resets || soon);
+          btn.title = soon ? "this window resets in under a minute" : resets ? "until this window resets"
+            : parseT(r.w.resets_at) ? "this window's reset has passed; its next shows at the next reading"
+            : "this window's reading names no reset";
+          r.off.textContent = soon ? "resets in under a minute" : resets ? "" : parseT(r.w.resets_at) ? "reset passed" : "no reset read";
+        }
+      });
+    });
+    var bend = m.dBoost === null ? b && b.until : draftEnd(m.dBoost, null, now);
+    m.bcap.textContent = m.dBoost === null && !b || m.dBoost === "off" ? "send new conversations here first"
+      : bend ? "until " + clockAt(bend, now) : m.dBoost === "reset" ? "until its next reset" : "until you end it";
+    m.bbtns.forEach(function (btn) {
+      var span = btn.getAttribute("data-span");
+      btn.setAttribute("aria-pressed", span === ch.span ? "true" : "false");
+      if (span === "reset") {
+        setOff(m, btn, !kind);
+        btn.title = kind === "session" ? "until its 5-hour reset" : kind ? "until its weekly reset" : "";
+      }
+    });
+    var why = stuck.length ? stuckText(stuck) : kind ? "" : "To reset is off: the seat's latest reading names no reset.";
+    if (m.why.textContent !== why) m.why.textContent = why;
+    if (stuck.length && !m.busy) m.save.disabled = true;
+  }
+
+  function fkEl(fk) {
+    return document.querySelector('[data-fk="' + (window.CSS && CSS.escape ? CSS.escape(fk) : fk) + '"]');
+  }
+
+  /* The element the open menu hangs from: the control that opened it, or
+     once a render has dropped that control or scrolled it away, another of
+     the seat's menu controls in view, which becomes its opener, or the
+     seat's header; null when none is in the timeline's view. The seat's
+     header keeps its tooltip back while the menu is open. */
+  function menuAnchor() {
+    var view = $("timeline").getBoundingClientRect();
+    var shown = function (el) {
+      var r = el && el.getBoundingClientRect();
+      return !!r && !!(r.width || r.height) && r.right > view.left && r.left < view.right;
+    };
+    var el = fkEl(seatMenu.opener);
+    if (shown(el)) return el;
+    var others = [].filter.call(document.querySelectorAll("[aria-haspopup][data-seat]"), function (x) {
+      return x.getAttribute("data-seat") === seatMenu.seat && shown(x);
+    });
+    if (others.length) { seatMenu.opener = others[0].getAttribute("data-fk"); return others[0]; }
+    el = fkEl("seat:" + seatMenu.seat);
+    return shown(el) ? el : null;
+  }
+  /* Holds back el's tooltip while a menu is open over it; closeSeatMenu
+     gives it back. */
+  function shutTip(el) {
+    if (!el.hasAttribute("data-tip")) return;
+    el.setAttribute("data-tip-shut", el.getAttribute("data-tip"));
+    el.removeAttribute("data-tip");
+    hideTip();
+  }
+
+  /* Sets the open menu under the control it hangs from, which a render
+     redraws, and a reflow above the timeline or a scroll of the timeline
+     moves; above it where the window has no room below, and inside the
+     window either way. A menu whose control is gone, or scrolled out of the
+     timeline's view, closes. */
+  function placeSeatMenu() {
+    if (!seatMenu) return;
+    var anchor = menuAnchor();
+    if (!anchor) { closeSeatMenu(false); return; }
+    var head = fkEl("seat:" + seatMenu.seat);
+    if (head) shutTip(head);
+    var r = anchor.getBoundingClientRect(), el = seatMenu.el;
+    var vw = document.documentElement.clientWidth, vh = window.innerHeight, mh = el.offsetHeight;
+    var left = Math.max(8, Math.min(r.right - el.offsetWidth, vw - el.offsetWidth - 8));
+    var top = r.bottom + 6;
+    if (top + mh > vh - 8) top = r.top - 6 - mh >= 8 ? r.top - 6 - mh : Math.max(8, vh - 8 - mh);
     el.style.left = (left + window.scrollX) + "px";
-    el.style.top = (r.bottom + 6 + window.scrollY) + "px";
-    anchor.setAttribute("aria-expanded", "true");
+    el.style.top = (top + window.scrollY) + "px";
+    setMenuExpanded(seatMenu.seat, seatMenu.opener);
   }
-  new ResizeObserver(placeBoostMenu).observe(document.body);
-  document.addEventListener("scroll", placeBoostMenu, { capture: true, passive: true });
 
-  /* Closes the open menu; refocus puts focus back on the seat's arrow. */
-  function closeBoostMenu(refocus) {
-    if (!boostMenu) return;
-    var seat = boostMenu.seat;
-    boostMenu.el.remove();
-    boostMenu = null;
-    var ctl = boostArrow(seat);
+  /* Marks the control whose focus key is opener as the open menu's, with
+     its tooltip held back so it does not cover the menu, and every other
+     opener of seat's menu as closed, with its tooltip back. */
+  function setMenuExpanded(seat, opener) {
+    [].forEach.call(document.querySelectorAll("[aria-haspopup][data-seat]"), function (el) {
+      if (el.getAttribute("data-seat") !== seat) return;
+      var open = el.getAttribute("data-fk") === opener;
+      el.setAttribute("aria-expanded", open ? "true" : "false");
+      if (open) shutTip(el);
+      else if (el.hasAttribute("data-tip-shut")) {
+        el.setAttribute("data-tip", el.getAttribute("data-tip-shut"));
+        el.removeAttribute("data-tip-shut");
+      }
+    });
+  }
+  new ResizeObserver(placeSeatMenu).observe(document.body);
+  document.addEventListener("scroll", placeSeatMenu, { capture: true, passive: true });
+
+  /* Closes the open menu; refocus puts focus back on the control that
+     opened it, or on the seat's sliders once that control is gone. */
+  function closeSeatMenu(refocus) {
+    if (!seatMenu) return;
+    var seat = seatMenu.seat, opener = seatMenu.opener;
+    if (seatMenu.sizer) seatMenu.sizer.disconnect();
+    seatMenu.el.remove();
+    seatMenu = null;
+    setMenuExpanded(seat, "");
+    [].forEach.call(document.querySelectorAll("[data-tip-shut]"), function (x) {
+      x.setAttribute("data-tip", x.getAttribute("data-tip-shut"));
+      x.removeAttribute("data-tip-shut");
+    });
+    var ctl = fkEl(opener) || fkEl("ctl:" + seat);
     if (ctl) {
-      ctl.setAttribute("aria-expanded", "false");
-      if (refocus) ctl.focus({ preventScroll: true });
+      if (!refocus) return;
+      /* After a mouse close the sliders take focus back without their ring
+         or tooltip, until a key is pressed. */
+      if (!focusReveals) document.documentElement.setAttribute("data-quiet-focus", "");
+      ctl.focus({ preventScroll: !focusReveals, focusVisible: focusReveals });
     }
   }
 
   document.addEventListener("mousedown", function (ev) {
-    if (!boostMenu || boostMenu.el.contains(ev.target)) return;
-    var ctl = ev.target.closest && ev.target.closest("g.boost");
-    if (ctl && ctl.getAttribute("data-fk") === "boost:" + boostMenu.seat) return;
-    closeBoostMenu(false);
+    if (!seatMenu || seatMenu.el.contains(ev.target)) return;
+    var row = ev.target.closest && ev.target.closest("[aria-haspopup][data-seat]");
+    if (row) return;
+    closeSeatMenu(false);
   });
   document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape" && boostMenu) closeBoostMenu(true);
+    if (ev.key === "Escape" && seatMenu) closeSeatMenu(true);
   });
 
   /* --------------------------------------------------------------- resets */
@@ -11053,7 +12022,7 @@ time[data-ts] { cursor: help; }
 
   function openResetMenu(a, w) {
     hideTip();
-    closeBoostMenu(false);
+    closeSeatMenu(false);
     closeResetMenu(false);
     var el = h("dialog", "reset-dialog");
     el.id = "reset-dialog";
@@ -11304,38 +12273,6 @@ time[data-ts] { cursor: help; }
        a key is pressed. */
     if (!focusReveals) document.documentElement.setAttribute("data-quiet-focus", "");
     ctl.focus({ preventScroll: true, focusVisible: focusReveals });
-  }
-
-  /* The live boosts under the timeline: every boosted seat, hidden on this
-     page or disabled in the host included, since a boost keeps steering new
-     conversations whatever the page draws. */
-  function renderBoosts(st) {
-    var host = $("boosts");
-    var now = nowMs();
-    var live = (st.auths || []).slice().sort(byName).filter(function (a) { return boostOf(a); });
-    var focused = captureFocus();
-    if (boostError && !live.some(function (a) { return a.auth_id === boostError.seat; })) boostError = null;
-    var errText = boostError ? boostError.text : "";
-    host.textContent = "";
-    host.hidden = !live.length && !errText;
-    if (live.length) host.appendChild(h("span", "bb-title", "Boosted"));
-    var list = host.appendChild(h("ul", "bb-live"));
-    list.setAttribute("aria-label", "Boosted seats");
-    live.forEach(function (a) {
-      var li = list.appendChild(h("li", ""));
-      li.appendChild(seatMark(a));
-      li.appendChild(h("span", "", boostText(boostOf(a), now).replace(/^boosted /, "") + (seatHidden(a) ? " (hidden on this page)" : "")));
-      var clear = li.appendChild(h("button", "", "Clear"));
-      clear.type = "button";
-      clear.setAttribute("data-fk", "boost:clear:" + a.auth_id);
-      clear.setAttribute("aria-label", "Clear the boost on " + seatLabel(a));
-      clear.addEventListener("click", function () { sendBoost(a.auth_id, "off"); });
-    });
-    var e2 = host.appendChild(h("p", "bb-error", errText));
-    e2.setAttribute("role", "alert");
-    restoreFocus(focused);
-    /* A cleared seat's button is gone, so focus goes to that seat's arrow. */
-    if (focused && focused.indexOf("boost:clear:") === 0) restoreFocus("boost:" + focused.slice(12));
   }
 
   /* ------------------------------------------------ the Log in button */
@@ -11717,7 +12654,7 @@ time[data-ts] { cursor: help; }
       var r = h("div", "la-item");
       var side = h("div", "la-side");
       side.appendChild(seatMark(m.seat));
-      side.appendChild(loginChip(m.tag, m.tone));
+      side.appendChild(m.coming ? comingChip(m.tag) : loginChip(m.tag, m.tone));
       r.appendChild(side);
       var main = h("div", "la-main");
       main.appendChild(h("p", "la-l1", m.what));
@@ -11780,7 +12717,8 @@ time[data-ts] { cursor: help; }
 
   /* One warning as a line: the condition and its category in prose, with the
      raw error the plugin quoted behind a mark rather than in the line. The
-     poll and listing warnings quote one; the rest are whole sentences. The
+     poll, listing and unsaved-boosts warnings quote one; the rest are whole
+     sentences. The
      throttle warning carries the age of the oldest reading a seat keeps that
      no failure of its own explains, the seats the throttled sweep never
      reached among them, as text fixed at the reply: the list is a live
@@ -11788,7 +12726,7 @@ time[data-ts] { cursor: help; }
   function warningRow(m, st) {
     var li = h("li", "");
     var poll = /^(quota poll failing for .+?) \(([^)]+)\): (.+)$/.exec(m);
-    var listing = /^(credential listing is failing): (.+)$/.exec(m);
+    var listing = /^(credential listing is failing|boosts and ceilings not saved to disk; [^:]+): (.+)$/.exec(m);
     var head = poll ? poll[1] + " · " + poll[2] : listing ? listing[1] : m;
     var raw = poll ? poll[3] : listing ? listing[2] : "";
     li.appendChild(document.createTextNode(head));
@@ -11825,7 +12763,7 @@ time[data-ts] { cursor: help; }
      these families scores the same way — Standard. */
   function scopedFamilies(st) {
     var seen = Object.create(null), out = [];
-    stableAuths(st.auths).forEach(function (a) {
+    routingAuths(st).forEach(function (a) {
       var wins = a.snapshot && a.snapshot.windows || [];
       wins.forEach(function (w) {
         if (w.kind !== "weekly_scoped" || !w.scope || seen[w.scope]) return;
@@ -11995,10 +12933,9 @@ time[data-ts] { cursor: help; }
 
     if (!empty) {
       renderTimeline(st, seats, ranks);
-      renderBoosts(st);
-      var menuSeat = boostMenu && (st.auths || []).filter(function (a) { return a.auth_id === boostMenu.seat; })[0];
-      if (menuSeat) refreshBoostMenu(menuSeat);
-      placeBoostMenu();
+      var menuSeat = seatMenu && (st.auths || []).filter(function (a) { return a.auth_id === seatMenu.seat; })[0];
+      if (menuSeat) syncSeatMenu(menuSeat);
+      placeSeatMenu();
       refreshResetMenu(st);
       renderPace(st, seats, ranks);
       renderHistory(st, seats);

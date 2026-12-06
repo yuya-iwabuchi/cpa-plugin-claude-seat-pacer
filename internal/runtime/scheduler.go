@@ -2,6 +2,9 @@ package runtime
 
 import (
 	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,6 +42,9 @@ type pickInput struct {
 	pinned bool
 	snaps  map[string]model.AuthSnapshot
 	scores []model.Score
+	// ceilings is the operator's ceilings by credential id, read once per
+	// pick.
+	ceilings map[string]model.Ceiling
 }
 
 func (in pickInput) isCandidate(authID string) bool {
@@ -61,7 +67,7 @@ func (in pickInput) scoreOf(authID string) model.Score {
 
 // hasAlternativeHome reports whether some candidate other than authID is
 // worth moving to: one the pace curve rates eligible, or one whose state
-// leaves open that it can serve.
+// leaves open that it can serve. A candidate at its ceiling is never one.
 //
 // Only a reading that says the provider will not serve rules a candidate out —
 // a refusal, or a window it reports as full — because moving to either buys
@@ -74,7 +80,7 @@ func (in pickInput) scoreOf(authID string) model.Score {
 // discarded.
 func (in pickInput) hasAlternativeHome(authID string) bool {
 	for _, id := range in.candidates {
-		if id != authID && !in.refused(id) {
+		if id != authID && !in.refused(id) && !in.capped(id) {
 			return true
 		}
 	}
@@ -88,6 +94,71 @@ func (in pickInput) refused(authID string) bool {
 	return reason == model.ReasonRejected || reason == model.ReasonSpent
 }
 
+// capped reports whether a candidate's latest reading, however old, shows a
+// window bearing on the requested model at or above the level its ceiling
+// sets on that window. A reading too old to score still holds a credential
+// at its ceiling: the operator's limit stands until a reading shows the
+// window below it or the window's reset passes.
+func (in pickInput) capped(authID string) bool {
+	c, ok := in.ceilings[authID]
+	if !ok {
+		return false
+	}
+	snap, ok := in.snaps[authID]
+	return ok && c.Reached(snap.Windows, model.FamilyOf(in.req.Model), in.now)
+}
+
+// cappedCandidates lists the candidates at their ceiling, in the order the
+// host offered them; nil when there are none.
+func (in pickInput) cappedCandidates() []string {
+	var out []string
+	for _, id := range in.candidates {
+		if in.capped(id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// cappedBeyond lists, by id, the seats with a ceiling that the host did not
+// offer this pick and whose latest reading, however old, stands at their
+// ceiling for the requested model. A pinned request is offered its one
+// credential alone, so it names none.
+func (p *Plugin) cappedBeyond(in pickInput) []string {
+	if in.pinned || len(in.ceilings) == 0 {
+		return nil
+	}
+	offered := make(map[string]bool, len(in.candidates)+1)
+	for _, id := range in.candidates {
+		offered[id] = true
+	}
+	offered[in.retryOf] = true
+	family := model.FamilyOf(in.req.Model)
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(in.ceilings)) {
+		if offered[id] {
+			continue
+		}
+		if snap, ok := p.quota.Get(id); ok && in.ceilings[id].Reached(snap.Windows, family, in.now) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// ceilingNote names how many seats the pick passed over at their ceiling;
+// empty when none.
+func ceilingNote(capped []string) string {
+	switch len(capped) {
+	case 0:
+		return ""
+	case 1:
+		return "1 seat at its ceiling excluded"
+	default:
+		return fmt.Sprintf("%d seats at their ceiling excluded", len(capped))
+	}
+}
+
 // pick is the routing decision. It performs in-memory reads only: the host
 // gives it no timeout, so any blocking call here would park a goroutine for
 // good and hold off the host's unload, which waits for every call in flight.
@@ -98,18 +169,25 @@ func (in pickInput) refused(authID string) bool {
 //     provider is on the route, the model is not governed, no candidate
 //     remains, or there is neither a session key nor a usable snapshot.
 //  2. With a session key and affinity on: the session's own binding is
-//     honoured when its credential is a candidate and its snapshot shows no
-//     window the provider already rejected for this model. A binding that
-//     fails either fails over to the cold pick, except that a rejected binding
-//     stands when no other candidate can take the model. A subagent with no
-//     live binding of its own inherits its parent's credential under those
-//     same two conditions.
-//  3. Cold pick: pace.Rank over the candidates with stale snapshots marked
-//     ineligible; the pace winner takes the session. When nothing is eligible
-//     but a session key exists, the candidate with the fewest live bindings
-//     takes it, preferring one the provider has neither refused nor reported
-//     full and breaking ties on the lowest id, so the conversation still gets
-//     one stable home.
+//     honoured when its credential is a candidate, is below its ceiling, and
+//     its snapshot shows no window the provider already rejected for this
+//     model. A binding that fails any of these fails over to the cold pick,
+//     except that a rejected binding stands when no other candidate below its
+//     ceiling can take the model. A subagent with no live binding of its own
+//     inherits its parent's credential under those same three conditions.
+//  3. Cold pick: pace.Rank over the candidates with stale snapshots and
+//     seats at their ceiling marked ineligible; the pace winner takes the
+//     session. When nothing is eligible but a session key exists, the
+//     candidate below its ceiling with the fewest live bindings takes it,
+//     preferring one the provider has neither refused nor reported full and
+//     breaking ties on the lowest id, so the conversation still gets one
+//     stable home. When every candidate is at its ceiling, the pick declines.
+//
+// A seat at its ceiling is never chosen. Every decline made once the
+// candidates are known names the candidates at their ceiling in
+// ExcludeCandidates, so a host that reads the field passes over them rather
+// than choosing one itself, and promotes the next priority tier once the top
+// one is excluded.
 //
 // A request pinned to one credential is routed by the same rules but binds
 // nothing, so the conversation's own binding outlives it.
@@ -121,16 +199,7 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 	in.pinned = strings.TrimSpace(metadataString(req.Options.Metadata, MetadataPinnedAuthID)) != ""
 
 	decline := func(note string) SchedulerPickResponse {
-		p.record(model.Decision{
-			At:         now,
-			SessionKey: in.identity.Key,
-			Model:      req.Model,
-			Provider:   in.provider,
-			Kind:       model.DecisionDeclined,
-			Note:       note,
-			Subagent:   in.identity.Subagent,
-		})
-		return SchedulerPickResponse{Handled: false}
+		return p.declineWithScores(in, note)
 	}
 
 	if !cfg.Enabled {
@@ -158,6 +227,7 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 		p.observeCandidates(in.provider, len(in.candidates))
 	}
 
+	in.ceilings = p.boosts.ceilingTable(now)
 	in.snaps = make(map[string]model.AuthSnapshot, len(in.candidates))
 	usable := false
 	for _, id := range in.candidates {
@@ -174,6 +244,10 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 		return decline("no session key and no usable quota reading")
 	}
 	in.scores = pace.RankWithStaleness(cfg, in.snaps, in.candidates, req.Model, now)
+	pace.ApplyCeilings(in.scores, in.snaps, req.Model, now, func(id string) (model.Ceiling, bool) {
+		c, ok := in.ceilings[id]
+		return c, ok
+	})
 	pace.ApplyBoosts(in.scores, p.boosts.boosted(now))
 
 	if cfg.Affinity.Enabled && in.identity.Key != "" {
@@ -205,6 +279,11 @@ func (p *Plugin) pickByAffinity(in pickInput) (SchedulerPickResponse, bool) {
 			note = "bound credential failed this request"
 		}
 		return p.pickCold(in, bound.AuthID, note), true
+	}
+	// An operator's ceiling holds whatever the move costs: the binding moves,
+	// or the pick declines when no seat below its ceiling is offered.
+	if in.capped(bound.AuthID) {
+		return p.pickCold(in, bound.AuthID, "bound seat reached its ceiling"), true
 	}
 
 	// A window the provider has already rejected for this model makes the
@@ -258,9 +337,9 @@ func (p *Plugin) pickByParent(in pickInput) (SchedulerPickResponse, bool) {
 	}
 	bindings := p.bindingStore()
 	parent, ok := bindings.Lookup(in.provider, in.req.Model, id.ParentKey, in.now)
-	// A credential the provider has already rejected is no better a home for
-	// the child than for the parent.
-	if !ok || !in.isCandidate(parent.AuthID) || blockedFor(in.snaps[parent.AuthID], in.req.Model) {
+	// A credential the provider has already rejected, or one at its ceiling,
+	// is no better a home for the child than for the parent.
+	if !ok || !in.isCandidate(parent.AuthID) || blockedFor(in.snaps[parent.AuthID], in.req.Model) || in.capped(parent.AuthID) {
 		return SchedulerPickResponse{}, false
 	}
 	if !in.pinned {
@@ -285,11 +364,15 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 		}
 	} else {
 		if in.identity.Key == "" {
-			return p.declineWithScores(in, "no eligible candidate")
+			return p.declineWithScores(in, joinNotes(note, "no eligible candidate"))
 		}
 		chosen = in.leastBound(p.bindingStore().CountByAuth(in.now))
+		if chosen == "" {
+			return p.declineWithScores(in, joinNotes(note, "every seat offered is at its ceiling"))
+		}
 		note = joinNotes(note, "no eligible candidate; the seat with the fewest live conversations takes it")
 	}
+	note = joinNotes(note, ceilingNote(in.cappedCandidates()))
 
 	d := model.Decision{ChosenAuthID: chosen, Kind: model.DecisionColdPick, Note: note, Scores: in.scores}
 	if previous != "" && !in.pinned {
@@ -307,18 +390,24 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 	return p.decide(in, d)
 }
 
+// declineWithScores records a decline with whatever scores the pick has
+// reached and answers the host with the seats at their ceiling excluded: the
+// candidates, then the seats the host did not offer, such as those on a lower
+// priority tier, which the host goes on to offer its own selector once this
+// plugin declines.
 func (p *Plugin) declineWithScores(in pickInput, note string) SchedulerPickResponse {
+	capped := append(in.cappedCandidates(), p.cappedBeyond(in)...)
 	p.record(model.Decision{
 		At:         in.now,
 		SessionKey: in.identity.Key,
 		Model:      in.req.Model,
 		Provider:   in.provider,
 		Kind:       model.DecisionDeclined,
-		Note:       note,
+		Note:       joinNotes(note, ceilingNote(capped)),
 		Scores:     in.scores,
 		Subagent:   in.identity.Subagent,
 	})
-	return SchedulerPickResponse{Handled: false}
+	return SchedulerPickResponse{Handled: false, ExcludeCandidates: capped}
 }
 
 // decide fills the request-derived fields of a decision, records it and
@@ -370,13 +459,21 @@ func blockedFor(snap model.AuthSnapshot, modelID string) bool {
 	return false
 }
 
-// leastBound picks the fallback home when no candidate is eligible. A
-// candidate whose state leaves open that it can serve goes before one the
-// provider refused or reports as full, as in hasAlternativeHome; then the
-// fewest live bindings; then the lowest id, so repeated calls on the same
-// state agree.
+// leastBound picks the fallback home when no candidate is eligible, among the
+// candidates below their ceiling; empty when there are none. A candidate
+// whose state leaves open that it can serve goes before one the provider
+// refused or reports as full, as in hasAlternativeHome; then the fewest live
+// bindings; then the lowest id, so repeated calls on the same state agree.
 func (in pickInput) leastBound(counts map[string]int) string {
-	ids := append([]string(nil), in.candidates...)
+	ids := make([]string, 0, len(in.candidates))
+	for _, id := range in.candidates {
+		if !in.capped(id) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return ""
+	}
 	sort.Strings(ids)
 	chosen := ids[0]
 	for _, id := range ids[1:] {

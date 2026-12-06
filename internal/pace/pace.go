@@ -295,6 +295,33 @@ func ApplyBoosts(scores []model.Score, boosted func(authID string) bool) {
 	sort.SliceStable(scores, func(i, j int) bool { return better(scores[i], scores[j]) })
 }
 
+// ApplyCeilings marks each eligible score ineligible with
+// model.ReasonCeiling when ceilingOf names a ceiling on its credential with a
+// level on a window of the credential's snapshot bearing on modelID that the
+// window has reached, and orders the scores again. An ineligible score keeps
+// its reason. The slice is sorted in place.
+func ApplyCeilings(scores []model.Score, snaps map[string]model.AuthSnapshot, modelID string, now time.Time, ceilingOf func(authID string) (model.Ceiling, bool)) {
+	if ceilingOf == nil {
+		return
+	}
+	family := model.FamilyOf(modelID)
+	changed := false
+	for i := range scores {
+		if !scores[i].Eligible {
+			continue
+		}
+		c, ok := ceilingOf(scores[i].AuthID)
+		if ok && c.Reached(snaps[scores[i].AuthID].Windows, family, now) {
+			scores[i].Eligible = false
+			scores[i].Reason = model.ReasonCeiling
+			changed = true
+		}
+	}
+	if changed {
+		sort.SliceStable(scores, func(i, j int) bool { return better(scores[i], scores[j]) })
+	}
+}
+
 // better is the ranking order: eligible first, then Boosted, then
 // SessionOnly, then a comparable Cost ahead of a NaN one, then lower Cost,
 // then lower AuthID. NaN compares false against every number, so it needs its

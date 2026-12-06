@@ -112,6 +112,23 @@ type Booster interface {
 	Unboost(authID string, now time.Time) bool
 }
 
+// Ceiler is what a Source implements to take the page's ceilings. A Source
+// that does not implement it answers every ceiling request 501.
+type Ceiler interface {
+	// SetCeiling sets the level on window, a model.CeilingKey, of the
+	// credential's ceiling to level, a fraction, lasting for span, a
+	// model.Boost span counted from now; an empty span keeps the window's
+	// span and end. It keeps the levels on the other windows and returns
+	// the ceiling. A non-nil want is the end the caller expects the level to
+	// have, zero for none; a level that would end elsewhere is an error and
+	// changes nothing.
+	SetCeiling(authID, window string, level float64, span string, want *time.Time, now time.Time) (model.Ceiling, error)
+	// ClearCeiling clears the level on window of the credential's ceiling,
+	// keeps the levels on its other windows, drops the ceiling once none is
+	// left, and reports whether that window had a level.
+	ClearCeiling(authID, window string, now time.Time) bool
+}
+
 // Claimer is what a Source implements to use a seat's limit resets from the
 // page. A Source that does not implement it answers every reset request 501.
 type Claimer interface {
@@ -142,7 +159,8 @@ type Source interface {
 // NewHandler serves the app at app-relative paths: "/index.html" for the page,
 // "/api/status" for its data, which the plugin reaches from the page-status
 // management route, "/api/boost" for its boosts, which it reaches from the
-// page-boost management route, "/api/reset" for its limit resets, which it
+// page-boost management route, "/api/ceiling" for its ceilings, which it
+// reaches from the page-ceiling management route, "/api/reset" for its limit resets, which it
 // reaches from the page-reset management route, and "/api/seats" for one
 // conversation's seat, which the plugin serves only on its Unix socket and
 // cmd/webdev serves for its own fixtures. A bare "/" reaches it only from cmd/webdev:
@@ -169,6 +187,8 @@ func newHandler(src Source, key func() []byte) http.Handler {
 			serveStatus(w, r, src, key())
 		case "/api/boost":
 			serveBoost(w, r, src, key())
+		case "/api/ceiling":
+			serveCeiling(w, r, src, key())
 		case "/api/reset":
 			serveReset(w, r, src, key())
 		case "/api/seats":
@@ -269,6 +289,100 @@ func previewPace(raw string) (model.PaceConfig, bool, error) {
 	}
 	cfg.Normalize()
 	return cfg.Pace, true, nil
+}
+
+// ceilingWindowError is the answer to a ceiling request whose window
+// model.ValidCeilingKey refuses.
+var ceilingWindowError = "window must be five_hour, seven_day or weekly_scoped:<family>, with a family of " + strings.Join(model.Families, ", ")
+
+// serveCeiling sets or clears one window's level on the ceiling of the seat
+// the request names by its published id:
+// ?seat=<id>&window=<model.CeilingKey>&level=<whole percent>, where level off
+// clears that window's level, and a level may add &span=<boost span> for how
+// long it lasts and &until=<RFC 3339 instant>|none for the end the caller
+// expects it to have: a level that would end elsewhere is refused with 409.
+// It answers the seat's ceiling with the seat named the same way, and null
+// once the seat has no level left.
+func serveCeiling(w http.ResponseWriter, r *http.Request, src Source, key []byte) {
+	if r.Method != http.MethodPost {
+		setCommonHeaders(w)
+		w.Header().Set("Allow", "POST")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	c, ok := src.(Ceiler)
+	if !ok {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this build takes no ceilings"})
+		return
+	}
+	now := time.Now()
+	q := r.URL.Query()
+	seat := q.Get("seat")
+	authID := seatOf(src, key, seat, now)
+	if authID == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such seat"})
+		return
+	}
+	window := q.Get("window")
+	if !model.ValidCeilingKey(window) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": ceilingWindowError})
+		return
+	}
+	raw := q.Get("level")
+	if raw == "off" {
+		if q.Has("span") || q.Has("until") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "level off takes no span or until"})
+			return
+		}
+		c.ClearCeiling(authID, window, now)
+		var ceiling *model.Ceiling
+		if current, ok := ceilingOf(src, authID, now); ok {
+			current.AuthID = seat
+			ceiling = &current
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"seat": seat, "ceiling": ceiling})
+		return
+	}
+	pct, err := strconv.Atoi(raw)
+	level := float64(pct) / 100
+	if err != nil || !model.ValidCeilingLevel(level) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("level must be a whole percent from %.0f to %.0f, or off", model.CeilingMin*100, model.CeilingMax*100)})
+		return
+	}
+	var want *time.Time
+	switch u := q.Get("until"); {
+	case !q.Has("until"):
+	case u == "none":
+		want = &time.Time{}
+	default:
+		t, err := time.Parse(time.RFC3339, u)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "until must be an RFC 3339 instant or none"})
+			return
+		}
+		want = &t
+	}
+	ceiling, err := c.SetCeiling(authID, window, level, q.Get("span"), want, now)
+	if err != nil {
+		code := http.StatusBadRequest
+		if errors.Is(err, model.ErrCeilingEndChanged) {
+			code = http.StatusConflict
+		}
+		writeJSON(w, code, map[string]string{"error": err.Error()})
+		return
+	}
+	ceiling.AuthID = seat
+	writeJSON(w, http.StatusOK, map[string]any{"seat": seat, "ceiling": ceiling})
+}
+
+// ceilingOf returns the ceiling src's status shows on authID.
+func ceilingOf(src Source, authID string, now time.Time) (model.Ceiling, bool) {
+	for _, a := range src.Status(now, "").Auths {
+		if a.AuthID == authID && a.Ceiling != nil {
+			return *a.Ceiling, true
+		}
+	}
+	return model.Ceiling{}, false
 }
 
 // serveBoost sets or clears a boost on the seat the request names by its
@@ -473,6 +587,11 @@ func reduceForPage(st model.Status, key []byte) model.Status {
 			boost := *a.Boost
 			boost.AuthID = a.AuthID
 			a.Boost = &boost
+		}
+		if a.Ceiling != nil {
+			ceiling := *a.Ceiling
+			ceiling.AuthID = a.AuthID
+			a.Ceiling = &ceiling
 		}
 		auths[i] = a
 	}

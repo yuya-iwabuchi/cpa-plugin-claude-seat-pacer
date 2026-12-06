@@ -347,10 +347,21 @@ type SchedulerAuthCandidate struct {
 //
 // DelegateBuiltin carries the delegate half of that contract. Every pick here
 // answers with AuthID or declines, so nothing sets it.
+//
+// ExcludeCandidates names credentials the rest of this selection pass skips
+// when Handled is false (host 8.0.71+, sdk/pluginapi/types.go:675 at v8.1.12).
+// The host drops them from the candidates every later scheduler plugin is
+// offered (8.1.1+, internal/pluginhost/scheduler.go:36) and from the ones its
+// own selector chooses among, before it caps them at the highest priority
+// tier, so a lower tier takes the request once every top-tier seat is
+// excluded (sdk/cliproxy/auth/conductor_selection.go:1516, 2676). It discards
+// the list on a Handled answer that names an AuthID. An older host ignores
+// the field.
 type SchedulerPickResponse struct {
-	AuthID          string `json:"AuthID,omitempty"`
-	DelegateBuiltin string `json:"DelegateBuiltin,omitempty"`
-	Handled         bool   `json:"Handled"`
+	AuthID            string   `json:"AuthID,omitempty"`
+	DelegateBuiltin   string   `json:"DelegateBuiltin,omitempty"`
+	Handled           bool     `json:"Handled"`
+	ExcludeCandidates []string `json:"ExcludeCandidates,omitempty"`
 }
 
 // UsageRecord is the usage.handle payload. The host expects an empty result

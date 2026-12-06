@@ -131,6 +131,12 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			Cache:    cache[id],
 			History:  p.quota.History(id, quota.HistoryPublishMax, now),
 		}
+		if c, ok := p.boosts.ceiling(id, now); ok {
+			row.Ceiling = &c
+			scored := []model.Score{row.Score}
+			pace.ApplyCeilings(scored, snapshots, modelID, now, func(string) (model.Ceiling, bool) { return c, true })
+			row.Score = scored[0]
+		}
 		if row.History == nil {
 			row.History = []model.WindowHistory{}
 		}
@@ -174,6 +180,9 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 	warnings := Warnings(cfg.Enabled, configWarnings, listErr, single, rows, seats)
 	if localAPIErr != "" {
 		warnings = append(warnings, "local API not served: "+localAPIErr)
+	}
+	if err := p.boosts.unsavedErr(); err != "" {
+		warnings = append(warnings, UnsavedBoostsWarning+": "+err)
 	}
 
 	decisions := p.decisions.newestFirst()
@@ -330,6 +339,11 @@ type HoldWarning struct {
 // the pool's and not any one seat's; the status page appends the age of the
 // oldest reading a seat keeps that no failure of its own explains.
 const ThrottleWarning = "usage endpoint throttled; seats keep their last readings until a read succeeds"
+
+// UnsavedBoostsWarning opens the warning a status view carries while the
+// boosts file does not hold the boosts and ceilings in force; the error of
+// the failed write follows it after a colon.
+const UnsavedBoostsWarning = "boosts and ceilings not saved to disk; a host restart before a save succeeds loses the latest changes, and each usage poll tries again"
 
 // Warnings is the operator warning list a status view carries: the plugin
 // being off, each setting Normalize raised to fit another, a failing

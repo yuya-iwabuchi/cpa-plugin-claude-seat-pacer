@@ -1373,6 +1373,74 @@ func TestSeatWithNoSessionWindowPacesOnItsWeeklyWindows(t *testing.T) {
 	}
 }
 
+func TestApplyCeilings(t *testing.T) {
+	now := testNow
+	cfg := model.Defaults().Pace
+	snaps := snapshots(
+		seat("weekly-at", now, weekly(now, 0.9, 0.9)),
+		seat("session-at", now, paced(model.WindowSession, "", now, 0.5, 0.95), weekly(now, 0.5, 0.2)),
+		seat("fable-scope-at", now, weekly(now, 0.5, 0.2), paced(model.WindowWeeklyScoped, model.FamilyFable, now, 0.5, 0.95)),
+		seat("under", now, weekly(now, 0.5, 0.89)),
+		seat("no-ceiling", now, weekly(now, 0.5, 0.95)),
+		seat("spent", now, weekly(now, 0.5, 1)),
+	)
+	ids := []string{"weekly-at", "session-at", "fable-scope-at", "under", "no-ceiling", "spent"}
+	ceilingOf := func(id string) (model.Ceiling, bool) {
+		if id == "no-ceiling" {
+			return model.Ceiling{}, false
+		}
+		return model.Ceiling{AuthID: id, Levels: map[string]model.CeilingLevel{"five_hour": {Level: 0.9}, "seven_day": {Level: 0.9}, "weekly_scoped:Fable": {Level: 0.9}}}, true
+	}
+	for _, tc := range []struct {
+		modelID string
+		want    map[string]string
+	}{
+		{opus, map[string]string{
+			"weekly-at": model.ReasonCeiling, "session-at": model.ReasonCeiling, "fable-scope-at": model.ReasonEligible,
+			"under": model.ReasonEligible, "no-ceiling": model.ReasonEligible, "spent": model.ReasonSpent,
+		}},
+		{fable, map[string]string{
+			"weekly-at": model.ReasonCeiling, "session-at": model.ReasonCeiling, "fable-scope-at": model.ReasonCeiling,
+			"under": model.ReasonEligible, "no-ceiling": model.ReasonEligible, "spent": model.ReasonSpent,
+		}},
+	} {
+		scores := Rank(cfg, snaps, ids, tc.modelID, now)
+		ApplyCeilings(scores, snaps, tc.modelID, now, ceilingOf)
+		for id, reason := range tc.want {
+			s := scoreOf(t, scores, id)
+			if s.Reason != reason || s.Eligible != (reason == model.ReasonEligible) {
+				t.Errorf("%s %s: score %+v, want reason %q", tc.modelID, id, s, reason)
+			}
+		}
+		for i := 1; i < len(scores); i++ {
+			if scores[i].Eligible && !scores[i-1].Eligible {
+				t.Errorf("%s: ranked %v puts an ineligible seat ahead of an eligible one", tc.modelID, rankedIDs(scores))
+			}
+		}
+	}
+
+	// A level on the weekly window alone leaves a seat whose 5-hour window
+	// is past it eligible.
+	weeklyOnly := func(id string) (model.Ceiling, bool) {
+		return model.Ceiling{AuthID: id, Levels: map[string]model.CeilingLevel{"seven_day": {Level: 0.9}}}, true
+	}
+	scores := Rank(cfg, snaps, ids, fable, now)
+	ApplyCeilings(scores, snaps, fable, now, weeklyOnly)
+	for id, reason := range map[string]string{"weekly-at": model.ReasonCeiling, "session-at": model.ReasonEligible, "fable-scope-at": model.ReasonEligible} {
+		if s := scoreOf(t, scores, id); s.Reason != reason {
+			t.Errorf("weekly level only, %s: score %+v, want reason %q", id, s, reason)
+		}
+	}
+
+	// No lookup leaves every score as ranked.
+	scores = Rank(cfg, snaps, ids, opus, now)
+	before := slices.Clone(scores)
+	ApplyCeilings(scores, snaps, opus, testNow, nil)
+	if !slices.EqualFunc(scores, before, func(a, b model.Score) bool { return a.AuthID == b.AuthID && a.Reason == b.Reason }) {
+		t.Errorf("a nil lookup changed the scores: %v", rankedIDs(scores))
+	}
+}
+
 // A boosted seat ranks ahead of every other eligible seat, a SessionOnly one
 // and a seat further behind its plan included, and never ahead of an eligible
 // seat while it is ineligible itself.

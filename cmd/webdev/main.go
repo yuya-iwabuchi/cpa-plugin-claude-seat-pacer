@@ -38,7 +38,7 @@ const failoverNote = "bound credential not offered"
 func main() {
 	port := flag.Int("port", 8377, "loopback port to serve the status app on")
 	scenario := flag.String("scenario", "full",
-		"fixture scenario: full, single, stale, degraded, throttled, many, tiers, tiers-down, collide, session-only, no-session, "+
+		"fixture scenario: full, single, stale, degraded, throttled, many, ceilings, tiers, tiers-down, collide, session-only, no-session, "+
 			"cleared, exhausted, resets, logins, logins-all, logins-network, replay or empty")
 	historyPath := flag.String("history", "", "history file the replay scenario draws its seats from")
 	locksPath := flag.String("locks", "",
@@ -70,11 +70,12 @@ func main() {
 		src.observedAge[seatBID] = src.cfg.Quota.MaxStaleness + 5*time.Minute
 	case "degraded":
 		// The warnings a healthy pool never raises: the plugin switched off,
-		// the credential listing failing, a credential the poller has never
-		// published a reading for, and a host cooldown left on a seat whose
-		// quota is back.
+		// the credential listing failing, the boosts file refusing a write, a
+		// credential the poller has never published a reading for, and a host
+		// cooldown left on a seat whose quota is back.
 		src.cfg.Enabled = false
 		src.listErr = "read auth dir: permission denied"
+		src.saveErr = "createtemp /var/lib/cliproxyapi/claude-seat-pacer/boosts.state.*.tmp: read-only file system"
 		src.auths = append(src.auths, model.AuthStatus{
 			AuthID: seatCID, Label: "Seat C", Provider: "claude",
 			Priority: 10, HostStatus: "active",
@@ -107,6 +108,12 @@ func main() {
 		// lane state the page can draw, spread across the seats.
 		src.growTo(*seats)
 		src.endedBoosts(time.Now())
+	case "ceilings":
+		// Seats named after their ceiling's state: one held off by its
+		// weekly window, one by its 5-hour window, one closing on the level
+		// on its weekly windows and one well under its levels for four hours, beside a
+		// boosted seat.
+		src.ceilingSeats(time.Now())
 	case "tiers", "tiers-down":
 		// Four seats on the top priority tier and a personal seat one tier
 		// below, which the host offers only while no top-tier seat can serve;
@@ -316,6 +323,9 @@ type fixture struct {
 	// listErr is the host credential listing's last failure, empty while it
 	// succeeds.
 	listErr string
+	// saveErr is the boosts file's last failed write, empty while the file
+	// holds the boosts and ceilings.
+	saveErr string
 	// heldUntil is when the host's cooldown ends on each credential it lists
 	// unavailable with a deadline, and heldBy the refusal span the plugin
 	// recorded for that cooldown, on the window it names.
@@ -344,11 +354,110 @@ type fixture struct {
 	boosts map[string]model.Boost
 	// ended are the ended boosts by credential id, oldest first.
 	ended map[string][]model.BoostSpan
+	// ceilings are the page's ceilings by credential id, held in memory.
+	ceilings map[string]model.Ceiling
 	// claims are the answers to the page's reset claims by request id.
 	claims map[string]model.ResetClaim
 	// lagging are the readings claims left that a recheck has yet to read,
 	// by credential id.
 	lagging map[string]laggingRead
+}
+
+// SetCeiling sets one window's level on a fixture seat's ceiling the way the
+// plugin does, ending a reset span at the window's reset as
+// runtime.CeilingResetAt reads it from the seat's snapshot.
+func (f *fixture) SetCeiling(authID, window string, level float64, span string, want *time.Time, now time.Time) (model.Ceiling, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now = now.Add(f.shift)
+	if !model.ValidCeilingKey(window) {
+		return model.Ceiling{}, fmt.Errorf("unknown ceiling window %q", window)
+	}
+	if !model.ValidCeilingLevel(level) {
+		return model.Ceiling{}, fmt.Errorf("ceiling %v out of range", level)
+	}
+	l := model.CeilingLevel{Level: level}
+	c, _ := f.ceilings[authID].At(now)
+	switch prev, ok := c.Levels[window]; {
+	case span == "":
+		if ok {
+			l.Span, l.Until = prev.Span, prev.Until
+		}
+	case span == model.BoostReset:
+		l.Span, l.Until = span, runtime.CeilingResetAt(f.snapshots[authID], window, now)
+		if l.Until.IsZero() && want != nil {
+			return model.Ceiling{}, fmt.Errorf("%w: %w", model.ErrCeilingEndChanged, runtime.ErrNoReset)
+		}
+		if l.Until.IsZero() {
+			return model.Ceiling{}, runtime.ErrNoReset
+		}
+	case span != model.BoostUntilCleared:
+		until, err := f.spanEnd(authID, span, now)
+		if err != nil {
+			return model.Ceiling{}, err
+		}
+		l.Span, l.Until = span, until
+	}
+	if want != nil && !l.EndsAt(*want) {
+		return model.Ceiling{}, model.ErrCeilingEndChanged
+	}
+	if f.ceilings == nil {
+		f.ceilings = make(map[string]model.Ceiling)
+	}
+	c.AuthID = authID
+	c = c.WithLevel(window, l, now)
+	f.ceilings[authID] = c
+	return c, nil
+}
+
+// ClearCeiling clears one window's level on a fixture seat's ceiling,
+// dropping the ceiling once it holds no level.
+func (f *fixture) ClearCeiling(authID, window string, now time.Time) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.ceilings[authID].WithoutLevel(window, now.Add(f.shift))
+	switch {
+	case !ok:
+	case len(c.Levels) == 0:
+		delete(f.ceilings, authID)
+	default:
+		f.ceilings[authID] = c
+	}
+	return ok
+}
+
+// spanEnd returns when span, set on authID at now, ends, as the plugin reads
+// it. The caller holds mu.
+func (f *fixture) spanEnd(authID, span string, now time.Time) (time.Time, error) {
+	switch span {
+	case model.BoostHour:
+		return now.Add(time.Hour), nil
+	case model.BoostFourHours:
+		return now.Add(4 * time.Hour), nil
+	case model.BoostUntilCleared:
+		return time.Time{}, nil
+	case model.BoostReset:
+		if until := runtime.BoostResetAt(f.snapshots[authID], now); !until.IsZero() {
+			return until, nil
+		}
+		return time.Time{}, runtime.ErrNoReset
+	}
+	return time.Time{}, fmt.Errorf("%w %q", runtime.ErrUnknownSpan, span)
+}
+
+// applyCeiling marks a's score held at its ceiling the way the plugin's pick
+// does. The caller holds mu.
+func (f *fixture) applyCeiling(a *model.AuthStatus, modelID string, now time.Time) {
+	c, ok := f.ceilings[a.AuthID].At(now)
+	if !ok {
+		a.Ceiling = nil
+		return
+	}
+	a.Ceiling = &c
+	scored := []model.Score{a.Score}
+	pace.ApplyCeilings(scored, map[string]model.AuthSnapshot{a.Score.AuthID: a.Snapshot}, modelID, now,
+		func(string) (model.Ceiling, bool) { return c, true })
+	a.Score = scored[0]
 }
 
 // Boost boosts a fixture seat the way the plugin does, ending a reset span at
@@ -357,21 +466,11 @@ func (f *fixture) Boost(authID, span string, now time.Time) (model.Boost, error)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	now = now.Add(f.shift)
-	b := model.Boost{AuthID: authID, Span: span, SetAt: now}
-	switch span {
-	case model.BoostHour:
-		b.Until = now.Add(time.Hour)
-	case model.BoostFourHours:
-		b.Until = now.Add(4 * time.Hour)
-	case model.BoostUntilCleared:
-	case model.BoostReset:
-		b.Until = runtime.BoostResetAt(f.snapshots[authID], now)
-		if b.Until.IsZero() {
-			return model.Boost{}, runtime.ErrNoReset
-		}
-	default:
-		return model.Boost{}, fmt.Errorf("%w %q", runtime.ErrUnknownSpan, span)
+	until, err := f.spanEnd(authID, span, now)
+	if err != nil {
+		return model.Boost{}, err
 	}
+	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until}
 	if f.boosts == nil {
 		f.boosts = make(map[string]model.Boost)
 	}
@@ -649,6 +748,9 @@ func (f *fixture) rebuildWarnings() {
 		single = []string{"claude"}
 	}
 	f.warnings = runtime.Warnings(f.cfg.Enabled, nil, f.listErr, single, rows, seats)
+	if f.saveErr != "" {
+		f.warnings = append(f.warnings, runtime.UnsavedBoostsWarning+": "+f.saveErr)
+	}
 }
 
 // heldSpan is a refusal span the plugin recorded on one window.
@@ -710,6 +812,7 @@ func (f *fixture) rows(now time.Time, modelID string) []model.AuthStatus {
 			a.Score.Boosted = true
 		}
 		a.BoostsEnded = slices.Clone(f.ended[a.AuthID])
+		f.applyCeiling(&a, modelID, now)
 		auths = append(auths, a)
 	}
 	sort.Slice(auths, func(i, j int) bool { return auths[i].AuthID < auths[j].AuthID })
@@ -733,6 +836,7 @@ func (f *fixture) Preview(now time.Time, modelID string, draft model.PaceConfig)
 		if a.Boost != nil {
 			a.Score.Boosted = true
 		}
+		f.applyCeiling(a, st.Model, st.Now)
 	}
 	return st
 }
@@ -1091,6 +1195,56 @@ func (f *fixture) sessionOnly() {
 		manySeat{id: "claude-session-only-full.json", label: "session-only-full", name: "claude-session-only-full.json",
 			session: 1.0, scoped: 0.40, elapsedDays: 4, state: "session-only"},
 	)
+}
+
+// ceilingSeats builds the ceilings scenario: the first three manySeats rows,
+// the first of them boosted, and seven seats with ceilings: two held by a
+// level on a window every request meets, one near its level, one under a
+// timed level, one held off Fable alone, one held by a level that ends
+// before its window resets, and one whose window is full past its level.
+func (f *fixture) ceilingSeats(now time.Time) {
+	f.threeAnd(
+		manySeat{id: "claude-ceiling-weekly-held.json", label: "ceiling-90-weekly-held", name: "claude-ceiling-weekly-held.json",
+			session: 0.20, weekly: 0.92, scoped: 0.70, elapsedDays: 5},
+		manySeat{id: "claude-ceiling-5h-held.json", label: "ceiling-90-5h-held", name: "claude-ceiling-5h-held.json",
+			session: 0.93, weekly: 0.55, scoped: 0.41, elapsedDays: 3},
+		manySeat{id: "claude-ceiling-7d-near.json", label: "ceiling-7d-90-near", name: "claude-ceiling-7d-near.json",
+			session: 0.30, weekly: 0.84, scoped: 0.60, elapsedDays: 4},
+		manySeat{id: "claude-ceiling-80-ok.json", label: "ceiling-5h-80-4h-ok", name: "claude-ceiling-80-ok.json",
+			session: 0.15, weekly: 0.30, scoped: 0.22, elapsedDays: 1.5},
+		manySeat{id: "claude-ceiling-fable-held.json", label: "ceiling-fable-80-held", name: "claude-ceiling-fable-held.json",
+			session: 0.25, weekly: 0.40, scoped: 0.85, elapsedDays: 3.5},
+		manySeat{id: "claude-ceiling-5h-lifts.json", label: "ceiling-5h-90-20m-held", name: "claude-ceiling-5h-lifts.json",
+			session: 0.94, weekly: 0.35, scoped: 0.30, elapsedDays: 2},
+		manySeat{id: "claude-ceiling-full.json", label: "full-and-ceiling-95", name: "claude-ceiling-full.json",
+			session: 0.40, weekly: 1.0, scoped: 0.60, elapsedDays: 6},
+	)
+	session, weekly, fable := string(model.WindowSession), string(model.WindowWeekly), "weekly_scoped:"+model.FamilyFable
+	set := now.Add(-36 * time.Hour)
+	f.ceilings = map[string]model.Ceiling{}
+	for id, levels := range map[string]map[string]float64{
+		"claude-ceiling-weekly-held.json": {session: 0.90, weekly: 0.90, fable: 0.90},
+		"claude-ceiling-5h-held.json":     {session: 0.90, weekly: 0.90, fable: 0.90},
+		"claude-ceiling-7d-near.json":     {weekly: 0.90, fable: 0.90},
+		"claude-ceiling-fable-held.json":  {fable: 0.80},
+		"claude-ceiling-full.json":        {weekly: 0.95},
+	} {
+		c := model.Ceiling{AuthID: id}
+		for key, level := range levels {
+			c = c.WithLevel(key, model.CeilingLevel{Level: level}, set)
+		}
+		f.ceilings[id] = c
+	}
+	timed := "claude-ceiling-80-ok.json"
+	f.ceilings[timed] = model.Ceiling{AuthID: timed, SetAt: now.Add(-time.Hour), Levels: map[string]model.CeilingLevel{
+		session: {Level: 0.80, Span: model.BoostFourHours, Until: now.Add(3 * time.Hour)},
+		weekly:  {Level: 0.80},
+	}}
+	lifts := "claude-ceiling-5h-lifts.json"
+	f.ceilings[lifts] = model.Ceiling{AuthID: lifts, SetAt: now.Add(-time.Hour), Levels: map[string]model.CeilingLevel{
+		session: {Level: 0.90, Span: model.BoostHour, Until: now.Add(20 * time.Minute)},
+	}}
+	f.boosts = map[string]model.Boost{manySeats[0].id: {AuthID: manySeats[0].id, Span: model.BoostFourHours, SetAt: now.Add(-time.Hour), Until: now.Add(3 * time.Hour)}}
 }
 
 // threeAnd builds the first three manySeats rows and the seats given, with a

@@ -351,6 +351,45 @@ func TestAFailedBoostSaveIsRetried(t *testing.T) {
 	}
 }
 
+// The status view warns, quoting the write's error, while the boosts file
+// does not hold the boosts and ceilings in force, and stops once a retry
+// saves them.
+func TestStatusWarnsWhileTheBoostsAreUnsaved(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes through the directory's mode")
+	}
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	unsaved := func() []string {
+		var out []string
+		for _, w := range tp.Status(testNow, fableModel).Warnings {
+			if strings.HasPrefix(w, UnsavedBoostsWarning+": ") {
+				out = append(out, w)
+			}
+		}
+		return out
+	}
+	dir := filepath.Dir(tp.opts.HistoryFile)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if _, err := tp.SetCeiling("seat-a", "seven_day", 0.9, "", nil, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if got := unsaved(); len(got) != 1 || !strings.Contains(got[0], filepath.Base(tp.boostsPath())) {
+		t.Errorf("warnings after a failed save: %q, want one naming the boosts file", got)
+	}
+
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	tp.guardedPoll(context.Background())
+	if got := unsaved(); len(got) != 0 {
+		t.Errorf("warnings after the save succeeded: %q, want none", got)
+	}
+}
+
 // A boost outlasts one listing that leaves its seat out, as the seat's
 // history does, and goes at the second in a row.
 func TestBoostOutlastsOneMissedListing(t *testing.T) {

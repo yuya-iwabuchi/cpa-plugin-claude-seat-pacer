@@ -86,9 +86,9 @@ cooldown from that refusal as it does after an early reset.
 
 ## Boosts
 
-Boost a seat from the arrow (⤒) at the end of its row on the status page's
-Seats chart, which shows when you point at the row: for an hour, for four
-hours, until its reset, or until you clear it. While a boost lasts, the
+Boost a seat from its menu on the status page's Seats chart, which the
+sliders at the end of its row open: for an hour, for four hours, until its
+reset, or until you clear it. While a boost lasts, the
 boosted seat takes every new conversation it is eligible for, other than a
 subagent joining its parent's seat. Two boosted seats are ranked against each
 other as usual, and setting a new boost on a seat replaces its live one.
@@ -103,8 +103,48 @@ A boost moves no conversation that is already bound, and it never makes an
 ineligible seat eligible: a full or refused seat takes nothing, boosted or
 not. It also works only among the seats the host offers, which are the ones
 on the highest `priority` in use. Boosts, live and ended, are kept in
-`boosts.state` and survive a plugin update or host restart; a seat's boosts
-are dropped once two host listings in a row leave the seat out.
+`boosts.state` and survive a plugin update or host restart; the status page
+warns while that file cannot be written. A seat's boosts are dropped once two
+host listings in a row leave the seat out.
+
+## Ceilings
+
+A ceiling keeps a seat from being used past a level you choose, such as a
+seat whose owner wants some of its quota left for their own use. Set it from
+the seat's menu on the status page, as a level on any of the seat's windows
+(the 5-hour window, the all-models weekly window, or a model family's weekly
+window), each in whole percent from 10 to 99. Once a window bearing on a
+request reaches its level, the plugin treats the seat as unusable for that
+request: a level on the Fable window holds the seat off Fable requests only.
+
+While a seat is at its ceiling, it takes no new conversation, and a subagent
+does not join its parent there. Unlike a seat that is merely full, a
+conversation already bound to it moves to another seat on its next request,
+even though the move costs that conversation its prompt cache. A boost does
+not lift a ceiling.
+
+The plugin never sends a request to a seat at its ceiling, not even as a last
+resort. When every seat offered is at its ceiling, the plugin declines the
+request and tells CLIProxyAPI to leave those seats out, along with any seat
+at its ceiling on a lower tier, so the host routes it to a seat below its
+ceiling on a lower `priority` tier, or answers that no seat is available.
+CLIProxyAPI 8.0.71 and newer honour that exclusion. An older host gives the
+declined request to its own selector, which can still choose the seat, so on
+an older host a ceiling holds for new conversations and bound ones but not
+when every seat has reached it.
+
+Each level lasts the span you pick for it: an hour, four hours, until that
+window resets, or until you clear it. A window holds the seat off until its
+level ends or the window resets, whichever comes first; a window whose reset
+has passed holds nothing, whatever its last reading says, so a seat held by
+its 5-hour window comes back within hours. Ceilings are kept in
+`boosts.state` beside the boosts, survive a plugin update or host restart
+under the same warning, and are dropped once two host listings in a row
+leave the seat out.
+
+A ceiling governs only the requests that go through the proxy. Anything else
+signed in to the same account, such as the Claude apps or Claude Code signed
+in directly, still uses the seat's quota, and the plugin cannot stop it.
 
 ## When a seat is ineligible
 
@@ -115,7 +155,9 @@ A seat takes no new conversation for a model when:
 - no window covers the model's family,
 - the plugin has no reading for it at all: no usage read has succeeded and no
   response has reported its windows, or
-- its reading is older than `max-staleness` (15 minutes by default).
+- its reading is older than `max-staleness` (15 minutes by default), or
+- a window covering the model's family has reached the seat's
+  [ceiling](#ceilings).
 
 A seat refused or full on a window takes no new conversation for the models
 that window caps until a later reading shows room on it.
@@ -160,7 +202,7 @@ recognised from Claude Code's agent headers or from the agent ids in
 
 **Subagents.** A subagent on the same model with no live binding of its own
 joins its parent's seat, even a full one, unless that seat has refused the
-model. Once bound, it keeps its own seat like any conversation, even after
+model or is at its ceiling. Once bound, it keeps its own seat like any conversation, even after
 its parent moves.
 
 **Once bound, a conversation:**
@@ -168,6 +210,7 @@ its parent moves.
 - stays on its seat while the host still offers it, even when another seat is
   further behind or its own runs out, because the cache hit is worth more
   than the rebalance;
+- moves once its seat reaches its ceiling, whatever that costs;
 - moves when a request on its seat fails, a refusal included, and the host
   retries it on another seat, since the retry no longer offers the failed one;
 - otherwise moves after a refusal for its model only when another seat can
@@ -192,6 +235,7 @@ on another seat lose their cache once.
 ## When no seat is eligible
 
 A conversation still gets one stable seat: first one Anthropic has neither
-refused nor reported full, then the one with the fewest live conversations. A
-request with no conversation id and no eligible seat is declined, and the host
-routes it as it would without the plugin.
+refused nor reported full, then the one with the fewest live conversations,
+never one at its ceiling. A request with no conversation id and no eligible
+seat is declined, and the host routes it as it would without the plugin,
+leaving out the seats at their ceiling.
