@@ -97,10 +97,13 @@ on.
 
 **The page warns that the usage endpoint is throttled.** The endpoint limits
 how often one caller reads it, across every seat at once, so a sweep that
-lands soon after another is refused. Each seat keeps its last reading, and
-routes on it until it is older than `max-staleness`; the next poll reads
-again. A `poll-interval` shorter than the default, or Sync now pressed
-repeatedly, makes this more likely.
+lands soon after another is refused. The plugin takes refusals on two seats
+in a row as this throttle and stops the sweep there; a refusal on a seat
+whose access token has run out, or whose login the host lists revoked, does
+not count. Each seat keeps its last reading, and routes on it until it is
+older than `max-staleness`; the next poll reads again. A `poll-interval`
+shorter than the default, or Sync now pressed repeatedly, makes this more
+likely.
 
 **The page warns that a quota poll is failing.** The warning names the seat
 and a category:
@@ -108,8 +111,9 @@ and a category:
 - `auth`: Anthropic refused the seat's token (401). A seat whose login has
   expired gets a login card instead; see below.
 - `forbidden`: the seat's account has no access to the usage endpoint (403).
-- `rate-limited`: the throttle above, on a seat that has no reading to fall
-  back on yet.
+- `rate-limited`: the endpoint refused this seat on its own, outside the
+  throttle above, or refused it during that throttle before it had a reading
+  to fall back on.
 - `transport` or `timeout`: the host could not reach Anthropic, as behind a
   VPN, proxy or DNS problem. Every seat usually shows it at once.
 - `bad-status`, `bad-json` or `oversize`: the endpoint answered with

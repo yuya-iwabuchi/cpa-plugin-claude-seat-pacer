@@ -102,6 +102,9 @@ func main() {
 			src.snapshots[id] = snap
 			src.observedAge[id] = 3 * time.Minute
 		}
+		for i := range src.auths {
+			src.auths[i].ReadThrottled = true
+		}
 	case "many":
 		// A pool the operator has grown past the point where every seat gets
 		// a roomy row: the naming collisions a real pool produces, and every
@@ -739,6 +742,7 @@ func (f *fixture) rebuildWarnings() {
 			HasReading:   len(snap.Windows) > 0,
 			PollErr:      snap.Err,
 			PollCategory: snap.ErrCategory,
+			Throttled:    row.ReadThrottled,
 			Hold:         f.holds[row.AuthID],
 			LoginExpired: row.Login != nil && row.Login.State == model.LoginExpired,
 		}

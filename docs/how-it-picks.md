@@ -178,8 +178,11 @@ The plugin sends no probe requests. A seat's reading comes from two sources:
 
 Because headers count as a reading, a busy seat stays fresh even while its
 usage reads fail; an idle one goes stale after `max-staleness`. The usage
-endpoint limits how often one caller reads it, and a throttled sweep keeps
-each seat's last reading until the next poll.
+endpoint limits how often one caller reads it: when two seats in a row are
+refused, the sweep stops, and every seat it has not reached keeps its last
+reading until the next poll. A refusal on one seat alone leaves the sweep
+going, and so does any refusal on a seat whose access token has run out or
+whose login the host lists revoked.
 
 When a seat's quota comes back early, through a limit reset or a plan change,
 the host may still hold it in the cooldown from the refusal it had. On host

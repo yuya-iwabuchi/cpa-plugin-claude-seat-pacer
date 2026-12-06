@@ -153,6 +153,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			}
 			ApplyHostState(&row)
 			row.Login = seatLogin[id]
+			row.ReadThrottled = polls[id].throttled
 		}
 		row.Boost, row.BoostsEnded = p.boosts.seat(id, now)
 		row.Score.Boosted = row.Boost != nil
@@ -170,7 +171,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 		state := SeatWarningState{Listed: listed, Disabled: listed && entry.Disabled, HasSnapshot: hasSnap, HasReading: len(snap.Windows) > 0,
 			LoginExpired: expired[id]}
 		if poll, ok := polls[id]; ok {
-			state.PollErr, state.PollCategory = poll.err, poll.category
+			state.PollErr, state.PollCategory, state.Throttled = poll.err, poll.category, poll.throttled
 		}
 		if hold, ok := holds[id]; ok && hold.until.After(now) {
 			state.Hold = &HoldWarning{Released: now.Sub(hold.released), Remaining: hold.until.Sub(now), Problem: hold.problem}
@@ -315,6 +316,9 @@ type SeatWarningState struct {
 	HasReading   bool
 	PollErr      string
 	PollCategory string
+	// Throttled marks a last read whose 429 the poll took for the endpoint
+	// throttling the caller, rather than a refusal of this seat alone.
+	Throttled bool
 	// Hold is a host cooldown still standing on a credential whose quota the
 	// provider has given back; nil when there is none.
 	Hold *HoldWarning
@@ -335,9 +339,10 @@ type HoldWarning struct {
 }
 
 // ThrottleWarning is the one warning a throttled usage endpoint raises. The
-// endpoint throttles the caller rather than a credential, so the condition is
-// the pool's and not any one seat's; the status page appends the age of the
-// oldest reading a seat keeps that no failure of its own explains.
+// throttle is on the caller, so the condition is the pool's and not any one
+// seat's; the status page appends the age of the oldest reading a seat keeps
+// that no failure of its own explains. A 429 the poll took for a refusal of
+// one seat alone warns by that seat's name.
 const ThrottleWarning = "usage endpoint throttled; seats keep their last readings until a read succeeds"
 
 // UnsavedBoostsWarning opens the warning a status view carries while the
@@ -366,7 +371,7 @@ func Warnings(enabled bool, configWarnings []string, listErr string, singleCandi
 	throttled, kept := false, false
 	for _, row := range rows {
 		if seat := seats[row.AuthID]; seat.Listed && !seat.Disabled {
-			throttled = throttled || (seat.PollCategory == string(quota.CategoryRateLimited) && !seat.LoginExpired)
+			throttled = throttled || (seat.Throttled && !seat.LoginExpired)
 			kept = kept || seat.HasReading
 		}
 	}
@@ -381,9 +386,10 @@ func Warnings(enabled bool, configWarnings []string, listErr string, singleCandi
 		if !seat.Listed || seat.Disabled || seat.LoginExpired {
 			continue
 		}
-		// A throttled seat that keeps a reading is covered by ThrottleWarning;
-		// one with nothing to keep is failing on its own account.
-		if seat.PollErr != "" && (seat.PollCategory != string(quota.CategoryRateLimited) || !seat.HasReading) {
+		// A seat caught in the caller's throttle that keeps a reading is
+		// covered by ThrottleWarning; a 429 of its own, or one on a seat with
+		// nothing to keep, is failing on its own account.
+		if seat.PollErr != "" && (!seat.Throttled || !seat.HasReading) {
 			warnings = append(warnings, fmt.Sprintf("quota poll failing for %s (%s): %s", row.AuthID, seat.PollCategory, seat.PollErr))
 		}
 		if !seat.HasSnapshot {
