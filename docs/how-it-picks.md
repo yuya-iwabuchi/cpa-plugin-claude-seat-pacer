@@ -86,9 +86,9 @@ cooldown from that refusal as it does after an early reset.
 
 ## Boosts
 
-Boost a seat from the arrow (⤒) at the end of its row on the status page's
-Seats chart, which shows when you point at the row: for an hour, for four
-hours, until its reset, or until you clear it. While a boost lasts, the
+Boost a seat from its menu on the status page's Seats chart, which the
+sliders at the end of its row open: for an hour, for four hours, until its
+reset, or until you clear it. While a boost lasts, the
 boosted seat takes every new conversation it is eligible for, other than a
 subagent joining its parent's seat. Two boosted seats are ranked against each
 other as usual, and setting a new boost on a seat replaces its live one.
@@ -103,17 +103,19 @@ A boost moves no conversation that is already bound, and it never makes an
 ineligible seat eligible: a full or refused seat takes nothing, boosted or
 not. It also works only among the seats the host offers, which are the ones
 on the highest `priority` in use. Boosts, live and ended, are kept in
-`boosts.state` and survive a plugin update or host restart; a seat's boosts
-are dropped once two host listings in a row leave the seat out.
+`boosts.state` and survive a plugin update or host restart; the status page
+warns while that file cannot be written. A seat's boosts are dropped once two
+host listings in a row leave the seat out.
 
 ## Ceilings
 
 A ceiling keeps a seat from being used past a level you choose, such as a
-seat whose owner wants some of its quota left for their own use. Set one on a
-seat from the status page, in whole percent from 10 to 99. Once a window
-bearing on a request reaches the ceiling (the 5-hour window, the all-models
-weekly window, or the weekly window for the requested model's family), the
-plugin treats the seat as unusable for that request.
+seat whose owner wants some of its quota left for their own use. Set it from
+the seat's menu on the status page, as a level on any of the seat's windows
+(the 5-hour window, the all-models weekly window, or a model family's weekly
+window), each in whole percent from 10 to 99. Once a window bearing on a
+request reaches its level, the plugin treats the seat as unusable for that
+request: a level on the Fable window holds the seat off Fable requests only.
 
 While a seat is at its ceiling, it takes no new conversation, and a subagent
 does not join its parent there. Unlike a seat that is merely full, a
@@ -123,18 +125,22 @@ not lift a ceiling.
 
 The plugin never sends a request to a seat at its ceiling, not even as a last
 resort. When every seat offered is at its ceiling, the plugin declines the
-request and tells CLIProxyAPI to leave those seats out, so the host routes it
-to a seat on a lower `priority` tier, or answers that no seat is available.
+request and tells CLIProxyAPI to leave those seats out, along with any seat
+at its ceiling on a lower tier, so the host routes it to a seat below its
+ceiling on a lower `priority` tier, or answers that no seat is available.
 CLIProxyAPI 8.0.71 and newer honour that exclusion. An older host gives the
 declined request to its own selector, which can still choose the seat, so on
 an older host a ceiling holds for new conversations and bound ones but not
 when every seat has reached it.
 
-A ceiling stands until you clear it. Each window holds the seat off only until
-that window resets and a reading shows it below the ceiling again, so a seat
-held by its 5-hour window comes back within hours. Ceilings are kept in
-`boosts.state` beside the boosts, survive a plugin update or host restart,
-and are dropped once two host listings in a row leave the seat out.
+Each level lasts the span you pick for it: an hour, four hours, until that
+window resets, or until you clear it. A window holds the seat off until its
+level ends or the window resets, whichever comes first; a window whose reset
+has passed holds nothing, whatever its last reading says, so a seat held by
+its 5-hour window comes back within hours. Ceilings are kept in
+`boosts.state` beside the boosts, survive a plugin update or host restart
+under the same warning, and are dropped once two host listings in a row
+leave the seat out.
 
 A ceiling governs only the requests that go through the proxy. Anything else
 signed in to the same account, such as the Claude apps or Claude Code signed

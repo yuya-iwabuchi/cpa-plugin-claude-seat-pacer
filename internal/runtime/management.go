@@ -43,8 +43,8 @@ const (
 	// routePageBoost sets or clears a boost on the seat the page names by its
 	// published id, which only the status app can resolve.
 	routePageBoost = "/page-boost"
-	// routePageCeiling sets or clears a ceiling on the seat the page names by
-	// its published id.
+	// routePageCeiling sets or clears one window's ceiling level on the seat
+	// the page names by its published id.
 	routePageCeiling = "/page-ceiling"
 	// routePageReset uses one of a seat's limit resets, on the seat the page
 	// names by its published id.
@@ -123,7 +123,7 @@ func (p *Plugin) managementRegister(payload []byte) ([]byte, error) {
 		resp.Routes = append(resp.Routes,
 			ManagementRoute{Method: http.MethodGet, Path: prefix + routePageStatus, Description: "The status page's data. Takes ?model=<id>, ?sync=1 to read usage first, and ?preview=<pace block as JSON> to score draft pace settings."},
 			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageBoost, Description: "Boost or unboost a seat the status page names. Takes ?seat=<published id>&span=1h|4h|reset|cleared|off."},
-			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageCeiling, Description: "Set or clear a seat's ceiling the status page names. Takes ?seat=<published id>&level=<10-99>|off."},
+			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageCeiling, Description: "Set or clear one window's ceiling on a seat the status page names. Takes ?seat=<published id>&window=five_hour|seven_day|weekly_scoped:<family>&level=<10-99>|off, and with a level &span=1h|4h|reset|cleared for how long it lasts and &until=<RFC 3339>|none for the end it must have."},
 			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageReset, Description: "Use one of a limit-reset grant's resets on a seat the status page names. Takes ?seat=<published id>&grant=<grant id>&request=<request id>, or ?seat=<published id>&check=1 to read the seat again."})
 		resp.Resources = []ResourceRoute{
 			{Path: resourceBase + resourceIndexPath, Menu: menuLabel, Description: "Status page. Its data comes from " + prefix + routePageStatus + ", which needs the management key."},

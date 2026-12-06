@@ -2,7 +2,8 @@
 
 The plugin adds a "Claude Seat Pacer" entry to the Management Center: a live
 dashboard of what the plugin decides and the numbers behind it, and the place
-to boost a seat, tune the plan, use a limit reset or log a seat back in.
+to boost a seat or set its ceiling, tune the plan, use a limit reset or log a
+seat back in.
 
 The page asks once per browser tab for the management key. It carries no data
 of its own; see [Access and routes](#access-and-routes).
@@ -25,9 +26,21 @@ of its own; see [Access and routes](#access-and-routes).
 
 **Next pick** names the seat the next new conversation lands on, for
 Standard requests and for each family with a window of its own. While no seat
-is eligible it counts down to the first seat back ("next seat resets in 8m"),
-or says every seat's login has expired, since no reset brings one back. It
+is eligible it counts down to the first seat back in the words of what holds
+it ("next seat resets in 8m" for a window, "lifts in" for a ceiling, "back
+in" for the host), or says every seat's login has expired, since no reset brings one back. It
 reads "plugin disabled · host routes every request" while the plugin is off.
+A seat hidden on the page still takes conversations, so the tiers, the ranks,
+Next pick and the next seat back count it: the seats shown keep the ranks the
+plugin gives them, and Next pick names a hidden seat, marked "hidden", when it
+is first. While every seat on the tier the host offers first is at its
+ceiling and a lower tier has a seat below it, Next pick reads "host picks"
+for that family, the Seats subtitle and the Current window ranking say so,
+and that family's ranks are left off the seat headers and the ranking: the
+plugin declines, and CLIProxyAPI's own selector picks on the lower tier.
+When every seat on a family's serving tier is at its ceiling and no lower
+tier can take the request, the Current window ranking says the plugin
+declines.
 
 **Seats** counts the seats and how many are eligible for at least one family
 on that family's serving tier. Beside it, the age of the newest reading and
@@ -48,12 +61,18 @@ window's current cycle.
 - Where a window's target has passed 100%, it lies past the end of the bar
   and shows as a chevron at its end ("target past full").
 - A window holding its seat off, full or refused, is hatched red and marked
-  with a pause; that seat's other windows turn grey.
-- A seat eligible for no family is tinted whole. Red, with "takes no new
-  conversations" and when it is back ("no return time known" where nothing
-  says, "login expired" where a sign-in is due), when Anthropic or the host
-  holds it. Amber, with "not scored" and the reason or the age of the reading
-  it is stuck on, when the plugin cannot score it.
+  with a pause; that seat's other windows turn grey. A window at the seat's
+  [ceiling](#ceiling-and-boost) is purple and marked with a pause.
+- A seat eligible for no family is tinted whole, with "takes no new
+  conversations" and when it is back, in the words of whatever holds it
+  longest: a provider's window "resets in", a ceiling "lifts in", the host's
+  hold is "back in". The tint is red when Anthropic or the host holds it and
+  purple when its ceiling does. "no return time known" stands where nothing
+  says, and "until you log in" where a sign-in is due. Amber, with "not
+  scored" and "may still be picked", or the age of the reading it is stuck
+  on, when the plugin cannot score it; "held at its ceiling" replaces "may
+  still be picked" when a window of that reading stands at the seat's
+  ceiling, since the scheduler then leaves the seat out.
 - A window with no reset to name says "no open window" where its reset would
   sit.
 - A seat still eligible for some family keeps its plain row.
@@ -79,21 +98,91 @@ the eligible seats. A seat whose served models the host cools one by one
 keeps its rank, since the host still offers it for other models; its tooltip
 names the host status.
 
-### Boosting a seat
+### Seat chips
 
-Point at a seat's row and an arrow (⤒) appears beside the hide control. It
-opens a menu that boosts the seat:
+The chips beside a seat's name each state one present fact about whether, and
+in what order, the seat takes a new conversation. They come in a fixed order:
+
+1. **Standing:** `fallback` on a fallback tier, then the seat's rank, `#1`
+   for the seat that takes the next new conversation. Ranks that differ by
+   family name it: `Standard #2`, `Fable #1`.
+2. **Holds**, each led by how it ends: `‖` lifts on its own, `✕` waits on
+   someone. A window that holds the seat names itself: `‖ 7d Standard full`,
+   `‖ 7d Fable refused`, `‖ 5h Standard at ceiling`. Its name says which
+   requests it holds, so a hold on the Fable window alone keeps the seat's
+   Standard rank beside it. Other holds name their cause: `‖ held by host`,
+   `✕ host disabled`, `✕ login expired`, `✕ not read yet`.
+3. **Settings:** `ceiling set` while a ceiling is set and no window stands at
+   it, which becomes the window's hold chip once one does, and `boosted` or
+   `boosted until 4:00 PM`. A ceiling reached only on a window that is
+   already full reads `ceiling reached`, since the seat's conversations move
+   all the same. A hold whose level has ended, or whose window has reset,
+   since the page last fetched the scores reads `ceiling lifted`, outlined:
+   the plugin has released the seat, and the page ranks it at its next
+   refresh.
+4. **Notices:** `! login failing`, and `login ends ~Dec 7` for a login near
+   the end of its life.
+
+A chip's colour says who it is about: red the provider or the host, purple
+the operator's ceiling, blue a boost, amber a login to renew. A filled chip is
+in effect now; an outlined one is set or coming, and a boost is outlined,
+with the reason in its tooltip, while it has no effect: on a seat that takes
+nothing, while the host picks, or on a seat off the serving tier.
+No chip counts down: the line beside the timeline carries the countdown.
+Every chip but a rank or `fallback` has a tooltip with the levels, ends and
+families behind it, and the ceiling and boost chips also open the seat's
+menu. Chips that would leave the seat's name too little room fold into one
+`+N` chip whose tooltip names them.
+
+### Ceiling and boost
+
+The sliders at the end of each seat's header, beside the hide control, open
+the seat's menu; its ceiling and boost chips open it too. Point at a row to
+show the sliders; on a touch screen they always show.
+
+**Ceiling** lists the seat's windows, each with a level picker: Off, or a
+whole percent from 99 down to 10. A window with a level gets a row of spans
+under it:
 
 - for 1 hour,
 - for 4 hours,
-- until its weekly reset ("until its 5-hour reset" on a seat whose weekly
-  windows name no reset; greyed out, with the reason, when neither does),
-- until cleared.
+- to reset, until that window's own reset (greyed out where its reading names
+  none),
+- no end.
 
-The same menu clears a live boost. A boosted seat keeps its arrow filled,
-reads "boosted until …" in each seat list, and is listed under the chart under
-**Boosted** with a **Clear** button, including a seat hidden on the page.
-[How it picks](how-it-picks.md#boosts) says what a boost does and does not do.
+Beside each window's name are its latest reading and when its level ends,
+or the end a span you picked would give. Picking a timed span that is
+already in force starts it over from now. A save that would stop the seat
+taking new conversations, or move conversations off it, asks first: which
+windows stand at their new level, which requests the seat stops taking, and
+how many conversations move and lose their prompt cache. A save asks nothing
+when the seat is already held there and none of its conversations would
+newly move, and asks again if a reading since the prompt has changed the
+impact. A window with a level or an unsaved choice stays in the menu when a
+reading leaves it out, marked "not in the latest reading", and a To reset
+whose reset has passed or moved since you picked it, or is under a minute
+away, holds Save, in the menu and in its prompt, until you pick a span
+again, as does a new level on a window whose timed level ended while the
+menu was open, which would otherwise save with no end. To reset is off
+within a minute of the window's reset.
+
+**Boost** sends new conversations to the seat first: for 1 hour, 4 hours,
+until its weekly reset ("until its 5-hour reset" on a seat whose weekly
+windows name no reset; greyed out, with the reason, when neither does), or
+with no end. **Off** ends a live boost.
+
+**Save** applies each change in turn: ending a boost first, then levels that
+set or tighten, then levels that rise, then levels that clear, then setting a
+boost, so the seat is not released between two writes, nor released while
+still boosted. When one fails, the menu stays open and says which changes the
+seat took and which it did not, and the next Save sends only the rest. Each
+level carries the end the menu shows it will have, and the plugin refuses one
+that would end elsewhere, as when its timed level ended or its window's reset
+moved between the reading and the write. A seat hidden on the page counts its
+boost in the "hidden" line, and that line's tooltip names each hidden seat's
+boost and ceiling.
+[How it picks](how-it-picks.md#boosts) says what a boost does, and
+[Ceilings](how-it-picks.md#ceilings) what a ceiling does.
 
 ### Limit resets
 
@@ -242,8 +331,9 @@ show every seat's cost at that moment.
 
 A warning banner names anything that leaves the plugin inert or degraded,
 such as a seat alone on its tier, a seat not read yet, a failing usage poll,
-a setting out of bounds, or a seat the host keeps cooled after its quota came
-back. [Troubleshooting](troubleshooting.md) covers each.
+a setting out of bounds, a seat the host keeps cooled after its quota came
+back, or boosts and ceilings not saved to disk.
+[Troubleshooting](troubleshooting.md) covers each.
 
 <img src="login-cards.png" width="900" alt="The warnings banner with four login cards: two seats whose login expired and whose conversations moved, one whose renewal is failing and stops serving at 4:30 PM, and one whose login is 28 days old, each with a Log in button.">
 
@@ -317,7 +407,7 @@ The routes sit under `/v0/management/plugins/claude-seat-pacer/`:
 | `GET status?model=<id>` | The full, unmasked status as JSON. |
 | `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. |
 | `POST page-boost?seat=<id>&span=<span>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`. |
-| `POST page-ceiling?seat=<id>&level=<level>` | Sets or clears a ceiling; `level` is a whole percent from `10` to `99`, or `off`. |
+| `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `10` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until`, with a level only, is the end the caller expects the level to have (an RFC 3339 instant, or `none`), and a level that would end elsewhere, by more than a minute, is refused with 409 and changes nothing. |
 | `POST page-reset?seat=<id>&grant=<grant id>&request=<request id>` | Uses one of the grant's resets and returns the endpoint's answer; the same request id gets the same answer, so a retry uses at most one reset. |
 | `POST page-reset?seat=<id>&check=1` | Reads the seat again, at most once every 15 seconds. |
 | `POST refresh` | Reads every seat now. |

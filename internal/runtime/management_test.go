@@ -152,8 +152,8 @@ func TestManagementAdapterStripsResourcePrefix(t *testing.T) {
 	h.path = ""
 	var ceiled ManagementResponse
 	tp.callOK(t, MethodManagementHandle, mustJSON(t, ManagementRequest{Method: http.MethodPost, Path: testMgmtPrefix + "/page-ceiling",
-		Query: url.Values{"seat": {"x"}, "level": {"90"}}}), &ceiled)
-	if h.path != "/api/ceiling" || h.method != http.MethodPost || h.query != "level=90&seat=x" {
+		Query: url.Values{"seat": {"x"}, "window": {"weekly_scoped:Fable"}, "level": {"90"}}}), &ceiled)
+	if h.path != "/api/ceiling" || h.method != http.MethodPost || h.query != "level=90&seat=x&window=weekly_scoped%3AFable" {
 		t.Errorf("page-ceiling: handler saw %s %q query %q, want POST /api/ceiling", h.method, h.path, h.query)
 	}
 	h.path = ""

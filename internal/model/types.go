@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -626,18 +628,111 @@ const (
 )
 
 // Ceiling is an operator's limit on how full the plugin lets one credential's
-// windows get. Once a window bearing on a request reaches Level, the plugin
-// sends that request elsewhere: it starts no conversation there, moves the
-// conversations bound there, and when every other seat is unusable, declines
-// with the credential excluded rather than send it there. It stands until the
-// operator clears it, and each window holds the credential off only until
-// that window resets.
+// windows get, set window by window. Once a window bearing on a request
+// reaches its level, the plugin sends that request elsewhere: it starts no
+// conversation there, moves the conversations bound there, and when every
+// other seat is unusable, declines with the credential excluded rather than
+// send it there. A window with no level never holds the credential. Each
+// level stands until its own Until or until the operator clears it, and
+// holds the credential off only until its window resets. A credential with
+// no level left that holds has no ceiling.
 type Ceiling struct {
 	AuthID string `json:"auth_id"`
-	// Level is a fraction between CeilingMin and CeilingMax, in whole
-	// percent.
-	Level float64   `json:"level"`
+	// Levels maps a window's CeilingKey to its level.
+	Levels map[string]CeilingLevel `json:"levels"`
+	// SetAt is when a level last changed.
 	SetAt time.Time `json:"set_at"`
+}
+
+// CeilingLevel is a ceiling's level on one window and how long it lasts.
+type CeilingLevel struct {
+	// Level is a fraction that passes ValidCeilingLevel.
+	Level float64 `json:"level"`
+	// Span is the boost span the level lasts for; "" stands for
+	// BoostUntilCleared.
+	Span string `json:"span,omitempty"`
+	// Until is when the level ends; zero for one that lasts until cleared.
+	Until time.Time `json:"until"`
+}
+
+// ErrCeilingEndChanged is the error a ceiling write that names the end it
+// expects returns when the level would end elsewhere: the level it keeps the
+// end of has ended or changed, or the window's reset has moved, since the
+// writer read it.
+var ErrCeilingEndChanged = errors.New("the level's end has changed since it was read")
+
+// CeilingEndTolerance is how far a level's end may lie from the end a writer
+// expects and still count as that end: readings name a window's reset to
+// the sub-second, and two readings of one reset differ by that much.
+const CeilingEndTolerance = time.Minute
+
+// EndsAt reports whether the level ends at want, within CeilingEndTolerance:
+// a zero want is a level with no end.
+func (l CeilingLevel) EndsAt(want time.Time) bool {
+	if l.Until.IsZero() || want.IsZero() {
+		return l.Until.IsZero() && want.IsZero()
+	}
+	d := l.Until.Sub(want)
+	return d <= CeilingEndTolerance && d >= -CeilingEndTolerance
+}
+
+// Active reports whether the level holds at now.
+func (l CeilingLevel) Active(now time.Time) bool {
+	return l.Until.IsZero() || now.Before(l.Until)
+}
+
+// At returns c with only the levels that hold at now, and reports whether
+// any does. It builds a new Levels map when it drops one, so a Ceiling shared
+// with a reader is never written.
+func (c Ceiling) At(now time.Time) (Ceiling, bool) {
+	ended := 0
+	for _, l := range c.Levels {
+		if !l.Active(now) {
+			ended++
+		}
+	}
+	if ended > 0 {
+		levels := make(map[string]CeilingLevel, len(c.Levels)-ended)
+		for key, l := range c.Levels {
+			if l.Active(now) {
+				levels[key] = l
+			}
+		}
+		c.Levels = levels
+	}
+	return c, len(c.Levels) > 0
+}
+
+// ceilingScopedPrefix opens the CeilingKey of a model-family weekly window.
+const ceilingScopedPrefix = string(WindowWeeklyScoped) + ":"
+
+// CeilingKey names w in Ceiling.Levels: "five_hour" for the 5-hour window,
+// "seven_day" for the all-models weekly window, and "weekly_scoped:" plus the
+// family for a model-family weekly window, such as "weekly_scoped:Fable". It
+// returns "" for a model-family window of no known family, which no level
+// can hold.
+func CeilingKey(w Window) string {
+	switch w.Kind {
+	case WindowSession, WindowWeekly:
+		return string(w.Kind)
+	case WindowWeeklyScoped:
+		if f := FamilyOf(w.Scope); f != "" {
+			return ceilingScopedPrefix + f
+		}
+	}
+	return ""
+}
+
+// ValidCeilingKey reports whether key is a CeilingKey an operator can set a
+// level on: "five_hour", "seven_day", or "weekly_scoped:" plus a family in
+// Families, spelled as Families spells it.
+func ValidCeilingKey(key string) bool {
+	switch key {
+	case string(WindowSession), string(WindowWeekly):
+		return true
+	}
+	family, ok := strings.CutPrefix(key, ceilingScopedPrefix)
+	return ok && slices.Contains(Families, family)
 }
 
 // ValidCeilingLevel reports whether level is a ceiling an operator can set.
@@ -645,15 +740,48 @@ func ValidCeilingLevel(level float64) bool {
 	return level >= CeilingMin-1e-9 && level <= CeilingMax+1e-9 && math.Abs(level*100-math.Round(level*100)) < 1e-9
 }
 
-// Reached reports whether a window bearing on family has reached the
-// ceiling at now. A window whose reset has passed holds nothing: the
+// WithLevel returns c holding the levels that hold at now, with key's level
+// set to l and SetAt at now. It builds a new Levels map, so a Ceiling shared
+// with a reader is never written. The caller validates key and l.
+func (c Ceiling) WithLevel(key string, l CeilingLevel, now time.Time) Ceiling {
+	c, _ = c.At(now)
+	levels := make(map[string]CeilingLevel, len(c.Levels)+1)
+	maps.Copy(levels, c.Levels)
+	levels[key] = l
+	c.Levels = levels
+	c.SetAt = now
+	return c
+}
+
+// WithoutLevel returns c holding the levels that hold at now, with key's
+// level cleared and SetAt at now, and reports whether key had a level that
+// held; c with its ended levels dropped and false when it had none. It builds a new Levels map,
+// as WithLevel does. A result with no level left stands for no ceiling.
+func (c Ceiling) WithoutLevel(key string, now time.Time) (Ceiling, bool) {
+	c, _ = c.At(now)
+	if _, ok := c.Levels[key]; !ok {
+		return c, false
+	}
+	levels := maps.Clone(c.Levels)
+	delete(levels, key)
+	c.Levels = levels
+	c.SetAt = now
+	return c, true
+}
+
+// Reached reports whether a window bearing on family has reached a level
+// that holds at now. A window whose reset has passed holds nothing: the
 // provider has emptied it, whatever the last reading says.
 func (c Ceiling) Reached(windows []Window, family string, now time.Time) bool {
 	for _, w := range windows {
 		if !w.ResetsAt.IsZero() && !now.Before(w.ResetsAt) {
 			continue
 		}
-		if w.BearsOn(family) && w.Utilization >= c.Level {
+		if !w.BearsOn(family) {
+			continue
+		}
+		key := CeilingKey(w)
+		if l, ok := c.Levels[key]; ok && key != "" && l.Active(now) && w.Utilization >= l.Level {
 			return true
 		}
 	}

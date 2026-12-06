@@ -1389,7 +1389,7 @@ func TestApplyCeilings(t *testing.T) {
 		if id == "no-ceiling" {
 			return model.Ceiling{}, false
 		}
-		return model.Ceiling{AuthID: id, Level: 0.9}, true
+		return model.Ceiling{AuthID: id, Levels: map[string]model.CeilingLevel{"five_hour": {Level: 0.9}, "seven_day": {Level: 0.9}, "weekly_scoped:Fable": {Level: 0.9}}}, true
 	}
 	for _, tc := range []struct {
 		modelID string
@@ -1419,8 +1419,21 @@ func TestApplyCeilings(t *testing.T) {
 		}
 	}
 
+	// A level on the weekly window alone leaves a seat whose 5-hour window
+	// is past it eligible.
+	weeklyOnly := func(id string) (model.Ceiling, bool) {
+		return model.Ceiling{AuthID: id, Levels: map[string]model.CeilingLevel{"seven_day": {Level: 0.9}}}, true
+	}
+	scores := Rank(cfg, snaps, ids, fable, now)
+	ApplyCeilings(scores, snaps, fable, now, weeklyOnly)
+	for id, reason := range map[string]string{"weekly-at": model.ReasonCeiling, "session-at": model.ReasonEligible, "fable-scope-at": model.ReasonEligible} {
+		if s := scoreOf(t, scores, id); s.Reason != reason {
+			t.Errorf("weekly level only, %s: score %+v, want reason %q", id, s, reason)
+		}
+	}
+
 	// No lookup leaves every score as ranked.
-	scores := Rank(cfg, snaps, ids, opus, now)
+	scores = Rank(cfg, snaps, ids, opus, now)
 	before := slices.Clone(scores)
 	ApplyCeilings(scores, snaps, opus, testNow, nil)
 	if !slices.EqualFunc(scores, before, func(a, b model.Score) bool { return a.AuthID == b.AuthID && a.Reason == b.Reason }) {

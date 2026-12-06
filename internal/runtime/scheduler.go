@@ -3,6 +3,8 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -93,10 +95,10 @@ func (in pickInput) refused(authID string) bool {
 }
 
 // capped reports whether a candidate's latest reading, however old, shows a
-// window bearing on the requested model at or above the ceiling on it. A
-// reading too old to score still holds a credential at its ceiling: the
-// operator's limit stands until a reading shows the window below it or the
-// window's reset passes.
+// window bearing on the requested model at or above the level its ceiling
+// sets on that window. A reading too old to score still holds a credential
+// at its ceiling: the operator's limit stands until a reading shows the
+// window below it or the window's reset passes.
 func (in pickInput) capped(authID string) bool {
 	c, ok := in.ceilings[authID]
 	if !ok {
@@ -118,8 +120,34 @@ func (in pickInput) cappedCandidates() []string {
 	return out
 }
 
-// ceilingNote names how many candidates the pick passed over at their
-// ceiling; empty when none.
+// cappedBeyond lists, by id, the seats with a ceiling that the host did not
+// offer this pick and whose latest reading, however old, stands at their
+// ceiling for the requested model. A pinned request is offered its one
+// credential alone, so it names none.
+func (p *Plugin) cappedBeyond(in pickInput) []string {
+	if in.pinned || len(in.ceilings) == 0 {
+		return nil
+	}
+	offered := make(map[string]bool, len(in.candidates)+1)
+	for _, id := range in.candidates {
+		offered[id] = true
+	}
+	offered[in.retryOf] = true
+	family := model.FamilyOf(in.req.Model)
+	var out []string
+	for _, id := range slices.Sorted(maps.Keys(in.ceilings)) {
+		if offered[id] {
+			continue
+		}
+		if snap, ok := p.quota.Get(id); ok && in.ceilings[id].Reached(snap.Windows, family, in.now) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// ceilingNote names how many seats the pick passed over at their ceiling;
+// empty when none.
 func ceilingNote(capped []string) string {
 	switch len(capped) {
 	case 0:
@@ -199,7 +227,7 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 		p.observeCandidates(in.provider, len(in.candidates))
 	}
 
-	in.ceilings = p.boosts.ceilingTable()
+	in.ceilings = p.boosts.ceilingTable(now)
 	in.snaps = make(map[string]model.AuthSnapshot, len(in.candidates))
 	usable := false
 	for _, id := range in.candidates {
@@ -363,9 +391,12 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 }
 
 // declineWithScores records a decline with whatever scores the pick has
-// reached and answers the host with the candidates at their ceiling excluded.
+// reached and answers the host with the seats at their ceiling excluded: the
+// candidates, then the seats the host did not offer, such as those on a lower
+// priority tier, which the host goes on to offer its own selector once this
+// plugin declines.
 func (p *Plugin) declineWithScores(in pickInput, note string) SchedulerPickResponse {
-	capped := in.cappedCandidates()
+	capped := append(in.cappedCandidates(), p.cappedBeyond(in)...)
 	p.record(model.Decision{
 		At:         in.now,
 		SessionKey: in.identity.Key,

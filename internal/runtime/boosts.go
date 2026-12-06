@@ -36,11 +36,12 @@ type boostsFile struct {
 	Ceilings []model.Ceiling `json:"ceilings,omitempty"`
 }
 
-// ErrNoReset is the error Boost returns for a BoostReset span on a credential
-// whose reading names no reset to last until.
+// ErrNoReset is the error Boost and SetCeiling return for a BoostReset span
+// on a credential whose reading names no reset to last until.
 var ErrNoReset = errors.New("the seat's reading names no reset")
 
-// ErrUnknownSpan is the error Boost returns for a span it does not name.
+// ErrUnknownSpan is the error Boost and SetCeiling return for a span they do
+// not name.
 var ErrUnknownSpan = errors.New("unknown boost span")
 
 // boostStore holds the live boosts, the ended ones and the ceilings, by
@@ -55,15 +56,37 @@ type boostStore struct {
 	// ended holds each credential's ended boosts, oldest first, at most
 	// model.BoostsEndedMax of them.
 	ended map[string][]model.BoostSpan
-	// ceilings holds each credential's ceiling.
+	// ceilings holds each credential's ceiling, with at least one level,
+	// which may since have ended. A change stores a new Ceiling with its own
+	// Levels map, so a Ceiling read out of the store is never written again.
 	ceilings map[string]model.Ceiling
 	// missed holds the credentials with a boost or a ceiling the latest
 	// listing left out.
 	missed map[string]struct{}
-	saveMu sync.Mutex
-	// unsaved marks a table the boosts file does not hold because its last
-	// write failed. saveMu guards it.
-	unsaved bool
+	// unsaved is the error of the last write of the boosts file, which
+	// failed, and empty while the file holds the table. mu guards it, and
+	// saveMu is held across every change to it.
+	unsaved string
+	saveMu  sync.Mutex
+}
+
+// setUnsaved records the outcome of a write of the boosts file. The caller
+// holds saveMu.
+func (s *boostStore) setUnsaved(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.unsaved = ""
+	if err != nil {
+		s.unsaved = err.Error()
+	}
+}
+
+// unsavedErr is the error of the last write of the boosts file when it
+// failed, and empty while the file holds the table.
+func (s *boostStore) unsavedErr() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unsaved
 }
 
 func newBoostStore() *boostStore {
@@ -182,48 +205,74 @@ func (s *boostStore) table(now time.Time) ([]model.Boost, map[string][]model.Boo
 	return live, ended
 }
 
-// setCeiling records c, replacing any ceiling on its credential.
-func (s *boostStore) setCeiling(c model.Ceiling) {
+// setCeilingLevel sets window key of authID's ceiling to l, making a
+// ceiling when the credential has none at now, and returns the ceiling. With
+// keepEnd, a key whose level holds at now keeps that level's span and end.
+func (s *boostStore) setCeilingLevel(authID, key string, l model.CeilingLevel, keepEnd bool, want *time.Time, now time.Time) (model.Ceiling, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.ceilings[c.AuthID] = c
+	c, _ := s.ceilings[authID].At(now)
+	if prev, ok := c.Levels[key]; ok && keepEnd {
+		l.Span, l.Until = prev.Span, prev.Until
+	}
+	if want != nil && !l.EndsAt(*want) {
+		return model.Ceiling{}, model.ErrCeilingEndChanged
+	}
+	c.AuthID = authID
+	c = c.WithLevel(key, l, now)
+	s.ceilings[authID] = c
+	return c, nil
 }
 
-// clearCeiling drops the ceiling on authID and reports whether there was one.
-func (s *boostStore) clearCeiling(authID string) bool {
+// clearCeilingLevel clears the level on window key of authID's ceiling,
+// dropping the ceiling once it holds no level, and reports whether there was
+// a level that held at now to clear.
+func (s *boostStore) clearCeilingLevel(authID, key string, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, ok := s.ceilings[authID]
-	delete(s.ceilings, authID)
+	c, ok := s.ceilings[authID].WithoutLevel(key, now)
+	switch {
+	case !ok:
+	case len(c.Levels) == 0:
+		delete(s.ceilings, authID)
+	default:
+		s.ceilings[authID] = c
+	}
 	return ok
 }
 
-// ceiling returns the ceiling on authID.
-func (s *boostStore) ceiling(authID string) (model.Ceiling, bool) {
+// ceiling returns authID's ceiling with the levels that hold at now,
+// reporting false when none does.
+func (s *boostStore) ceiling(authID string, now time.Time) (model.Ceiling, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c, ok := s.ceilings[authID]
-	return c, ok
+	return s.ceilings[authID].At(now)
 }
 
-// ceilingTable returns a copy of every ceiling by credential id.
-func (s *boostStore) ceilingTable() map[string]model.Ceiling {
+// ceilingTable returns each ceiling with a level that holds at now, holding
+// only those levels, by credential id.
+func (s *boostStore) ceilingTable(now time.Time) map[string]model.Ceiling {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make(map[string]model.Ceiling, len(s.ceilings))
 	for id, c := range s.ceilings {
-		out[id] = c
+		if c, ok := c.At(now); ok {
+			out[id] = c
+		}
 	}
 	return out
 }
 
-// ceilingList returns every ceiling, ordered by credential id.
-func (s *boostStore) ceilingList() []model.Ceiling {
+// ceilingList returns each ceiling with a level that holds at now, holding
+// only those levels, ordered by credential id.
+func (s *boostStore) ceilingList(now time.Time) []model.Ceiling {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]model.Ceiling, 0, len(s.ceilings))
 	for _, c := range s.ceilings {
-		out = append(out, c)
+		if c, ok := c.At(now); ok {
+			out = append(out, c)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].AuthID < out[j].AuthID })
 	return out
@@ -265,8 +314,9 @@ func (s *boostStore) prune(keep map[string]struct{}) bool {
 }
 
 // replace swaps the table for boosts, ended and ceilings, moving a boost that
-// ran out by now to the ended ones and skipping a ceiling at a level an
-// operator cannot set.
+// ran out by now to the ended ones, dropping a ceiling level an operator
+// cannot set or that ended by now, and skipping a ceiling left with no
+// level.
 func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, ceilings []model.Ceiling, now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -274,7 +324,14 @@ func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.Boos
 	s.ended = make(map[string][]model.BoostSpan, len(ended))
 	s.ceilings = make(map[string]model.Ceiling, len(ceilings))
 	for _, c := range ceilings {
-		if c.AuthID != "" && model.ValidCeilingLevel(c.Level) {
+		levels := make(map[string]model.CeilingLevel, len(c.Levels))
+		for key, l := range c.Levels {
+			if model.ValidCeilingKey(key) && model.ValidCeilingLevel(l.Level) && l.Active(now) {
+				levels[key] = l
+			}
+		}
+		if c.AuthID != "" && len(levels) > 0 {
+			c.Levels = levels
 			s.ceilings[c.AuthID] = c
 		}
 	}
@@ -297,27 +354,36 @@ func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.Boos
 // span ends at the reset BoostResetAt reads from the credential's latest
 // reading.
 func (p *Plugin) Boost(authID, span string, now time.Time) (model.Boost, error) {
-	b := model.Boost{AuthID: authID, Span: span, SetAt: now}
-	switch span {
-	case model.BoostHour:
-		b.Until = now.Add(time.Hour)
-	case model.BoostFourHours:
-		b.Until = now.Add(4 * time.Hour)
-	case model.BoostUntilCleared:
-	case model.BoostReset:
-		snap, _ := p.quota.Get(authID)
-		b.Until = BoostResetAt(snap, now)
-		if b.Until.IsZero() {
-			return model.Boost{}, ErrNoReset
-		}
-	default:
-		return model.Boost{}, fmt.Errorf("%w %q", ErrUnknownSpan, span)
+	until, err := p.spanEnd(authID, span, now)
+	if err != nil {
+		return model.Boost{}, err
 	}
+	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until}
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
 	p.boosts.set(b)
 	p.saveBoostsLocked(now)
 	return b, nil
+}
+
+// spanEnd returns when span, set on authID at now, ends: zero for
+// model.BoostUntilCleared.
+func (p *Plugin) spanEnd(authID, span string, now time.Time) (time.Time, error) {
+	switch span {
+	case model.BoostHour:
+		return now.Add(time.Hour), nil
+	case model.BoostFourHours:
+		return now.Add(4 * time.Hour), nil
+	case model.BoostUntilCleared:
+		return time.Time{}, nil
+	case model.BoostReset:
+		snap, _ := p.quota.Get(authID)
+		if until := BoostResetAt(snap, now); !until.IsZero() {
+			return until, nil
+		}
+		return time.Time{}, ErrNoReset
+	}
+	return time.Time{}, fmt.Errorf("%w %q", ErrUnknownSpan, span)
 }
 
 // Unboost clears the boost on authID, saves the table, and reports whether
@@ -336,26 +402,91 @@ func (p *Plugin) Unboost(authID string, now time.Time) bool {
 // cannot set.
 var ErrCeilingLevel = errors.New("ceiling level out of range")
 
-// SetCeiling sets authID's ceiling to level, a fraction in whole percent
-// between model.CeilingMin and model.CeilingMax, and saves the table.
-func (p *Plugin) SetCeiling(authID string, level float64, now time.Time) (model.Ceiling, error) {
+// ErrCeilingWindow is the error SetCeiling returns for a window key that
+// model.ValidCeilingKey refuses.
+var ErrCeilingWindow = errors.New("unknown ceiling window")
+
+// SetCeiling sets the level on window, a model.CeilingKey, of authID's
+// ceiling to level, a fraction in whole percent between model.CeilingMin and
+// model.CeilingMax, keeps the levels on its other windows, saves the table,
+// and returns the ceiling. The level lasts for span, a boost span counted
+// from now whose BoostReset is the window's own reset; an empty span keeps
+// the window's span and end when it has a level, and otherwise lasts until
+// cleared. A non-nil want is the end the caller expects the level to have,
+// zero for none: when the level would end elsewhere, past
+// model.CeilingEndTolerance, or a reset span's window names no reset any
+// more, SetCeiling changes nothing and returns model.ErrCeilingEndChanged.
+func (p *Plugin) SetCeiling(authID, window string, level float64, span string, want *time.Time, now time.Time) (model.Ceiling, error) {
+	if !model.ValidCeilingKey(window) {
+		return model.Ceiling{}, fmt.Errorf("%w: %q", ErrCeilingWindow, window)
+	}
 	if !model.ValidCeilingLevel(level) {
 		return model.Ceiling{}, fmt.Errorf("%w: %v", ErrCeilingLevel, level)
 	}
-	c := model.Ceiling{AuthID: authID, Level: level, SetAt: now}
+	l := model.CeilingLevel{Level: level}
+	if span != "" {
+		until, err := p.ceilingEnd(authID, window, span, now)
+		if errors.Is(err, ErrNoReset) && want != nil {
+			return model.Ceiling{}, fmt.Errorf("%w: %w", model.ErrCeilingEndChanged, err)
+		}
+		if err != nil {
+			return model.Ceiling{}, err
+		}
+		if span != model.BoostUntilCleared {
+			l.Span, l.Until = span, until
+		}
+	}
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
-	p.boosts.setCeiling(c)
+	c, err := p.boosts.setCeilingLevel(authID, window, l, span == "", want, now)
+	if err != nil {
+		return model.Ceiling{}, err
+	}
 	p.saveBoostsLocked(now)
 	return c, nil
 }
 
-// ClearCeiling clears authID's ceiling, saves the table, and reports whether
-// there was one.
-func (p *Plugin) ClearCeiling(authID string, now time.Time) bool {
+// ceilingEnd returns when span, set on window of authID at now, ends: zero
+// for model.BoostUntilCleared. A BoostReset span ends at the window's own
+// reset as its latest reading names it.
+func (p *Plugin) ceilingEnd(authID, window, span string, now time.Time) (time.Time, error) {
+	if span != model.BoostReset {
+		return p.spanEnd(authID, span, now)
+	}
+	snap, _ := p.quota.Get(authID)
+	if until := CeilingResetAt(snap, window, now); !until.IsZero() {
+		return until, nil
+	}
+	return time.Time{}, ErrNoReset
+}
+
+// CeilingResetAt is the reset a BoostReset ceiling level on window key lasts
+// until: the reset of the window snap names under key: a 5-hour
+// reset when it lies ahead of now, or a weekly reset carried forward by
+// whole weeks past now. Zero when the reading names none.
+func CeilingResetAt(snap model.AuthSnapshot, key string, now time.Time) time.Time {
+	for _, w := range snap.Windows {
+		if w.ResetsAt.IsZero() || model.CeilingKey(w) != key {
+			continue
+		}
+		if w.Kind == model.WindowSession {
+			if w.ResetsAt.After(now) {
+				return w.ResetsAt
+			}
+			continue
+		}
+		return nextWeeklyReset(w.ResetsAt, now)
+	}
+	return time.Time{}
+}
+
+// ClearCeiling clears the level on window of authID's ceiling, keeping the
+// levels on its other windows and dropping the ceiling once none is left,
+// saves the table, and reports whether that window had a level.
+func (p *Plugin) ClearCeiling(authID, window string, now time.Time) bool {
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
-	ok := p.boosts.clearCeiling(authID)
+	ok := p.boosts.clearCeilingLevel(authID, window, now)
 	if ok {
 		p.saveBoostsLocked(now)
 	}
@@ -436,13 +567,13 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 		return
 	}
 	live, ended := p.boosts.table(now)
-	ceilings := p.boosts.ceilingList()
+	ceilings := p.boosts.ceilingList(now)
 	if len(live) == 0 && len(ended) == 0 && len(ceilings) == 0 {
 		err := os.Remove(path)
 		if errors.Is(err, os.ErrNotExist) {
 			err = nil
 		}
-		p.boosts.unsaved = err != nil
+		p.boosts.setUnsaved(err)
 		if err != nil {
 			p.host.log("warn", "claude-seat-pacer could not remove the boosts file", map[string]any{"error": err.Error()})
 		}
@@ -452,7 +583,7 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 	if err == nil {
 		err = quota.WriteFile(path, body)
 	}
-	p.boosts.unsaved = err != nil
+	p.boosts.setUnsaved(err)
 	if err != nil {
 		p.host.log("warn", "claude-seat-pacer could not save the boosts", map[string]any{"error": err.Error()})
 	}
@@ -465,7 +596,7 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 func (p *Plugin) retryBoostSave() {
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
-	if p.boosts.unsaved {
+	if p.boosts.unsavedErr() != "" {
 		p.saveBoostsLocked(p.now())
 	}
 }
@@ -485,7 +616,7 @@ func (p *Plugin) restoreBoosts(now time.Time) {
 	}
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
-	p.boosts.unsaved = false
+	p.boosts.setUnsaved(nil)
 	body, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		p.boosts.replace(nil, nil, nil, now)

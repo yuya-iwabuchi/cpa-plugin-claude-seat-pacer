@@ -133,6 +133,16 @@ page](status-page.md#warnings-and-logins) explains each card.
 **Every seat shows an overdue renewal at once.** The host most likely cannot
 reach Anthropic; the logins are fine and renew once it can.
 
+## Boosts and ceilings
+
+**The page warns "boosts and ceilings not saved to disk".** The plugin could
+not write `boosts.state`, in the host's data directory beside the usage
+history, as when the disk is full or the directory is read-only. Boosts and
+ceilings still apply, but a host restart before a save succeeds loses the
+changes made since the last one. The plugin tries the save again at each
+usage poll, and the warning clears once it succeeds. The warning's detail
+mark holds the write's error.
+
 ## Local API
 
 **The page warns "local API not served".** The plugin could not bind

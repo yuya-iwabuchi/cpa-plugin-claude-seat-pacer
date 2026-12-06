@@ -27,11 +27,13 @@ ahead of every other eligible seat for new conversations, other than a
 subagent joining its parent's seat, until it ends; it moves no bound
 conversation and never makes an ineligible seat eligible.
 
-An operator's ceiling (kept in the same store) makes a seat unusable for any
-request a window at or above it bears on: the seat starts no conversation,
-its bound conversations move, a subagent does not follow its parent there,
-and when no other candidate remains the pick declines with the capped seats
-in `ExcludeCandidates` rather than choose one.
+An operator's ceiling (kept in the same store) is a level on any of a seat's
+windows, each lasting its own span, and makes the seat unusable for any
+request a window at or above its level bears on: the seat starts no
+conversation, its bound conversations move, a subagent does not follow its
+parent there, and when no other candidate remains the pick declines with the
+capped seats, offered or on a lower tier, in `ExcludeCandidates` rather than
+choose one.
 
 The preference is a policy, not a bug to fix: `LandingTarget` defaults above
 full on purpose, because weekly quota left at reset is lost. 1.0 removes only
@@ -269,7 +271,10 @@ and unit-testable without the host.
   `TestPageTuneSaveBody` lifts `tuneSaveBody` the same way, with nothing
   defined. `TestPagePointsPlanParses` lifts `pointDay`, `pointPct` and
   `pointsPlan` the same way, with only `CURVE_DAYS` defined, and `sameCurve`
-  with nothing defined.
+  with nothing defined. `TestPageCeilingMatchesTheRuntime` lifts the page's
+  ceiling functions, `ceilReached` and those it calls, with only `STANDARD`,
+  `CEIL_FAMILIES`, `nowMs`, `num` and `sortedWindows` defined, and holds them
+  to `model.Ceiling.Reached`.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.
