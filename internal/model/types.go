@@ -601,6 +601,9 @@ type AuthStatus struct {
 	// ends; nil when the host names no instant ahead.
 	HostHeldUntil *time.Time   `json:"host_held_until,omitempty"`
 	Snapshot      AuthSnapshot `json:"snapshot"`
+	// ReadThrottled marks a last usage read whose 429 the poll took for the
+	// endpoint throttling the caller, rather than refusing this seat alone.
+	ReadThrottled bool `json:"read_throttled,omitempty"`
 	// Score is the pace evaluation for Status.Model at Status.Now.
 	Score Score `json:"score"`
 	// Bindings counts live conversations pinned to this credential.

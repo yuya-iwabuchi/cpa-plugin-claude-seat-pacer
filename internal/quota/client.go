@@ -29,10 +29,9 @@ const userAgent = "claude-cli/2.1.322 (external, cli)"
 // oauthBeta gates the OAuth usage endpoint.
 const oauthBeta = "oauth-2025-04-20"
 
-// Throttle retry. The endpoint throttles the caller rather than the
-// credential, so a 429 arrives for every seat at once and leaves the pool with
-// no reading at all. One short retry recovers from a brief throttle within the
-// same poll; anything longer is the next poll's job, which is why a
+// Throttle retry. The endpoint throttles the caller, and some single
+// credentials, with 429. One short retry recovers from a brief throttle within
+// the same poll; anything longer is the next poll's job, which is why a
 // Retry-After past retryAfterCap skips the retry rather than waiting it out.
 const (
 	retryBackoff  = 900 * time.Millisecond

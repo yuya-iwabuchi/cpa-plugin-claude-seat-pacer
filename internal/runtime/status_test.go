@@ -371,18 +371,18 @@ func TestTierWarningNamesTheSeatsAndTheChoice(t *testing.T) {
 	}
 }
 
-// A throttle is the endpoint's answer to the caller, so it raises one warning
-// however many seats it reached; a seat's own failure, or a throttle on a seat
+// A throttle the poll took for the caller's raises one warning however many
+// seats it reached; a seat's own failure, its own 429, or a throttle on a seat
 // with no reading to keep, still warns by name.
 func TestAThrottleRaisesOneWarning(t *testing.T) {
 	throttle := "quota: rate-limited (http 429): usage endpoint throttled"
 	rows := []model.AuthStatus{{AuthID: "a"}, {AuthID: "b"}, {AuthID: "c"}, {AuthID: "d"}}
 	seats := map[string]SeatWarningState{
-		"a": {Listed: true, HasSnapshot: true, HasReading: true, PollErr: throttle, PollCategory: "rate-limited"},
-		"b": {Listed: true, HasSnapshot: true, HasReading: true, PollErr: throttle, PollCategory: "rate-limited"},
+		"a": {Listed: true, HasSnapshot: true, HasReading: true, PollErr: throttle, PollCategory: "rate-limited", Throttled: true},
+		"b": {Listed: true, HasSnapshot: true, HasReading: true, PollErr: throttle, PollCategory: "rate-limited", Throttled: true},
 		"c": {Listed: true, HasSnapshot: true, HasReading: true, PollErr: "quota: auth (http 401): credential rejected", PollCategory: "auth"},
 		// Throttled before its first reading, so it has none to keep.
-		"d": {Listed: true, HasSnapshot: true, PollErr: throttle, PollCategory: "rate-limited"},
+		"d": {Listed: true, HasSnapshot: true, PollErr: throttle, PollCategory: "rate-limited", Throttled: true},
 	}
 	got := Warnings(true, nil, "", nil, rows, seats)
 	want := []string{
@@ -407,6 +407,25 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 	got = Warnings(true, nil, "", nil, []model.AuthStatus{{AuthID: "d"}, {AuthID: "e"}}, seats)
 	if want := []string{ThrottleWarning, "quota poll failing for d (rate-limited): " + throttle}; !slices.Equal(got, want) {
 		t.Errorf("warnings with another seat keeping a reading = %q, want %q", got, want)
+	}
+
+	// 429s the poll took for single seats' own, even two of them on either
+	// side of a seat that read, warn by name and raise no pool warning.
+	own := SeatWarningState{Listed: true, HasSnapshot: true, HasReading: true, PollErr: throttle, PollCategory: "rate-limited"}
+	seats["f"], seats["g"] = own, own
+	got = Warnings(true, nil, "", nil, []model.AuthStatus{{AuthID: "e"}, {AuthID: "f"}, {AuthID: "g"}}, seats)
+	if want := []string{"quota poll failing for f (rate-limited): " + throttle, "quota poll failing for g (rate-limited): " + throttle}; !slices.Equal(got, want) {
+		t.Errorf("warnings with seats' own 429s = %q, want %q", got, want)
+	}
+
+	// A seat whose login expired says nothing about the endpoint, so it
+	// neither raises the pool's warning nor warns by name.
+	expired := seats["a"]
+	expired.LoginExpired = true
+	seats["x"] = expired
+	got = Warnings(true, nil, "", nil, []model.AuthStatus{{AuthID: "e"}, {AuthID: "x"}}, seats)
+	if len(got) != 0 {
+		t.Errorf("warnings beside an expired seat's 429 = %q, want none", got)
 	}
 }
 

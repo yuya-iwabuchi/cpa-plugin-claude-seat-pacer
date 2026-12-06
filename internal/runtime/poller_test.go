@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -135,10 +136,12 @@ func TestPollRecordsFailuresAndPrunesRemovedCredentials(t *testing.T) {
 	if snaps[0].ErrCategory != string(quota.CategoryRateLimited) || len(snaps[0].Windows) == 0 {
 		t.Errorf("snapshot = err %q category %q windows %d, want prior readings kept with the new error", snaps[0].Err, snaps[0].ErrCategory, len(snaps[0].Windows))
 	}
+	// One seat's 429, with no second seat to confirm a throttle on the
+	// caller, warns by that seat's name.
 	status := tp.Status(testNow, "")
 	joined := strings.Join(status.Warnings, "\n")
-	if !strings.Contains(joined, ThrottleWarning) || strings.Contains(joined, "quota poll failing") {
-		t.Errorf("warnings = %v, want the throttle warning in place of a per-seat failure", status.Warnings)
+	if strings.Contains(joined, ThrottleWarning) || !strings.Contains(joined, "quota poll failing for claude-a.json (rate-limited)") {
+		t.Errorf("warnings = %v, want claude-a's own failure and no pool throttle", status.Warnings)
 	}
 
 	// A failing auth.list is reported and keeps the previous state.
@@ -815,12 +818,19 @@ func TestFirstPollSkipsRestoredReadingsYoungerThanAnInterval(t *testing.T) {
 	}
 }
 
-// The endpoint throttles the caller, so a 429 answers for every seat the
-// sweep has not reached: the sweep stops there, and those seats keep the
-// outcome they had.
+// thirdSeat adds a third Claude OAuth seat, claude-c, after pollFixture's two.
+func thirdSeat(tp *testPlugin) {
+	tp.host.files = append(tp.host.files, HostAuthFileEntry{ID: "claude-c.json", AuthIndex: "idx-c", Name: "claude-c.json", Type: "claude", Provider: "claude", Status: "active", Priority: 3})
+	tp.host.auths["idx-c"] = json.RawMessage(`{"type":"claude","access_token":"` + secretToken + `-c","refresh_token":"rt-c"}`)
+}
+
+// Two seats throttled in a row are the endpoint throttling the caller, which
+// answers for every seat the sweep has not reached: the sweep stops there,
+// and those seats keep the outcome they had.
 func TestAThrottleEndsTheSweep(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	pollFixture(t, tp)
+	thirdSeat(tp)
 	if err := tp.refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -833,16 +843,123 @@ func TestAThrottleEndsTheSweep(t *testing.T) {
 	if err := tp.refresh(context.Background()); err == nil {
 		t.Error("refresh reported success through a throttle")
 	}
-	if calls != 2 {
-		t.Errorf("usage requests = %d, want the first seat's read and its one retry", calls)
+	if calls != 4 {
+		t.Errorf("usage requests = %d, want two seats' reads and one retry each", calls)
 	}
-	a, _ := tp.quota.Get("claude-a.json")
-	b, _ := tp.quota.Get("claude-b.json")
-	if a.ErrCategory != string(quota.CategoryRateLimited) || len(a.Windows) == 0 {
-		t.Errorf("claude-a = category %q windows %d, want the throttle over its kept reading", a.ErrCategory, len(a.Windows))
+	for _, id := range []string{"claude-a.json", "claude-b.json"} {
+		if s, _ := tp.quota.Get(id); s.ErrCategory != string(quota.CategoryRateLimited) || len(s.Windows) == 0 {
+			t.Errorf("%s = category %q windows %d, want the throttle over its kept reading", id, s.ErrCategory, len(s.Windows))
+		}
 	}
-	if b.Err != "" || len(b.Windows) == 0 {
-		t.Errorf("claude-b = err %q windows %d, want its reading untouched", b.Err, len(b.Windows))
+	if c, _ := tp.quota.Get("claude-c.json"); c.Err != "" || len(c.Windows) == 0 {
+		t.Errorf("claude-c = err %q windows %d, want its reading untouched", c.Err, len(c.Windows))
+	}
+	st := tp.Status(testNow, "")
+	if !slices.Contains(st.Warnings, ThrottleWarning) {
+		t.Errorf("warnings = %q, want the pool's throttle warning", st.Warnings)
+	}
+	for _, row := range st.Auths {
+		if want := row.AuthID == "claude-a.json" || row.AuthID == "claude-b.json"; row.ReadThrottled != want {
+			t.Errorf("%s read_throttled = %v, want %v", row.AuthID, row.ReadThrottled, want)
+		}
+	}
+}
+
+// One seat's 429 can be its own, so the sweep reads on past it.
+func TestOneSeatsThrottleLeavesTheSweepGoing(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	pollFixture(t, tp)
+	thirdSeat(tp)
+	inner := tp.host.http
+	tp.host.http = func(req HostHTTPRequest) (HostHTTPResponse, error) {
+		if req.Headers.Get("Authorization") == "Bearer "+secretToken {
+			return HostHTTPResponse{StatusCode: 429}, nil
+		}
+		return inner(req)
+	}
+	if err := tp.refresh(context.Background()); err == nil {
+		t.Error("refresh reported success through a seat's throttle")
+	}
+	if a, _ := tp.quota.Get("claude-a.json"); a.ErrCategory != string(quota.CategoryRateLimited) {
+		t.Errorf("claude-a = category %q, want rate-limited", a.ErrCategory)
+	}
+	for _, id := range []string{"claude-b.json", "claude-c.json"} {
+		if s, ok := tp.quota.Get(id); !ok || s.Err != "" || len(s.Windows) == 0 {
+			t.Errorf("%s = %+v, want a fresh reading past claude-a's throttle", id, s)
+		}
+	}
+	st := tp.Status(testNow, "")
+	for _, row := range st.Auths {
+		if row.ReadThrottled {
+			t.Errorf("%s read_throttled, want no seat marked for claude-a's own 429", row.AuthID)
+		}
+	}
+	w := st.Warnings
+	if slices.Contains(w, ThrottleWarning) || !slices.ContainsFunc(w, func(s string) bool {
+		return strings.HasPrefix(s, "quota poll failing for claude-a.json (rate-limited)")
+	}) {
+		t.Errorf("warnings = %q, want claude-a's own and no pool throttle", w)
+	}
+}
+
+// A seat whose access token has run out, or whose refresh token the host
+// lists revoked, is still read, so its outcome stands for the poll, but the
+// endpoint refuses its token whatever the caller's standing: its 429 never
+// counts toward a throttle, even beside another dead seat's.
+func TestADeadTokensThrottleLeavesTheSweepGoing(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	pollFixture(t, tp)
+	thirdSeat(tp)
+	tp.host.files[0].StatusMessage = "refresh token invalid"
+	tp.host.auths["idx-a"] = json.RawMessage(`{"type":"claude","access_token":"dead-a","refresh_token":"rt-a","expired":"` +
+		testNow.Add(2*time.Hour).Format(time.RFC3339) + `"}`)
+	tp.host.auths["idx-b"] = json.RawMessage(`{"type":"claude","access_token":"dead-b","refresh_token":"rt-b","expired":"` +
+		testNow.Add(-time.Minute).Format(time.RFC3339) + `"}`)
+	inner := tp.host.http
+	tp.host.http = func(req HostHTTPRequest) (HostHTTPResponse, error) {
+		if strings.HasPrefix(req.Headers.Get("Authorization"), "Bearer dead-") {
+			return HostHTTPResponse{StatusCode: 429}, nil
+		}
+		return inner(req)
+	}
+	if err := tp.refresh(context.Background()); err == nil {
+		t.Error("refresh reported success through dead seats' refusals")
+	}
+	for _, id := range []string{"claude-a.json", "claude-b.json"} {
+		if s, _ := tp.quota.Get(id); s.ErrCategory != string(quota.CategoryRateLimited) {
+			t.Errorf("%s = category %q, want its read recorded as rate-limited", id, s.ErrCategory)
+		}
+	}
+	if c, ok := tp.quota.Get("claude-c.json"); !ok || c.Err != "" || len(c.Windows) == 0 {
+		t.Errorf("claude-c = %+v, want a fresh reading past the dead seats", c)
+	}
+	if w := tp.Status(testNow, "").Warnings; slices.Contains(w, ThrottleWarning) {
+		t.Errorf("warnings = %q, want no pool throttle from dead seats", w)
+	}
+}
+
+// A dead seat whose access token still works reads like any other, and its
+// read between two live seats' 429s says the caller is not throttled.
+func TestADeadSeatsReadBreaksAThrottleRun(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	pollFixture(t, tp)
+	thirdSeat(tp)
+	tp.host.files = append(tp.host.files, HostAuthFileEntry{ID: "claude-d.json", AuthIndex: "idx-d", Name: "claude-d.json", Type: "claude", Provider: "claude", Status: "active", Priority: 3})
+	tp.host.auths["idx-d"] = json.RawMessage(`{"type":"claude","access_token":"` + secretToken + `-d","refresh_token":"rt-d"}`)
+	tp.host.files[1].StatusMessage = "refresh token invalid"
+	tp.host.auths["idx-b"] = json.RawMessage(`{"type":"claude","access_token":"` + secretToken + `-b","refresh_token":"rt-b","expired":"` +
+		testNow.Add(2*time.Hour).Format(time.RFC3339) + `"}`)
+	inner := tp.host.http
+	tp.host.http = func(req HostHTTPRequest) (HostHTTPResponse, error) {
+		switch req.Headers.Get("Authorization") {
+		case "Bearer " + secretToken, "Bearer " + secretToken + "-c":
+			return HostHTTPResponse{StatusCode: 429}, nil
+		}
+		return inner(req)
+	}
+	_ = tp.refresh(context.Background())
+	if d, ok := tp.quota.Get("claude-d.json"); !ok || d.Err != "" || len(d.Windows) == 0 {
+		t.Errorf("claude-d = %+v, want a fresh reading: claude-b's read broke the run", d)
 	}
 }
 

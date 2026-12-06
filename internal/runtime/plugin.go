@@ -145,6 +145,9 @@ type resourceHandler struct {
 type pollState struct {
 	err      string
 	category string
+	// throttled marks a 429 the poll took for the endpoint throttling the
+	// caller rather than refusing this seat alone.
+	throttled bool
 }
 
 // New returns an unregistered plugin. Nothing runs until plugin.register

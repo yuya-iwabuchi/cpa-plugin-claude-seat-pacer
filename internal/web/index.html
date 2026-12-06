@@ -3439,12 +3439,14 @@ time[data-ts] { cursor: help; }
   var LANE_NAME_X = 40, LANE_NAME_W = 88, LANE_GLYPH_X = 132, LANE_PCT_X = 188;
   var MET_X = 198, MET_W = 80, MET_H = 7;   /* the per-lane budget meter */
   /* The gap label, right of the meter and its overflow arrow; the gutter
-     leaves it GAP_W for "+100.0" before the reset column begins. */
+     leaves it GAP_W for "−400.0", a target at the highest landing target,
+     before the reset column begins. */
   var GAP_X = MET_X + MET_W + 12, GAP_W = 38;
   /* The reset column, last in the gutter and right-aligned against the plot.
-     It is as wide as the longest stamp the reset mode writes, so a figure
-     that lengthens as it counts down never reaches the gap label. */
-  var RST_W = 100;
+     It is as wide as the longest stamp the reset mode writes, "overdue by
+     23h 59m" in the 10px mono face, so a figure that lengthens as it counts
+     down never reaches the gap label. */
+  var RST_W = 110;
   /* The room a stamp's hover box leaves past its text, or past its reset
      icon. */
   var RST_PAD = 5;
@@ -12736,7 +12738,7 @@ time[data-ts] { cursor: help; }
       (st.auths || []).forEach(function (a) {
         var snap = a.snapshot || {};
         if (a.host_status === "disabled" || !(snap.windows || []).length) return;
-        if (snap.err_category && snap.err_category !== "rate-limited") return;
+        if (snap.err_category && !throttledReading(a)) return;
         var obs = parseT(snap.observed_at);
         if (obs && (!oldest || obs < oldest)) oldest = obs;
       });
@@ -12745,11 +12747,12 @@ time[data-ts] { cursor: help; }
     return li;
   }
 
-  /* When a seat whose last read the usage endpoint throttled took the
-     reading it keeps, or null when it was not throttled or keeps none. */
+  /* When a seat whose last read was caught in the usage endpoint's throttle
+     on the caller took the reading it keeps, or null when it was not, its
+     429 was its own, or it keeps none. */
   function throttledReading(a) {
     var snap = a.snapshot || {};
-    if (snap.err_category !== "rate-limited" || !(snap.windows || []).length) return null;
+    if (!a.read_throttled || snap.err_category !== "rate-limited" || !(snap.windows || []).length) return null;
     return parseT(snap.observed_at);
   }
 

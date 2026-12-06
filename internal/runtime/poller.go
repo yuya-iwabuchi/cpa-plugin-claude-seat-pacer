@@ -25,9 +25,9 @@ const (
 )
 
 // fetchStagger spaces one credential's usage read from the next. The endpoint
-// throttles the caller rather than the credential — a 429 arrives for every
-// seat in the same instant — so reads that land together are what earns one,
-// and a pool polled back to back throttles itself.
+// throttles the caller as well as single credentials: reads that land
+// together earn a 429 for every seat, so a pool polled back to back throttles
+// itself.
 const fetchStagger = 400 * time.Millisecond
 
 // hostDrainTimeout bounds the wait for host callbacks still parked in the host
@@ -475,6 +475,9 @@ func (p *Plugin) pollLocked(ctx context.Context) (wait time.Duration, cutShort b
 	fetchErr := ""
 	fetched := 0
 	throttled := false
+	// lastLimited is the last read seat whose 429 may be the caller's
+	// throttle, empty when the read before this one succeeded.
+	lastLimited := ""
 	now := p.now()
 	client := quota.NewClient(hostDoer{h: p.host}, cfg.Quota.UsageURL, cfg.Quota.RequestTimeout)
 	for _, entry := range governed {
@@ -514,6 +517,7 @@ func (p *Plugin) pollLocked(ctx context.Context) (wait time.Duration, cutShort b
 		}
 		keep[id] = struct{}{}
 		p.quota.Put(snap)
+		dead := p.tokenDead(id, entry, now)
 		p.mu.Lock()
 		var state pollState
 		if err != nil {
@@ -525,9 +529,22 @@ func (p *Plugin) pollLocked(ctx context.Context) (wait time.Duration, cutShort b
 		} else {
 			read[id] = true
 		}
+		// One seat's 429 can be its own, as a dead token's always is; two
+		// live seats refused in a row are the endpoint throttling the caller.
+		switch {
+		case dead && err != nil:
+		case quota.Category(err) != quota.CategoryRateLimited:
+			lastLimited = ""
+		case lastLimited != "":
+			throttled, state.throttled = true, true
+			prev := p.polls[lastLimited]
+			prev.throttled = true
+			p.polls[lastLimited] = prev
+		default:
+			lastLimited = id
+		}
 		p.polls[id] = state
 		p.mu.Unlock()
-		throttled = quota.Category(err) == quota.CategoryRateLimited
 	}
 	if ctx.Err() != nil {
 		// The credential list was read only in part. Publishing it would drop
@@ -591,6 +608,20 @@ func standing(snap model.AuthSnapshot, now time.Time, interval time.Duration) bo
 		}
 	}
 	return true
+}
+
+// tokenDead reports whether a seat's access token, as its file last read,
+// can serve nothing: it has run out, or the host lists its refresh token
+// revoked since the login the plugin last saw. The usage endpoint answers
+// such a token with 401 and then mostly 429.
+func (p *Plugin) tokenDead(id string, entry HostAuthFileEntry, now time.Time) bool {
+	p.mu.Lock()
+	track, ok := p.logins[id]
+	p.mu.Unlock()
+	if !ok {
+		return false
+	}
+	return !track.expires.After(now) || hostRefusal(entry) == refusalRevoked && !track.newDevice
 }
 
 // wait pauses for d and reports whether it elapsed. A cancelled context ends
