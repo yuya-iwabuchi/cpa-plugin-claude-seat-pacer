@@ -121,7 +121,7 @@ func (p *Plugin) managementRegister(payload []byte) ([]byte, error) {
 	// The page and its data route come and go together with web.enabled.
 	if p.config().Web.Enabled {
 		resp.Routes = append(resp.Routes,
-			ManagementRoute{Method: http.MethodGet, Path: prefix + routePageStatus, Description: "The status page's data. Takes ?model=<id>, ?sync=1 to read usage first, and ?preview=<pace block as JSON> to score draft pace settings."},
+			ManagementRoute{Method: http.MethodGet, Path: prefix + routePageStatus, Description: "The status page's data. Takes ?model=<id>, ?family=<id> (repeatable) for another model's scores, ?sync=1 to read usage first, ?preview=<pace block as JSON> to score draft pace settings, and ?have_history=<seat>.<tag>,... and ?decisions_after=<instant>&decisions_held=<count> for what the page already holds."},
 			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageBoost, Description: "Boost or unboost a seat the status page names. Takes ?seat=<published id>&span=1h|4h|reset|cleared|off."},
 			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageCeiling, Description: "Set or clear one window's ceiling on a seat the status page names. Takes ?seat=<published id>&window=five_hour|seven_day|weekly_scoped:<family>&level=<10-99>|off, and with a level &span=1h|4h|reset|cleared for how long it lasts and &until=<RFC 3339>|none for the end it must have."},
 			ManagementRoute{Method: http.MethodPost, Path: prefix + routePageReset, Description: "Use one of a limit-reset grant's resets on a seat the status page names. Takes ?seat=<published id>&grant=<grant id>&request=<request id>, or ?seat=<published id>&check=1 to read the seat again."})

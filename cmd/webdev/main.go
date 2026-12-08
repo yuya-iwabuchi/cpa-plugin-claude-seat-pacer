@@ -48,6 +48,7 @@ func main() {
 	seats := flag.Int("seats", 6, "credential count for the many scenario")
 	legacy := flag.Bool("legacy", false, "serve the login scenarios without login state, as a plugin that does not report it")
 	latency := flag.Duration("latency", 0, "delay every status response, to see the loading state")
+	writeLatency := flag.Duration("write-latency", 0, "delay every boost and ceiling write, to see a save in progress")
 	failAfter := flag.Int("fail-after", -1,
 		"fail status requests after this many successes; 0 fails the first, -1 never fails")
 	flag.Parse()
@@ -195,7 +196,7 @@ func main() {
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           faults(newLoginSim(src).wrap(configSim(src, framed(web.NewHandler(src)))), *latency, *failAfter),
+		Handler:           faults(newLoginSim(src).wrap(configSim(src, framed(web.NewHandler(src)))), *latency, *writeLatency, *failAfter),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("status app on http://%s/", addr)
@@ -266,10 +267,14 @@ func configSim(f *fixture, next http.Handler) http.Handler {
 }
 
 // faults injects the transport conditions the page has to survive: a slow
-// status endpoint, and one that starts failing while the page is open.
-func faults(h http.Handler, latency time.Duration, failAfter int) http.Handler {
+// status endpoint, slow writes, and a status endpoint that starts failing
+// while the page is open.
+func faults(h http.Handler, latency, writeLatency time.Duration, failAfter int) http.Handler {
 	var served atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if writeLatency > 0 && (r.URL.Path == "/api/boost" || r.URL.Path == "/api/ceiling") {
+			time.Sleep(writeLatency)
+		}
 		if r.URL.Path == "/api/status" {
 			if latency > 0 {
 				time.Sleep(latency)
