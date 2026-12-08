@@ -184,10 +184,18 @@ type fakeBindings struct {
 	items map[string]model.Binding
 	ttl   time.Duration
 	max   int
+	// changes counts the calls that changed items.
+	changes uint64
 }
 
 func newFakeBindings(ttl time.Duration, max int) *fakeBindings {
 	return &fakeBindings{items: make(map[string]model.Binding), ttl: ttl, max: max}
+}
+
+func (f *fakeBindings) Changes() uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.changes
 }
 
 func bindKey(provider, modelID, key string) string { return provider + "|" + modelID + "|" + key }
@@ -202,6 +210,7 @@ func (f *fakeBindings) Lookup(provider, modelID, key string, now time.Time) (mod
 	b.LastSeen = now
 	b.Hits++
 	f.items[bindKey(provider, modelID, key)] = b
+	f.changes++
 	return b, true
 }
 
@@ -210,6 +219,7 @@ func (f *fakeBindings) Bind(provider, modelID, key, authID string, now time.Time
 	defer f.mu.Unlock()
 	b := model.Binding{SessionKey: key, Provider: provider, Model: modelID, AuthID: authID, BoundAt: now, LastSeen: now}
 	f.items[bindKey(provider, modelID, key)] = b
+	f.changes++
 	return b
 }
 
@@ -223,6 +233,7 @@ func (f *fakeBindings) Restore(saved []model.Binding, now time.Time) int {
 			continue
 		}
 		f.items[k] = b
+		f.changes++
 		n++
 	}
 	return n
@@ -235,6 +246,7 @@ func (f *fakeBindings) DropAuth(authID string) int {
 	for k, b := range f.items {
 		if b.AuthID == authID {
 			delete(f.items, k)
+			f.changes++
 			n++
 		}
 	}
@@ -277,6 +289,7 @@ func (f *fakeBindings) Sweep(now time.Time) int {
 	for k, b := range f.items {
 		if f.ttl > 0 && now.Sub(b.LastSeen) > f.ttl {
 			delete(f.items, k)
+			f.changes++
 			n++
 		}
 	}

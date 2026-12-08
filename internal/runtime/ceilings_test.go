@@ -525,6 +525,23 @@ func TestBoostsFileWithoutCeilingsRestores(t *testing.T) {
 	if got := again.boosts.ceilingList(testNow); len(got) != 1 || got[0].AuthID != "seat-a" || !maps.Equal(levelFracs(got[0].Levels), map[string]float64{"seven_day": 0.9}) {
 		t.Errorf("ceilings = %+v, want seat-a's weekly level alone", got)
 	}
+	dropped := func(p *testPlugin) []any {
+		var out []any
+		for _, l := range p.host.logs() {
+			if l.Level == "warn" && strings.Contains(l.Message, "ceiling levels") {
+				out = append(out, l.Fields["dropped"])
+			}
+		}
+		return out
+	}
+	if got := dropped(tp); len(got) != 0 {
+		t.Errorf("dropped-level warnings for a file with no ceilings = %v, want none", got)
+	}
+	// Two levels out of range and one on an unknown window; an ended level
+	// is dropped without a count.
+	if got := dropped(again); !slices.Equal(got, []any{3.0}) {
+		t.Errorf("dropped-level warnings = %v, want one counting 3", got)
+	}
 }
 
 // A ceiling outlasts one listing that leaves its seat out, as a boost does,

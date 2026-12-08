@@ -43,14 +43,16 @@ and `claude_device_ids`; the device id is random, so its digest reveals
 nothing. The team name appears on the status page so you know which
 organization to pick when logging in again, with any email address in it
 masked as the seat's is.
-An unreadable file is set aside as `history.json.corrupt-<unix-ts>` and a
-fresh one starts.
+An unreadable file is set aside as `history.json.corrupt-<unix-ts>`, with
+`-1`, `-2` and so on added when that name is taken, and a fresh one starts.
 
 `bindings.state` in the same directory keeps the live conversation bindings
 across a plugin update or host restart: for each, the provider, model,
 conversation key, credential id, when it was made and last used, and its hit
 count. A conversation key is a digest of the ids the client sends or of the
-conversation's opening, never the text itself. The file follows
+conversation's opening, never the text itself. The plugin writes it when the
+host stops the plugin and, while the bindings change, at a usage poll at
+most once every five minutes. The file follows
 `affinity.persist`, not `persist-history`; with the plugin, `affinity.persist`
 or `affinity.enabled` off, or a config block the plugin cannot parse, the
 plugin deletes it when the host next stops the plugin.
@@ -61,7 +63,14 @@ and when it ends or ended and how. The plugin rewrites it at every boost
 change, and drops a credential's boosts once two host listings in a row leave
 the credential out. A boost that runs out on its own stays in the file as live until
 the next change, and reads as ended from when it ran out. The plugin deletes
-the file at a change that leaves no boost in it.
+the file at a change that leaves no boost in it. The same file holds each
+seat's ceilings: for each window with a level, the level, its span and when
+it ends. A file that does not parse is set aside as
+`boosts.state.corrupt-<unix-ts>`, with a `-N` counter added when that name
+is taken; one the plugin cannot read, or of a newer
+format, it leaves untouched and writes nothing over until it can read it.
+The plugin never removes the `.corrupt-*` copies it makes of either file;
+delete them when you no longer need them.
 
 Uninstalling the plugin leaves these files in place; delete the directory to
 remove them. The directory sits under the host's auth directory by default,

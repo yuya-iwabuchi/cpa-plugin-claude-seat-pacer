@@ -12719,8 +12719,8 @@ time[data-ts] { cursor: help; }
 
   /* One warning as a line: the condition and its category in prose, with the
      raw error the plugin quoted behind a mark rather than in the line. The
-     poll, listing and unsaved-boosts warnings quote one; the rest are whole
-     sentences. The
+     poll, listing, unsaved-boosts and unread-boosts warnings quote one; the
+     rest are whole sentences, the set-aside boosts file's name included. The
      throttle warning carries the age of the oldest reading a seat keeps that
      no failure of its own explains, the seats the throttled sweep never
      reached among them, as text fixed at the reply: the list is a live
@@ -12728,7 +12728,7 @@ time[data-ts] { cursor: help; }
   function warningRow(m, st) {
     var li = h("li", "");
     var poll = /^(quota poll failing for .+?) \(([^)]+)\): (.+)$/.exec(m);
-    var listing = /^(credential listing is failing|boosts and ceilings not saved to disk; [^:]+): (.+)$/.exec(m);
+    var listing = /^(credential listing is failing|boosts and ceilings not saved to disk; [^:]+|boosts and ceilings could not be read; [^:]+): (.+)$/.exec(m);
     var head = poll ? poll[1] + " · " + poll[2] : listing ? listing[1] : m;
     var raw = poll ? poll[3] : listing ? listing[2] : "";
     li.appendChild(document.createTextNode(head));

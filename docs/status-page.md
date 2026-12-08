@@ -332,7 +332,7 @@ show every seat's cost at that moment.
 A warning banner names anything that leaves the plugin inert or degraded,
 such as a seat alone on its tier, a seat not read yet, a failing usage poll,
 a setting out of bounds, a seat the host keeps cooled after its quota came
-back, or boosts and ceilings not saved to disk.
+back, or boosts and ceilings not saved to disk or not read from it.
 [Troubleshooting](troubleshooting.md) covers each.
 
 <img src="login-cards.png" width="900" alt="The warnings banner with four login cards: two seats whose login expired and whose conversations moved, one whose renewal is failing and stops serving at 4:30 PM, and one whose login is 28 days old, each with a Log in button.">

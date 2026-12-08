@@ -147,6 +147,32 @@ changes made since the last one. The plugin tries the save again at each
 usage poll, and the warning clears once it succeeds. The warning's detail
 mark holds the write's error.
 
+**The page warns "boosts and ceilings could not be read".** The plugin could
+not read `boosts.state` when it started: the file names a newer format, as
+one a newer plugin version wrote does, or reading it failed, as when its
+permissions shut the host's user out. The plugin leaves the file exactly as
+it is and starts with no boosts or ceilings, and routes as it would with
+none. Boosts and ceilings you set now apply until the plugin is updated or
+reinstalled or the host restarts, and the plugin writes none of them to the
+file. Once the file is readable again, the plugin reads it at its next
+config reload, such as saving its settings in the Management Center, keeps
+the changes made since it started on top of the file's, where a boost set
+later wins on a seat with one in both, and saves the result. An update,
+reinstall or host restart instead starts from the file alone. The warning's
+detail mark holds the read's error.
+
+**The page warns "boosts file could not be read and was moved aside".** The
+file did not parse, or named a format no current version writes. The plugin
+renamed it to the name the warning gives, `boosts.state.corrupt-<unix-ts>`
+beside it, with `-1`, `-2` and so on added when that name is taken. When
+the plugin found this as it started, it started with no boosts or ceilings,
+and the next change writes a fresh file: set the boosts and ceilings again
+from the status page. When it found this at a config reload after it could
+not read the file at start, as the warning then says, the file's boosts and
+ceilings are gone, and the changes made since the plugin started are kept
+and saved to a fresh file: set again only what the old file held. The
+warning stays until the plugin next starts.
+
 ## Local API
 
 **The page warns "local API not served".** The plugin could not bind

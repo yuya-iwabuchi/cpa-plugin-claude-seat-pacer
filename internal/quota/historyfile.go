@@ -209,8 +209,8 @@ func WriteFile(path string, body []byte) error {
 // LoadHistory reads a file SaveHistory wrote and imports it as loaded at now,
 // its readings held for Restore. A missing file is not an error. A file of a
 // newer version is left in place and reported as ErrHistoryVersion. A file
-// that does not parse, or names a version no build writes, is renamed to
-// path.corrupt-<unix seconds at now> and reported as a CorruptHistoryError;
+// that does not parse, or names a version no build writes, is moved aside by
+// MoveAside and reported as a CorruptHistoryError;
 // the store is left alone either way.
 func (s *Store) LoadHistory(path string, now time.Time) error {
 	body, err := os.ReadFile(path)
@@ -233,9 +233,38 @@ func (s *Store) LoadHistory(path string, now time.Time) error {
 	case parseErr == nil:
 		parseErr = errors.New("history file names version " + strconv.Itoa(f.Version))
 	}
-	aside := path + ".corrupt-" + strconv.FormatInt(now.Unix(), 10)
-	if err := os.Rename(path, aside); err != nil {
+	aside, err := MoveAside(path, now)
+	if err != nil {
 		return fmt.Errorf("history file is unreadable (%v) and could not be moved aside: %w", parseErr, err)
 	}
 	return &CorruptHistoryError{Aside: aside, Err: parseErr}
+}
+
+// moveAsideTries bounds the names MoveAside tries for one second.
+const moveAsideTries = 1000
+
+// MoveAside renames path to path.corrupt-<unix seconds at now>, or, when
+// that name is taken, to the first free one of path.corrupt-<unix>-1,
+// -2 and so on, and returns the name it used. It never renames over a file
+// that exists when it looks, so two files set aside in one second both
+// stay.
+func MoveAside(path string, now time.Time) (string, error) {
+	base := path + ".corrupt-" + strconv.FormatInt(now.Unix(), 10)
+	for i := range moveAsideTries {
+		aside := base
+		if i > 0 {
+			aside += "-" + strconv.Itoa(i)
+		}
+		if _, err := os.Lstat(aside); !errors.Is(err, os.ErrNotExist) {
+			if err != nil {
+				return "", err
+			}
+			continue
+		}
+		if err := os.Rename(path, aside); err != nil {
+			return "", err
+		}
+		return aside, nil
+	}
+	return "", fmt.Errorf("every name from %s to %s-%d is taken", base, base, moveAsideTries-1)
 }
