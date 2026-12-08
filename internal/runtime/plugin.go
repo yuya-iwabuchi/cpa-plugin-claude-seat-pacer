@@ -60,6 +60,9 @@ type Plugin struct {
 
 	// handle dispatches one method; tests replace it to exercise the guard.
 	handle func(method string, payload []byte) ([]byte, error)
+	// seatSpans is quota.Store.Spans for the poll's cooldown checks; tests
+	// replace it to count the exports.
+	seatSpans func(authID string, now time.Time) []model.WindowHistory
 
 	mu          sync.Mutex
 	bindings    BindingStore
@@ -195,6 +198,7 @@ func New(opts Options) *Plugin {
 	p.cfg.Store(&initial)
 	p.decisions = newDecisionLog(initial.Web.HistoryLimit)
 	p.handle = p.dispatch
+	p.seatSpans = p.quota.Spans
 	return p
 }
 
@@ -238,11 +242,7 @@ func (p *Plugin) Call(method string, payload []byte) (raw []byte, ok bool) {
 	if err != nil {
 		return Degrade(method, codePluginError, err.Error())
 	}
-	var env Envelope
-	if json.Unmarshal(raw, &env) == nil && !env.OK {
-		return raw, false
-	}
-	return raw, true
+	return raw, !isFailure(raw)
 }
 
 // Degrade is the answer for a method the plugin could not serve. It is per

@@ -149,6 +149,24 @@ type Previewer interface {
 	Preview(now time.Time, modelID string, pace model.PaceConfig) model.Status
 }
 
+// Scorer is what a Source implements to score a request family without
+// building a whole status. A Source that does not implement it has each
+// family the page asks for build one.
+type Scorer interface {
+	// Scores is Status for modelID at now as far as a caller may read it:
+	// Config.Pace, and each row's AuthID and Score, which equal Status's.
+	// Every other field may be left out.
+	Scores(now time.Time, modelID string) model.Status
+}
+
+// SeatLister is what a Source implements to name the credentials its status
+// has a row for without building the status. A Source that does not
+// implement it has each write build one to find its seat.
+type SeatLister interface {
+	// SeatIDs is the credential id of every row Status would return.
+	SeatIDs() []string
+}
+
 // Source supplies the state the app renders.
 type Source interface {
 	// Status evaluates every credential for modelID at now. modelID "" lets
@@ -233,28 +251,44 @@ func servePage(w http.ResponseWriter) {
 }
 
 func serveStatus(w http.ResponseWriter, r *http.Request, src Source, key []byte) {
+	q := r.URL.Query()
 	// A sync is a read of the provider rather than a write of any local state,
 	// which is why a read-only route may serve it at all. The source throttles
 	// it; this route only asks.
-	if r.URL.Query().Get("sync") == "1" {
+	if q.Get("sync") == "1" {
 		if s, ok := src.(Syncer); ok {
 			s.SyncNow(r.Context())
 		}
 	}
-	var full model.Status
-	draft, previewing, err := previewPace(r.URL.Query().Get("preview"))
-	pv, canPreview := src.(Previewer)
-	switch {
-	case err != nil:
+	draft, previewing, err := previewPace(q.Get("preview"))
+	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
-	case previewing && canPreview:
-		full = pv.Preview(time.Now(), r.URL.Query().Get("model"), draft)
-		full.Preview = true
-	default:
-		full = src.Status(time.Now(), r.URL.Query().Get("model"))
 	}
-	status := reduceForPage(full, key)
+	pv, canPreview := src.(Previewer)
+	previewing = previewing && canPreview
+	now := time.Now()
+	statusFor := func(modelID string) model.Status {
+		if previewing {
+			st := pv.Preview(now, modelID, draft)
+			st.Preview = true
+			return st
+		}
+		return src.Status(now, modelID)
+	}
+
+	scoresFor := statusFor
+	if sc, ok := src.(Scorer); ok && !previewing {
+		scoresFor = func(modelID string) model.Status { return sc.Scores(now, modelID) }
+	}
+
+	full := statusFor(q.Get("model"))
+	families := make([]pageFamily, 0, len(q["family"]))
+	for _, m := range familyModels(q["family"], full.Model) {
+		families = append(families, familyScores(m, scoresFor(m), key))
+	}
+	status := reducePageStatus(full, key, q.Get("have_history"), q.Get("decisions_after"), q.Get("decisions_held"))
+	status.Families = families
 
 	// The body is built before any header is written so an encoding failure
 	// can still produce a 500 rather than a truncated 200.
@@ -266,6 +300,146 @@ func serveStatus(w http.ResponseWriter, r *http.Request, src Source, key []byte)
 	}
 
 	writeRawJSON(w, http.StatusOK, body)
+}
+
+// pageStatus is the status as the page's data route answers it: the reduced
+// status, each seat's history carried only when it differs from the copy the
+// page holds, the decision log from the page's newest entry on when the page
+// holds the rest, and the scores of every other request family the page asks
+// for.
+type pageStatus struct {
+	model.Status
+	Auths []pageAuth `json:"auths"`
+	// DecisionsAfter is the instant the request named whose entries the log
+	// still holds: Decisions then lists only the entries recorded after them,
+	// and the page keeps the rest of its copy. Empty when Decisions is the
+	// whole log.
+	DecisionsAfter string `json:"decisions_after,omitempty"`
+	// DecisionsTotal is how many entries the whole log holds, so a page that
+	// adds the new ones to its copy drops the ones the log has let go.
+	DecisionsTotal int          `json:"decisions_total"`
+	Families       []pageFamily `json:"families"`
+}
+
+// pageAuth is a seat's status row with a tag of its history. HistorySame
+// marks a row whose history matches the tag the page sent for the seat; the
+// row then carries none, and the page keeps its own copy.
+type pageAuth struct {
+	model.AuthStatus
+	HistoryTag  string `json:"history_tag"`
+	HistorySame bool   `json:"history_same,omitempty"`
+}
+
+// pageFamily is one request family's scores, by published seat id, and the
+// pace settings they were scored with.
+type pageFamily struct {
+	Model  string           `json:"model"`
+	Pace   model.PaceConfig `json:"pace"`
+	Scores []model.Score    `json:"scores"`
+}
+
+// maxPageFamilies bounds the families one status request scores; a family
+// is a cap the seats report, a handful at most.
+const maxPageFamilies = 8
+
+// maxModelIDLength bounds a model id the status route scores a family for.
+const maxModelIDLength = 128
+
+// familyModels is the distinct, non-empty model ids among asked, other than
+// primary, in the order asked, at most maxPageFamilies of them.
+func familyModels(asked []string, primary string) []string {
+	out := make([]string, 0, len(asked))
+	for _, m := range asked {
+		m = strings.TrimSpace(m)
+		if m == "" || m == primary || len(m) > maxModelIDLength || slices.Contains(out, m) {
+			continue
+		}
+		out = append(out, m)
+		if len(out) == maxPageFamilies {
+			break
+		}
+	}
+	return out
+}
+
+// familyScores is st's scores as the page reads them for the family the page
+// asked for by modelID, other than the page's own.
+func familyScores(modelID string, st model.Status, key []byte) pageFamily {
+	f := pageFamily{Model: modelID, Pace: finitePace(st.Config.Pace), Scores: make([]model.Score, 0, len(st.Auths))}
+	for _, a := range st.Auths {
+		s := finiteScore(a.Score)
+		s.AuthID = publicID(key, a.AuthID)
+		f.Scores = append(f.Scores, s)
+	}
+	return f
+}
+
+// reducePageStatus is reduceForPage, then each seat's history left out where
+// have, a comma-separated list of "<published id>.<tag>", names its tag, and
+// the decision log cut to the entries recorded after the page's newest ones.
+// The page names those by their instant, decisionsAfter, and by how many of
+// its entries carry it, held (one when empty): decisions recorded later at
+// the same instant sit above them in the log. The log is cut only when it
+// still holds that many entries at the instant, and the entries left out are
+// never published.
+func reducePageStatus(full model.Status, key []byte, have, decisionsAfter, held string) pageStatus {
+	heldTags := make(map[string]string)
+	for _, pair := range strings.Split(have, ",") {
+		if id, tag, ok := strings.Cut(pair, "."); ok && id != "" && tag != "" {
+			heldTags[id] = tag
+		}
+	}
+	total, kept, after := len(full.Decisions), len(full.Decisions), ""
+	if cut, ok := decisionsCut(full.Decisions, decisionsAfter, held); ok {
+		kept, after = cut, decisionsAfter
+	}
+	st := reduceKeeping(full, key, kept)
+	out := pageStatus{Status: st, Auths: make([]pageAuth, len(st.Auths)), DecisionsAfter: after, DecisionsTotal: total}
+	for i, a := range st.Auths {
+		row := pageAuth{AuthStatus: a, HistoryTag: historyTag(a.History)}
+		if row.HistoryTag != "" && heldTags[a.AuthID] == row.HistoryTag {
+			row.History, row.HistorySame = nil, true
+		}
+		out.Auths[i] = row
+	}
+	return out
+}
+
+// decisionsCut is the index in log, newest first, of the newest of the held
+// entries the page holds at the instant after, and whether log holds that
+// many there.
+func decisionsCut(log []model.Decision, after, held string) (int, bool) {
+	at, err := time.Parse(time.RFC3339Nano, after)
+	if err != nil {
+		return 0, false
+	}
+	n := 1
+	if held != "" {
+		if n, err = strconv.Atoi(held); err != nil || n < 1 {
+			return 0, false
+		}
+	}
+	var same []int
+	for i, d := range log {
+		if d.At.Equal(at) {
+			same = append(same, i)
+		}
+	}
+	if len(same) < n {
+		return 0, false
+	}
+	return same[len(same)-n], true
+}
+
+// historyTag names a seat's history by its content: a digest of its JSON
+// encoding, so two equal histories share a tag.
+func historyTag(h []model.WindowHistory) string {
+	encoded, err := json.Marshal(h)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:8])
 }
 
 // writeRawJSON sends body as a JSON response with status.
@@ -428,9 +602,17 @@ func seatOf(src Source, key []byte, seat string, now time.Time) string {
 	if seat == "" {
 		return ""
 	}
-	for _, a := range src.Status(now, "").Auths {
-		if hmac.Equal([]byte(publicID(key, a.AuthID)), []byte(seat)) {
-			return a.AuthID
+	var ids []string
+	if l, ok := src.(SeatLister); ok {
+		ids = l.SeatIDs()
+	} else {
+		for _, a := range src.Status(now, "").Auths {
+			ids = append(ids, a.AuthID)
+		}
+	}
+	for _, id := range ids {
+		if hmac.Equal([]byte(publicID(key, id)), []byte(seat)) {
+			return id
 		}
 	}
 	return ""
@@ -528,6 +710,13 @@ func encodeData(v any) ([]byte, error) {
 // credential id and conversation key published under key. It copies every slice it rewrites, so the
 // source's own state is untouched.
 func reduceForPage(st model.Status, key []byte) model.Status {
+	return reduceKeeping(st, key, len(st.Decisions))
+}
+
+// reduceKeeping is reduceForPage with the decision log cut to its newest
+// kept entries. Ids are learned from the whole log first, so a note in a
+// kept entry naming a seat only older entries name is still published.
+func reduceKeeping(st model.Status, key []byte, kept int) model.Status {
 	// The page reads the pace curve and the poll cadence out of the config and
 	// nothing else. The rest is operator configuration, the usage endpoint
 	// above all: it is operator-set and may name internal infrastructure. A
@@ -597,6 +786,7 @@ func reduceForPage(st model.Status, key []byte) model.Status {
 	}
 	st.Auths = auths
 
+	st.Decisions = st.Decisions[:kept]
 	decisions := make([]model.Decision, len(st.Decisions))
 	for i, d := range st.Decisions {
 		d.SessionKey = publish(d.SessionKey)

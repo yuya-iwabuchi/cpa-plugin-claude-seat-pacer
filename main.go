@@ -111,10 +111,20 @@ var _ web.Ceiler = (*runtime.Plugin)(nil)
 // 501.
 var _ web.Claimer = (*runtime.Plugin)(nil)
 
+// The boost, ceiling and reset routes find their seat through a Source that
+// lists the seat ids, through a type assertion that would otherwise fail in
+// silence, building a whole status for every write.
+var _ web.SeatLister = (*runtime.Plugin)(nil)
+
 // The status route scores a draft only for a Source that can preview one,
 // through a type assertion that would otherwise fail in silence, answering
 // every preview with the running scores.
 var _ web.Previewer = (*runtime.Plugin)(nil)
+
+// The status route scores each further request family through a Source that
+// scores without building a whole status, through a type assertion that would
+// otherwise fail in silence, building a whole status for every family.
+var _ web.Scorer = (*runtime.Plugin)(nil)
 
 // Plugin identity. The host rejects a plugin with any of these blank. The
 // Makefile reads pluginVersion from this line to name the installed library.
@@ -205,7 +215,7 @@ func cliproxyPluginCall(method *C.char, request *C.uint8_t, requestLen C.size_t,
 		return fail(response, name, "invalid_request", "request envelope is too large")
 	}
 	var payload []byte
-	if request != nil && requestLen > 0 {
+	if request != nil && requestLen > 0 && readsPayload(name) {
 		payload = C.GoBytes(unsafe.Pointer(request), C.int(requestLen))
 	}
 	raw, ok := plugin.Call(name, payload)
@@ -246,6 +256,13 @@ func fail(response *C.cliproxy_buffer, method, code, message string) C.int {
 		return 0
 	}
 	return 1
+}
+
+// readsPayload reports whether the runtime reads a method's payload. It
+// answers request.intercept_after, whose payload holds the whole request
+// body, without reading it, so the shim hands it none.
+func readsPayload(method string) bool {
+	return method != runtime.MethodRequestInterceptAfter
 }
 
 // errorEnvelope is the shim's own failure encoding, for the paths where the

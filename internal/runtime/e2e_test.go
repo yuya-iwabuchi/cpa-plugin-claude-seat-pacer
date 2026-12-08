@@ -39,6 +39,8 @@ func TestE2EStickyRoutingThroughRealHost(t *testing.T) {
 		modelID    = "claude-sonnet-4-6"
 		sessionOne = "11111111-1111-1111-1111-111111111111"
 		sessionTwo = "22222222-2222-2222-2222-222222222222"
+		// sessionThree travels only in X-Claude-Code-Session-Id.
+		sessionThree = "33333333-3333-3333-3333-333333333333"
 	)
 
 	host := startHost(t, hostOptions{
@@ -227,6 +229,28 @@ routing:
 	pageBody, _ := readAll(page)
 	if page.StatusCode != http.StatusOK || !bytes.Contains(pageBody, []byte("<html")) {
 		t.Errorf("resource index route: %d %d bytes, want the status page", page.StatusCode, len(pageBody))
+	}
+
+	// A request that names its session in X-Claude-Code-Session-Id binds by
+	// that header, though its body names session one: the header rule comes
+	// first.
+	api.sendWith(modelID, sessionOne, http.Header{"X-Claude-Code-Session-Id": {sessionThree}})
+	third := status()
+	if len(third.Decisions) != 5 {
+		t.Fatalf("decisions after a header session = %d, want 5:\n%s", len(third.Decisions), mustIndent(t, third.Decisions))
+	}
+	headed := third.Decisions[0]
+	if headed.Kind != model.DecisionColdPick || headed.SessionKey == "" || headed.SessionKey == chronological[0].SessionKey || headed.SessionKey == newest.SessionKey {
+		t.Errorf("header session decision = %+v, want a cold pick under a key of its own", headed)
+	}
+	// The local API names seats by their published ids, which sessions one
+	// and two map to the seats they chose.
+	published := map[string]string{chronological[0].ChosenAuthID: boundSeat(sessionOne), newest.ChosenAuthID: boundSeat(sessionTwo)}
+	if seat := boundSeat(sessionThree); seat == "" || seat != published[headed.ChosenAuthID] {
+		t.Errorf("the local API finds session three on %q, want the header's binding on %s (%q)", seat, headed.ChosenAuthID, published[headed.ChosenAuthID])
+	}
+	if len(third.Bindings) != 3 {
+		t.Errorf("bindings = %+v, want one per session", third.Bindings)
 	}
 
 	// Nothing that reached the host log carries credential material.

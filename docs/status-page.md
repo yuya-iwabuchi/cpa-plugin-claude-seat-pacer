@@ -181,6 +181,15 @@ that would end elsewhere, as when its timed level ended or its window's reset
 moved between the reading and the write. A seat hidden on the page counts its
 boost in the "hidden" line, and that line's tooltip names each hidden seat's
 boost and ceiling.
+
+While a save is out, **Save** turns to a spinner and "Saving…", and the
+**Seats** line reads "saving" and the seat's name, or how many seats are
+saving, so the save still shows after the menu closes. Saves on different
+seats run at once; a menu opened on a seat that is still saving waits for
+that save. The page shows a change as soon as the plugin answers it, without
+waiting for the next read. A save that fails after its menu closed shows on
+the **Seats** line for 20 seconds, in place of the saving words, until the
+seat is saved again; words the line cuts short show whole in its tooltip.
 [How it picks](how-it-picks.md#boosts) says what a boost does, and
 [Ceilings](how-it-picks.md#ceilings) what a ceiling does.
 
@@ -205,7 +214,10 @@ confirm. A reset cannot be undone, and the plugin uses one only when you
 confirm it.
 
 - After the claim, the dialog reads the seat again up to four times over about
-  two minutes. It closes once the seat's usage shows the reset and the host
+  two minutes. A read the plugin skips, because a poll or another check is
+  reading or the seat was read within the last 15 seconds, goes again 15
+  seconds later without counting, which can stretch the wait by up to a
+  minute. It closes once the seat's usage shows the reset and the host
   offers the seat again; otherwise it stays open and says which of the two is
   still missing. **Continue in background** closes it at once and leaves the
   checks running while the page stays open.
@@ -405,7 +417,7 @@ The routes sit under `/v0/management/plugins/claude-seat-pacer/`:
 | Route | What it does |
 |---|---|
 | `GET status?model=<id>` | The full, unmasked status as JSON. |
-| `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. |
+| `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `family=<id>` (repeatable) adds the scores for another model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. `have_history=<seat>.<tag>,…`, and `decisions_after=<instant>` with `decisions_held=<count>`, the number of its entries at that instant, name what the page already holds, which the answer then leaves out. |
 | `POST page-boost?seat=<id>&span=<span>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`. |
 | `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `10` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until`, with a level only, is the end the caller expects the level to have (an RFC 3339 instant, or `none`), and a level that would end elsewhere, by more than a minute, is refused with 409 and changes nothing. |
 | `POST page-reset?seat=<id>&grant=<grant id>&request=<request id>` | Uses one of the grant's resets and returns the endpoint's answer; the same request id gets the same answer, so a retry uses at most one reset. |

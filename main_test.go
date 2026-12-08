@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/model"
+	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/runtime"
 )
 
 // TestHostCallbacksReadStoredHostOnce holds the two C helpers to a single read
@@ -112,5 +113,19 @@ func TestShimFailureDeclinesAPick(t *testing.T) {
 	}
 	if rc := fail(nil, "plugin.register", "plugin_panic", "boom"); rc != 1 {
 		t.Errorf("fail(plugin.register) rc = %d, want 1", rc)
+	}
+}
+
+// TestInterceptAfterTakesNoPayload covers the shim skipping the copy of the
+// request.intercept_after payload, which the runtime answers without reading,
+// and passing every other method its payload.
+func TestInterceptAfterTakesNoPayload(t *testing.T) {
+	if readsPayload(runtime.MethodRequestInterceptAfter) {
+		t.Error("the shim copies the request.intercept_after payload")
+	}
+	for _, m := range []string{runtime.MethodRequestInterceptBefore, runtime.MethodSchedulerPick, runtime.MethodUsageHandle, runtime.MethodPluginRegister, runtime.MethodManagementHandle} {
+		if !readsPayload(m) {
+			t.Errorf("the shim drops the %s payload", m)
+		}
 	}
 }
