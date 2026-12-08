@@ -230,6 +230,15 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 	if err := p.boosts.unsavedErr(); err != "" {
 		warnings = append(warnings, UnsavedBoostsWarning+": "+err)
 	}
+	if err := p.boosts.heldErr(); err != "" {
+		warnings = append(warnings, HeldBoostsWarning+": "+err)
+	}
+	switch aside, kept := p.boosts.asideFile(); {
+	case aside != "" && kept:
+		warnings = append(warnings, SetAsideKeptBoostsWarning+": "+aside)
+	case aside != "":
+		warnings = append(warnings, SetAsideBoostsWarning+": "+aside)
+	}
 
 	decisions := p.decisions.newestFirst()
 	bound := bindings.All()
@@ -394,6 +403,22 @@ const ThrottleWarning = "usage endpoint throttled; seats keep their last reading
 // boosts file does not hold the boosts and ceilings in force; the error of
 // the failed write follows it after a colon.
 const UnsavedBoostsWarning = "boosts and ceilings not saved to disk; a host restart before a save succeeds loses the latest changes, and each usage poll tries again"
+
+// HeldBoostsWarning opens the warning a status view carries while the boosts
+// file could not be read and the plugin holds every write of it; the read's
+// error follows it after a colon.
+const HeldBoostsWarning = "boosts and ceilings could not be read; the boosts file is left untouched, and changes made now apply until the plugin is updated or reinstalled or the host restarts, and are not saved"
+
+// SetAsideBoostsWarning opens the warning a status view carries once the
+// boosts file did not parse, or named an older version, and was moved aside;
+// the name it was moved to follows it after a colon.
+const SetAsideBoostsWarning = "boosts file could not be read and was moved aside, so boosts and ceilings started empty"
+
+// SetAsideKeptBoostsWarning opens the warning a status view carries once a
+// reconfigure found the boosts file it could not read before now unparseable
+// and moved it aside, keeping and saving the changes made under the hold; the
+// name it was moved to follows it after a colon.
+const SetAsideKeptBoostsWarning = "boosts file could not be read and was moved aside, so its boosts and ceilings are gone; the changes made since the plugin started are kept and saved"
 
 // Warnings is the operator warning list a status view carries: the plugin
 // being off, each setting Normalize raised to fit another, a failing

@@ -41,6 +41,17 @@ type Store struct {
 	// counts is bindings per credential id, sized by the pool rather than by
 	// the table.
 	counts map[string]int
+	// changes advances at every change to a binding or to the set of them.
+	changes uint64
+}
+
+// Changes reports a counter that every change to the table advances: a
+// binding made, refreshed, looked up, restored or removed. Two equal readings
+// mean the table holds the same bindings with the same times and hits.
+func (s *Store) Changes() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.changes
 }
 
 // entry is one binding plus the composed key it is filed under, so removing it
@@ -95,6 +106,7 @@ func (s *Store) Lookup(provider, modelID, sessionKey string, now time.Time) (mod
 	}
 	e.binding.LastSeen = now
 	e.binding.Hits++
+	s.changes++
 	s.order.MoveToFront(el)
 	return e.binding, true
 }
@@ -119,6 +131,7 @@ func (s *Store) Bind(provider, modelID, sessionKey, authID string, now time.Time
 		e := el.Value.(*entry)
 		if !s.expired(e, now) && e.binding.AuthID == authID {
 			e.binding.LastSeen = now
+			s.changes++
 			s.order.MoveToFront(el)
 			return e.binding
 		}
@@ -138,6 +151,7 @@ func (s *Store) Bind(provider, modelID, sessionKey, authID string, now time.Time
 	}
 	s.index[key] = s.order.PushFront(e)
 	s.counts[authID]++
+	s.changes++
 	s.evict()
 	return e.binding
 }
@@ -167,6 +181,7 @@ func (s *Store) Restore(saved []model.Binding, now time.Time) int {
 		}
 		s.index[e.index] = s.order.PushBack(e)
 		s.counts[b.AuthID]++
+		s.changes++
 		n++
 	}
 	return n - s.evict()
@@ -305,6 +320,7 @@ func (s *Store) expired(e *entry, now time.Time) bool {
 func (s *Store) remove(el *list.Element) {
 	e := el.Value.(*entry)
 	delete(s.index, e.index)
+	s.changes++
 	s.order.Remove(el)
 	if s.counts[e.binding.AuthID]--; s.counts[e.binding.AuthID] <= 0 {
 		delete(s.counts, e.binding.AuthID)

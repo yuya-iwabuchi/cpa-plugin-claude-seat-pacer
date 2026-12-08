@@ -558,3 +558,45 @@ func TestStoreRestore(t *testing.T) {
 		t.Errorf("CountByAuth = %v", counts)
 	}
 }
+
+// Every change to the table advances Changes, a lookup's refresh of LastSeen
+// and Hits among them, and nothing else does.
+func TestStoreChangesCountsEveryChange(t *testing.T) {
+	s := NewStore(time.Hour, 2)
+	steps := []struct {
+		what    string
+		do      func()
+		changes bool
+	}{
+		{"bind", func() { bind(s, "k1", "auth-1", t0) }, true},
+		{"rebind to the same credential", func() { bind(s, "k1", "auth-1", at(time.Minute)) }, true},
+		{"lookup hit", func() { lookup(s, "k1", at(2*time.Minute)) }, true},
+		{"lookup miss", func() { lookup(s, "absent", at(2*time.Minute)) }, false},
+		{"reads", func() { s.All(); s.CountByAuth(at(2 * time.Minute)); s.Len() }, false},
+		{"rebind to another credential", func() { bind(s, "k1", "auth-2", at(3*time.Minute)) }, true},
+		{"restore", func() {
+			s.Restore([]model.Binding{{SessionKey: "k2", Provider: "claude", Model: "opus", AuthID: "auth-1", LastSeen: at(3 * time.Minute)}}, at(3*time.Minute))
+		}, true},
+		{"restore of nothing new", func() { s.Restore(nil, at(3*time.Minute)) }, false},
+		{"bind past the cap", func() { bind(s, "k3", "auth-3", at(4*time.Minute)) }, true},
+		{"drop a credential", func() { s.DropAuth("auth-3") }, true},
+		{"drop a credential with none", func() { s.DropAuth("auth-9") }, false},
+		{"sweep with nothing idle", func() { s.Sweep(at(5 * time.Minute)) }, false},
+		{"sweep", func() { s.Sweep(at(3 * time.Hour)) }, true},
+		{"lookup of an expired binding", func() {
+			bind(s, "k4", "auth-1", at(3*time.Hour))
+			before := s.Changes()
+			lookup(s, "k4", at(5*time.Hour))
+			if s.Changes() == before {
+				t.Error("dropping an expired binding on lookup did not advance Changes")
+			}
+		}, true},
+	}
+	for _, step := range steps {
+		before := s.Changes()
+		step.do()
+		if moved := s.Changes() != before; moved != step.changes {
+			t.Errorf("%s: Changes moved %v, want %v", step.what, moved, step.changes)
+		}
+	}
+}

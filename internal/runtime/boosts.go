@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,8 +21,9 @@ import (
 // not end in .json for the reason bindingsFileName's does not.
 const boostsFileName = "boosts.state"
 
-// boostsFileVersion is the format of the boosts file; a file of another
-// version is ignored rather than misread.
+// boostsFileVersion is the format of the boosts file. A file of a newer
+// version is left alone rather than misread, and one of an older version is
+// set aside.
 const boostsFileVersion = 1
 
 // boostsFile is the on-disk form of the boost table.
@@ -67,7 +69,16 @@ type boostStore struct {
 	// failed, and empty while the file holds the table. mu guards it, and
 	// saveMu is held across every change to it.
 	unsaved string
-	saveMu  sync.Mutex
+	// held is why the last restore could not read the boosts file, which
+	// holds every write and removal of the file until a restore reads it,
+	// and empty while writes go ahead. aside is the name the last restore
+	// moved an unparseable file to, and empty when it moved none; asideKept
+	// marks a restore that kept the changes made under a hold over it. mu
+	// guards all three, and saveMu is held across every change to them.
+	held      string
+	aside     string
+	asideKept bool
+	saveMu    sync.Mutex
 }
 
 // setUnsaved records the outcome of a write of the boosts file. The caller
@@ -89,8 +100,40 @@ func (s *boostStore) unsavedErr() string {
 	return s.unsaved
 }
 
+// heldErr is why the boosts file could not be read while its writes are
+// held, and empty while they go ahead.
+func (s *boostStore) heldErr() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.held
+}
+
+// asideFile is the name the last restore moved an unparseable boosts file
+// to, and empty when it moved none. kept reports that the restore kept the
+// changes made under a hold rather than starting empty.
+func (s *boostStore) asideFile() (aside string, kept bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.aside, s.asideKept
+}
+
+// setRestored records the outcome of a restore: held for a file it could not
+// read, aside for one it moved away, and kept for one that kept the changes
+// made under a hold. The caller holds saveMu.
+func (s *boostStore) setRestored(held, aside string, kept bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.held, s.aside, s.asideKept = held, aside, aside != "" && kept
+}
+
 func newBoostStore() *boostStore {
 	return &boostStore{boosts: make(map[string]model.Boost), ended: make(map[string][]model.BoostSpan), ceilings: make(map[string]model.Ceiling)}
+}
+
+// newestEnded is a copy of the last model.BoostsEndedMax of spans, which run
+// oldest first.
+func newestEnded(spans []model.BoostSpan) []model.BoostSpan {
+	return slices.Clone(spans[max(0, len(spans)-model.BoostsEndedMax):])
 }
 
 // endLocked records b on authID as ended at t for the reason end, dropping
@@ -100,11 +143,7 @@ func (s *boostStore) endLocked(authID string, b model.Boost, t time.Time, end st
 	if !t.After(b.SetAt) {
 		return
 	}
-	spans := append(s.ended[authID], b.Ended(t, end))
-	if n := len(spans) - model.BoostsEndedMax; n > 0 {
-		spans = slices.Clone(spans[n:])
-	}
-	s.ended[authID] = spans
+	s.ended[authID] = newestEnded(append(s.ended[authID], b.Ended(t, end)))
 }
 
 // sweepLocked moves the boost on authID to the ended ones when it has run out
@@ -316,8 +355,9 @@ func (s *boostStore) prune(keep map[string]struct{}) bool {
 // replace swaps the table for boosts, ended and ceilings, moving a boost that
 // ran out by now to the ended ones, dropping a ceiling level an operator
 // cannot set or that ended by now, and skipping a ceiling left with no
-// level.
-func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, ceilings []model.Ceiling, now time.Time) {
+// level. It reports how many levels it dropped as ones an operator cannot
+// set.
+func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, ceilings []model.Ceiling, now time.Time) (invalid int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.boosts = make(map[string]model.Boost, len(boosts))
@@ -326,7 +366,10 @@ func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.Boos
 	for _, c := range ceilings {
 		levels := make(map[string]model.CeilingLevel, len(c.Levels))
 		for key, l := range c.Levels {
-			if model.ValidCeilingKey(key) && model.ValidCeilingLevel(l.Level) && l.Active(now) {
+			switch {
+			case !model.ValidCeilingKey(key) || !model.ValidCeilingLevel(l.Level):
+				invalid++
+			case l.Active(now):
 				levels[key] = l
 			}
 		}
@@ -339,7 +382,7 @@ func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.Boos
 		if id == "" || len(spans) == 0 {
 			continue
 		}
-		s.ended[id] = slices.Clone(spans[max(0, len(spans)-model.BoostsEndedMax):])
+		s.ended[id] = newestEnded(spans)
 	}
 	for _, b := range boosts {
 		if b.AuthID == "" {
@@ -348,6 +391,77 @@ func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.Boos
 		s.boosts[b.AuthID] = b
 		s.sweepLocked(b.AuthID, now)
 	}
+	return invalid
+}
+
+// boostTable is the whole boost table as one read of the store holds it.
+type boostTable struct {
+	boosts   []model.Boost
+	ended    map[string][]model.BoostSpan
+	ceilings []model.Ceiling
+}
+
+// snapshot returns the table as it holds at now.
+func (s *boostStore) snapshot(now time.Time) boostTable {
+	live, ended := s.table(now)
+	return boostTable{boosts: live, ended: ended, ceilings: s.ceilingList(now)}
+}
+
+// overlay lays t over the table. On a credential with a live boost in both,
+// the one set later stays live and the other ends, replaced, where the later
+// one was set; t's other live boosts join the table. t's ended boosts join
+// each credential's own, which stay ordered by when each was set, oldest
+// first, dropping the oldest past model.BoostsEndedMax. Each of t's ceiling
+// levels replaces the level on that window.
+func (s *boostStore) overlay(t boostTable) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	touched := make(map[string]struct{}, len(t.ended)+len(t.boosts))
+	for id, spans := range t.ended {
+		s.ended[id] = append(slices.Clone(s.ended[id]), spans...)
+		touched[id] = struct{}{}
+	}
+	for _, b := range t.boosts {
+		id := b.AuthID
+		touched[id] = struct{}{}
+		prev, ok := s.boosts[id]
+		switch {
+		case !ok:
+			s.boosts[id] = b
+		case b.SetAt.After(prev.SetAt):
+			s.ended[id] = append(s.ended[id], prev.Ended(b.SetAt, model.BoostEndReplaced))
+			s.boosts[id] = b
+		case prev.SetAt.After(b.SetAt):
+			s.ended[id] = append(s.ended[id], b.Ended(prev.SetAt, model.BoostEndReplaced))
+		}
+	}
+	for id := range touched {
+		spans := s.ended[id]
+		if len(spans) == 0 {
+			continue
+		}
+		sort.SliceStable(spans, func(i, j int) bool { return spans[i].SetAt.Before(spans[j].SetAt) })
+		s.ended[id] = newestEnded(spans)
+	}
+	for _, c := range t.ceilings {
+		levels := maps.Clone(s.ceilings[c.AuthID].Levels)
+		if levels == nil {
+			levels = make(map[string]model.CeilingLevel, len(c.Levels))
+		}
+		maps.Copy(levels, c.Levels)
+		c.Levels = levels
+		s.ceilings[c.AuthID] = c
+	}
+}
+
+// adopt swaps the boosts, the ended boosts and the ceilings for from's in one
+// hold of mu. A pick reads the ceilings, and each seat's boost, under holds
+// of their own, so one pick that spans the swap can see some of each table.
+// from is a store no other goroutine holds.
+func (s *boostStore) adopt(from *boostStore) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.boosts, s.ended, s.ceilings = from.boosts, from.ended, from.ceilings
 }
 
 // Boost boosts authID for span from now and saves the table. A BoostReset
@@ -555,15 +669,17 @@ func (p *Plugin) boostsPath() string {
 }
 
 // saveBoostsLocked writes the live and ended boosts and the ceilings to the
-// boosts file, or removes the file when it would hold none. The caller holds saveMu. A failed write marks the
-// table unsaved, and the next change, each poll tick, each configure other
-// than a build's register or first configure, plugin.quiesce and a shutdown
-// of a build not yet handed over each write an unsaved table again; a
-// register or first configure takes the file instead. The failure goes to
-// host.log, which a host that has already closed the build's callbacks drops.
+// boosts file, or removes the file when it would hold none. The caller holds
+// saveMu. While the last restore could not read the file, it neither writes
+// nor removes it. A failed write marks the table unsaved, and the next
+// change, each poll tick, each configure other than a build's register or
+// first configure, plugin.quiesce and a shutdown of a build not yet handed
+// over each write an unsaved table again; a register or first configure takes
+// the file instead. The failure goes to host.log, which a host that has
+// already closed the build's callbacks drops.
 func (p *Plugin) saveBoostsLocked(now time.Time) {
 	path := p.boostsPath()
-	if path == "" {
+	if path == "" || p.boosts.heldErr() != "" {
 		return
 	}
 	live, ended := p.boosts.table(now)
@@ -590,9 +706,8 @@ func (p *Plugin) saveBoostsLocked(now time.Time) {
 }
 
 // retryBoostSave writes a table whose last save failed, and does nothing when
-// no save is pending. It runs at each poll tick and each configure that does
-// not restore the table, and when the host stops the build, at plugin.quiesce
-// and shutdown.
+// no save is pending or the file's writes are held. It runs at each poll tick
+// and, when the host stops the build, at plugin.quiesce and shutdown.
 func (p *Plugin) retryBoostSave() {
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
@@ -601,38 +716,129 @@ func (p *Plugin) retryBoostSave() {
 	}
 }
 
+// resumeBoosts runs at each configure that does not restore the table: it
+// restores again while the last restore could not read the boosts file,
+// keeping the changes made since, and otherwise writes a table whose last
+// save failed.
+func (p *Plugin) resumeBoosts() {
+	p.boosts.saveMu.Lock()
+	defer p.boosts.saveMu.Unlock()
+	switch {
+	case p.boosts.heldErr() != "":
+		p.restoreBoostsLocked(p.now(), true)
+	case p.boosts.unsavedErr() != "":
+		p.saveBoostsLocked(p.now())
+	}
+}
+
+// errBoostsNewer reports a boosts file of a newer version than this build
+// reads.
+var errBoostsNewer = errors.New("boosts file is of a newer version than this build reads")
+
+// readBoostsFile reads the boosts file at path. A missing file reads as an
+// empty one. A file whose version is a number above boostsFileVersion is
+// err, whatever the rest of it holds, since a newer format may change any
+// field. Otherwise a file that does not parse, or names another version, is
+// moved aside by quota.MoveAside and reads as an empty one, with aside naming
+// where it went and bad why. Any other failure, one that could not be moved
+// aside included, is err, and the file stays where it is.
+func readBoostsFile(path string, now time.Time) (f boostsFile, aside string, bad, err error) {
+	body, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return boostsFile{}, "", nil, nil
+	}
+	if err != nil {
+		return boostsFile{}, "", nil, err
+	}
+	var head struct {
+		Version any `json:"version"`
+	}
+	if json.Unmarshal(body, &head) == nil {
+		if v, ok := head.Version.(float64); ok && v > boostsFileVersion {
+			return boostsFile{}, "", nil, fmt.Errorf("%w: it names version %v", errBoostsNewer, v)
+		}
+	}
+	parseErr := json.Unmarshal(body, &f)
+	switch {
+	case parseErr == nil && f.Version == boostsFileVersion:
+		return f, "", nil, nil
+	case parseErr == nil:
+		parseErr = fmt.Errorf("boosts file names version %d", f.Version)
+	}
+	aside, err = quota.MoveAside(path, now)
+	if err != nil {
+		return boostsFile{}, "", nil, fmt.Errorf("boosts file is unreadable (%v) and could not be moved aside: %w", parseErr, err)
+	}
+	return boostsFile{}, aside, parseErr, nil
+}
+
 // restoreBoosts replaces the boost table and the ceilings with the boosts
-// file's. It runs when
-// a build registers or takes its first configure; from then on the table in
-// memory is the build's own, and each change writes it to the file. A host
-// that loads the same library again reuses the build's memory and registers
-// it again, so the build takes whatever table another build has written
-// since. A file that is missing, unreadable, unparseable or of another
-// version leaves the table empty.
+// file's. It runs when a build registers or takes its first configure; from
+// then on the table in memory is the build's own, and each change writes it
+// to the file. A host that loads the same library again reuses the build's
+// memory and registers it again, so the build takes whatever table another
+// build has written since.
+//
+// A missing file leaves the table empty. One that does not parse, or names an
+// older version, is moved aside and leaves the table empty, or the changes
+// kept under a hold, and the status view names where it went. A file that cannot be read, or names a newer
+// version, stays as it is: the table starts empty, every write and removal of
+// the file is held, the status view says so, and each reconfigure within
+// the run restores again until one reads the file. Changes made while the
+// writes are held apply in memory, and the reconfigure that reads the file
+// lays them over the file's table and saves the result. A register starts a
+// new run: it drops the hold and the changes kept under it, and starts from
+// the file alone.
 func (p *Plugin) restoreBoosts(now time.Time) {
+	p.boosts.saveMu.Lock()
+	defer p.boosts.saveMu.Unlock()
+	p.restoreBoostsLocked(now, false)
+}
+
+// restoreBoostsLocked is restoreBoosts for a caller that holds saveMu. With
+// keep, a restore while the file is held keeps the changes made under the
+// hold, as a reconfigure within the run does. The boosts, the ended boosts
+// and the ceilings are each swapped whole.
+func (p *Plugin) restoreBoostsLocked(now time.Time, keep bool) {
 	path := p.boostsPath()
 	if path == "" {
 		return
 	}
-	p.boosts.saveMu.Lock()
-	defer p.boosts.saveMu.Unlock()
+	wasHeld := ""
+	if keep {
+		wasHeld = p.boosts.heldErr()
+	}
 	p.boosts.setUnsaved(nil)
-	body, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		p.boosts.replace(nil, nil, nil, now)
-		return
-	}
-	var f boostsFile
-	if err == nil {
-		err = json.Unmarshal(body, &f)
-	}
-	if err == nil && f.Version != boostsFileVersion {
-		err = fmt.Errorf("boosts file names version %d", f.Version)
-	}
+	f, aside, bad, err := readBoostsFile(path, now)
 	if err != nil {
-		p.host.log("warn", "claude-seat-pacer could not restore the boosts", map[string]any{"error": err.Error()})
-		p.boosts.replace(nil, nil, nil, now)
+		if err.Error() != wasHeld {
+			p.host.log("warn", "claude-seat-pacer could not read the boosts file; it stays untouched, and boosts and ceilings are not saved until a configure reads it", map[string]any{"path": path, "error": err.Error()})
+		}
+		if wasHeld == "" {
+			p.boosts.adopt(newBoostStore())
+		}
+		p.boosts.setRestored(err.Error(), "", false)
 		return
 	}
-	p.boosts.replace(f.Boosts, f.Ended, f.Ceilings, now)
+	switch {
+	case aside != "" && wasHeld != "":
+		p.host.log("warn", "claude-seat-pacer set an unreadable boosts file aside; its boosts and ceilings are gone, and the changes made since the plugin started are kept and saved", map[string]any{"aside": aside, "error": bad.Error()})
+	case aside != "":
+		p.host.log("warn", "claude-seat-pacer set an unreadable boosts file aside and starts with no boosts or ceilings", map[string]any{"aside": aside, "error": bad.Error()})
+	}
+	if aside != "" {
+		aside = filepath.Base(aside)
+	}
+	next := newBoostStore()
+	if n := next.replace(f.Boosts, f.Ended, f.Ceilings, now); n > 0 {
+		p.host.log("warn", fmt.Sprintf("claude-seat-pacer dropped %d ceiling levels from the boosts file that name an unknown window or a level out of range", n), map[string]any{"dropped": n})
+	}
+	if wasHeld != "" {
+		next.overlay(p.boosts.snapshot(now))
+	}
+	p.boosts.adopt(next)
+	p.boosts.setRestored("", aside, wasHeld != "")
+	if wasHeld != "" {
+		p.saveBoostsLocked(now)
+	}
 }

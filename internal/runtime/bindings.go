@@ -33,6 +33,9 @@ type BindingStore interface {
 	Len() int
 	// Sweep removes bindings idle past the TTL and reports how many.
 	Sweep(now time.Time) int
+	// Changes reports a counter every change to the table advances, a
+	// Lookup hit's refresh of LastSeen and Hits included.
+	Changes() uint64
 }
 
 // NewBindingStore constructs the binding table for an affinity configuration.

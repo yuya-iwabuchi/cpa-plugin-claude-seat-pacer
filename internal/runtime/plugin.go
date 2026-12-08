@@ -82,6 +82,15 @@ type Plugin struct {
 	// a host that loads a library again reuses its memory, so such a save
 	// would overwrite the live table with a stale one. A configure clears it.
 	handedOver bool
+	// bindingsGen numbers each binding table newBindingsLocked builds, from
+	// 1. bindingsSavedGen is the table the bindings file last took from this
+	// build, bindingsSavedChanges its Changes reading that write serialized,
+	// and bindingsSavedAt when the last restore or periodic save ran, whether
+	// or not its write succeeded.
+	bindingsGen          uint64
+	bindingsSavedGen     uint64
+	bindingsSavedChanges uint64
+	bindingsSavedAt      time.Time
 	// logins is each Claude seat's login as the polls saw it.
 	logins   map[string]loginTrack
 	listErr  string
@@ -312,10 +321,11 @@ func (p *Plugin) dispatch(method string, payload []byte) ([]byte, error) {
 // several times during startup, so the work here is a config swap and a
 // no-op poller start. A register, or a build's first configure, also restores
 // the saved bindings and boosts and restarts the spend ledger; any other
-// configure writes a boosts table whose last save failed. Both methods mark
-// the build live, so a quiesced build saves its bindings again at its next
-// stop once the host reconfigures it, which is how the host rolls back a
-// replacement that failed to load.
+// configure restores the boosts again while the last restore could not read
+// their file, and otherwise writes a boosts table whose last save failed.
+// Both methods mark the build live, so a quiesced build saves its bindings
+// again at its next stop once the host reconfigures it, which is how the host
+// rolls back a replacement that failed to load.
 func (p *Plugin) configure(payload []byte, register bool) ([]byte, error) {
 	var req LifecycleRequest
 	if len(payload) > 0 {
@@ -342,7 +352,7 @@ func (p *Plugin) configure(payload []byte, register bool) ([]byte, error) {
 		p.restoreBoosts(p.now())
 		p.restartSpend()
 	} else {
-		p.retryBoostSave()
+		p.resumeBoosts()
 	}
 
 	p.mu.Lock()
@@ -402,6 +412,7 @@ func (p *Plugin) applyConfig(cfg model.Config, warnings []string) {
 // and returns it. The caller holds mu.
 func (p *Plugin) newBindingsLocked(cfg model.Config) BindingStore {
 	p.bindings = p.opts.NewBindingStore(cfg.Affinity.TTL, cfg.Affinity.MaxSessions)
+	p.bindingsGen++
 	p.bindingsTTL = cfg.Affinity.TTL
 	p.bindingsMax = cfg.Affinity.MaxSessions
 	return p.bindings
