@@ -27,9 +27,12 @@ func (s *boostSource) Boost(authID, span string, now time.Time) (model.Boost, er
 	return model.Boost{AuthID: authID, Span: span, SetAt: now}, nil
 }
 
-func (s *boostSource) Unboost(authID string, _ time.Time) bool {
+func (s *boostSource) Unboost(authID string, want *time.Time, _ time.Time) (bool, error) {
+	if want != nil && want.Equal(staleEnd) {
+		return false, model.ErrBoostEndChanged
+	}
 	s.cleared = append(s.cleared, authID)
-	return true
+	return true, nil
 }
 
 func post(h http.Handler, target string) *httptest.ResponseRecorder {

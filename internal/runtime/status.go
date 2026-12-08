@@ -131,6 +131,12 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			Cache:    cache[id],
 			History:  p.quota.History(id, quota.HistoryPublishMax, now),
 		}
+		if pause, ok := p.boosts.paused(id, now); ok {
+			row.Pause = &pause
+			scored := []model.Score{row.Score}
+			pace.ApplyPauses(scored, func(string) bool { return true })
+			row.Score = scored[0]
+		}
 		if c, ok := p.boosts.ceiling(id, now); ok {
 			row.Ceiling = &c
 			scored := []model.Score{row.Score}
@@ -346,9 +352,9 @@ type HoldWarning struct {
 const ThrottleWarning = "usage endpoint throttled; seats keep their last readings until a read succeeds"
 
 // UnsavedBoostsWarning opens the warning a status view carries while the
-// boosts file does not hold the boosts and ceilings in force; the error of
-// the failed write follows it after a colon.
-const UnsavedBoostsWarning = "boosts and ceilings not saved to disk; a host restart before a save succeeds loses the latest changes, and each usage poll tries again"
+// boosts file does not hold the boosts, pauses and ceilings in force; the
+// error of the failed write follows it after a colon.
+const UnsavedBoostsWarning = "boosts, pauses and ceilings not saved to disk; a host restart before a save succeeds loses the latest changes, and each usage poll tries again"
 
 // Warnings is the operator warning list a status view carries: the plugin
 // being off, each setting Normalize raised to fit another, a failing

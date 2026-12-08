@@ -32,10 +32,19 @@ func (tp *testPlugin) ceilWindow(t *testing.T, authID, key string, level float64
 	}
 }
 
+// didClear is a clear's report of whether it cleared a setting, for a clear
+// that names no expected end and so cannot be refused.
+func didClear(ok bool, err error) bool {
+	if err != nil {
+		panic(err)
+	}
+	return ok
+}
+
 // clearEvery clears every window's level on a test seat's ceiling.
 func (tp *testPlugin) clearEvery(authID string) {
 	for _, key := range everyCeilingKey {
-		tp.ClearCeiling(authID, key, testNow)
+		tp.ClearCeiling(authID, key, nil, testNow)
 	}
 }
 
@@ -369,16 +378,16 @@ func TestStatusShowsTheCeiling(t *testing.T) {
 
 func TestSetCeilingRefusesALevelOutOfRange(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
-	for _, level := range []float64{0, 0.05, 0.095, 1, 0.905} {
+	for _, level := range []float64{0, 0.005, 0.095, 1, 0.905} {
 		if _, err := tp.SetCeiling("seat-a", "seven_day", level, "", nil, testNow); !errors.Is(err, ErrCeilingLevel) {
 			t.Errorf("level %v: err %v, want ErrCeilingLevel", level, err)
 		}
 	}
-	c, err := tp.SetCeiling("seat-a", "seven_day", 0.1, "", nil, testNow)
-	if err != nil || c.AuthID != "seat-a" || !maps.Equal(levelFracs(c.Levels), map[string]float64{"seven_day": 0.1}) || !c.SetAt.Equal(testNow) {
+	c, err := tp.SetCeiling("seat-a", "seven_day", 0.01, "", nil, testNow)
+	if err != nil || c.AuthID != "seat-a" || !maps.Equal(levelFracs(c.Levels), map[string]float64{"seven_day": 0.01}) || !c.SetAt.Equal(testNow) {
 		t.Errorf("SetCeiling = %+v, %v", c, err)
 	}
-	if !tp.ClearCeiling("seat-a", "seven_day", testNow) || tp.ClearCeiling("seat-a", "seven_day", testNow) {
+	if !didClear(tp.ClearCeiling("seat-a", "seven_day", nil, testNow)) || didClear(tp.ClearCeiling("seat-a", "seven_day", nil, testNow)) {
 		t.Error("ClearCeiling did not report the level it cleared exactly once")
 	}
 }
@@ -413,11 +422,11 @@ func TestCeilingLevelsChangeOneWindowAtATime(t *testing.T) {
 		t.Errorf("levels after replacing the 5-hour one = %v", got.Levels)
 	}
 
-	if tp.ClearCeiling("seat-a", "seven_day", later) {
+	if didClear(tp.ClearCeiling("seat-a", "seven_day", nil, later)) {
 		t.Error("ClearCeiling reported a level on a window that had none")
 	}
 	cleared := later.Add(time.Minute)
-	if !tp.ClearCeiling("seat-a", "five_hour", cleared) {
+	if !didClear(tp.ClearCeiling("seat-a", "five_hour", nil, cleared)) {
 		t.Fatal("ClearCeiling did not report the 5-hour level")
 	}
 	got, ok := tp.boosts.ceiling("seat-a", testNow)
@@ -428,7 +437,7 @@ func TestCeilingLevelsChangeOneWindowAtATime(t *testing.T) {
 		t.Errorf("the boosts file holds %+v, want %v", next.boosts.ceilingList(testNow), got.Levels)
 	}
 
-	if !tp.ClearCeiling("seat-a", "weekly_scoped:Fable", cleared) {
+	if !didClear(tp.ClearCeiling("seat-a", "weekly_scoped:Fable", nil, cleared)) {
 		t.Fatal("ClearCeiling did not report the Fable level")
 	}
 	if c, ok := tp.boosts.ceiling("seat-a", testNow); ok {
@@ -450,7 +459,7 @@ func TestACeilingReadOutIsNotWrittenAgain(t *testing.T) {
 	tp.ceilWindow(t, "seat-a", "seven_day", 0.8)
 	table := tp.boosts.ceilingTable(testNow)
 	tp.ceilWindow(t, "seat-a", "seven_day", 0.5)
-	tp.ClearCeiling("seat-a", "seven_day", testNow)
+	tp.ClearCeiling("seat-a", "seven_day", nil, testNow)
 	if got := levelFracs(table["seat-a"].Levels); !maps.Equal(got, map[string]float64{"seven_day": 0.8}) {
 		t.Errorf("levels read before the changes = %v, want them as read", got)
 	}
@@ -625,7 +634,7 @@ func TestATimedCeilingEnds(t *testing.T) {
 	if resp := tp.pick(t, pickRequest(fableModel, "k", "seat-a", "seat-b")); resp.AuthID != "seat-b" {
 		t.Errorf("response = %+v, want the pace winner seat-b once its ceiling ended", resp)
 	}
-	if tp.ClearCeiling("seat-b", "five_hour", testNow) {
+	if didClear(tp.ClearCeiling("seat-b", "five_hour", nil, testNow)) {
 		t.Error("clearing an ended level reported a level to clear")
 	}
 
@@ -634,7 +643,7 @@ func TestATimedCeilingEnds(t *testing.T) {
 	if !ok || !maps.Equal(c.Levels, map[string]model.CeilingLevel{"five_hour": {Level: 0.95}}) {
 		t.Errorf("ceiling set after the end = %+v, %v; want only the new level, until cleared", c, ok)
 	}
-	tp.ClearCeiling("seat-b", "five_hour", testNow)
+	tp.ClearCeiling("seat-b", "five_hour", nil, testNow)
 	if next := seededPlugin(t, tp.opts.HistoryFile, testConfigYAML); len(next.boosts.ceilingList(testNow)) != 0 {
 		t.Errorf("the boosts file kept %+v", next.boosts.ceilingList(testNow))
 	}

@@ -33,7 +33,8 @@ request a window at or above its level bears on: the seat starts no
 conversation, its bound conversations move, a subagent does not follow its
 parent there, and when no other candidate remains the pick declines with the
 capped seats, offered or on a lower tier, in `ExcludeCandidates` rather than
-choose one.
+choose one. An operator's pause, in the same store, holds a seat the same way
+for every request, whatever its windows read, until it ends.
 
 The preference is a policy, not a bug to fix: `LandingTarget` defaults above
 full on purpose, because weekly quota left at reset is lost. 1.0 removes only
@@ -100,10 +101,10 @@ the run. Do not remove that test.
   log lock internally; everything else mutable sits behind a mutex held only
   for field access and never across a host callback. The locks that
   serialize the poll loop's and the local API socket's start, stop and polls,
-  the boost store's `saveMu`, which serializes each boost or ceiling change
-  with its file write, and `claimMu`, which runs one limit-reset claim at a time, are
-  held across that work, host callbacks and bounded waits included; the pick
-  never takes them.
+  the boost store's `saveMu`, which serializes each boost, pause or ceiling
+  change with its file write, and `claimMu`, which runs one limit-reset claim
+  at a time, are held across that work, host callbacks and bounded waits
+  included; the pick never takes them.
 - **Candidates are pre-filtered and capped at the highest priority tier.**
   Disabled, cooling, model-incompatible and already-tried credentials are gone
   before the plugin is asked, and lower tiers are never offered, so the plugin
@@ -274,7 +275,9 @@ and unit-testable without the host.
   with nothing defined. `TestPageCeilingMatchesTheRuntime` lifts the page's
   ceiling functions, `ceilReached` and those it calls, with only `STANDARD`,
   `CEIL_FAMILIES`, `nowMs`, `num` and `sortedWindows` defined, and holds them
-  to `model.Ceiling.Reached`.
+  to `model.Ceiling.Reached`. `TestPageResetMatchesTheRuntime` lifts
+  `parseT` and `seatReset` the same way, with only `H_DAY` defined, and holds
+  `seatReset` to `runtime.BoostResetAt`.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.

@@ -898,6 +898,7 @@ func idStatus() model.Status {
 				ObservedAt: base, Source: model.SourceResponseHeaders, Windows: []model.Window{},
 			},
 			Score: model.Score{AuthID: seatBID, Reason: model.ReasonSpent},
+			Pause: &model.Pause{AuthID: seatBID, Span: model.BoostHour, SetAt: base, Until: base.Add(time.Hour)},
 		}},
 		Bindings: []model.Binding{
 			{SessionKey: "5f2c0b7d", Provider: "claude", Model: "claude-fable-5", AuthID: seatAID},

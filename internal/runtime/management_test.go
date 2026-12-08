@@ -51,6 +51,7 @@ func TestManagementRegisterDeclaresRoutesAndResources(t *testing.T) {
 		"GET " + testMgmtPrefix + "/status",
 		"GET " + testMgmtPrefix + "/page-status",
 		"POST " + testMgmtPrefix + "/page-boost",
+		"POST " + testMgmtPrefix + "/page-pause",
 		"POST " + testMgmtPrefix + "/page-ceiling",
 		"POST " + testMgmtPrefix + "/page-reset",
 		"POST " + testMgmtPrefix + "/refresh",
@@ -148,6 +149,13 @@ func TestManagementAdapterStripsResourcePrefix(t *testing.T) {
 		Query: url.Values{"seat": {"x"}, "span": {"1h"}}}), &boosted)
 	if h.path != "/api/boost" || h.method != http.MethodPost || h.query != "seat=x&span=1h" {
 		t.Errorf("page-boost: handler saw %s %q query %q, want POST /api/boost", h.method, h.path, h.query)
+	}
+	h.path = ""
+	var paused ManagementResponse
+	tp.callOK(t, MethodManagementHandle, mustJSON(t, ManagementRequest{Method: http.MethodPost, Path: testMgmtPrefix + "/page-pause",
+		Query: url.Values{"seat": {"x"}, "span": {"4h"}}}), &paused)
+	if h.path != "/api/pause" || h.method != http.MethodPost || h.query != "seat=x&span=4h" {
+		t.Errorf("page-pause: handler saw %s %q query %q, want POST /api/pause", h.method, h.path, h.query)
 	}
 	h.path = ""
 	var ceiled ManagementResponse

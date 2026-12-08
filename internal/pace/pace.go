@@ -295,6 +295,26 @@ func ApplyBoosts(scores []model.Score, boosted func(authID string) bool) {
 	sort.SliceStable(scores, func(i, j int) bool { return better(scores[i], scores[j]) })
 }
 
+// ApplyPauses marks each score whose credential paused names ineligible with
+// model.ReasonPaused, whatever its reason was, and orders the scores again.
+// The slice is sorted in place.
+func ApplyPauses(scores []model.Score, paused func(authID string) bool) {
+	if paused == nil {
+		return
+	}
+	changed := false
+	for i := range scores {
+		if paused(scores[i].AuthID) {
+			scores[i].Eligible = false
+			scores[i].Reason = model.ReasonPaused
+			changed = true
+		}
+	}
+	if changed {
+		sort.SliceStable(scores, func(i, j int) bool { return better(scores[i], scores[j]) })
+	}
+}
+
 // ApplyCeilings marks each eligible score ineligible with
 // model.ReasonCeiling when ceilingOf names a ceiling on its credential with a
 // level on a window of the credential's snapshot bearing on modelID that the

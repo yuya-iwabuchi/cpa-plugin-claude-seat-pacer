@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -109,7 +110,23 @@ type Booster interface {
 	// Boost boosts the credential for span from now.
 	Boost(authID, span string, now time.Time) (model.Boost, error)
 	// Unboost clears the credential's boost and reports whether it had one.
-	Unboost(authID string, now time.Time) bool
+	// A non-nil want is the end the caller expects the boost to have, zero
+	// for none; a boost that ends elsewhere is an error and stays.
+	Unboost(authID string, want *time.Time, now time.Time) (bool, error)
+}
+
+// Pauser is what a Source implements to take the page's pauses. A Source
+// that does not implement it answers every pause request 501.
+type Pauser interface {
+	// Pause pauses the credential for span, a model.Boost span, from now,
+	// replacing any pause on it. A non-nil want is the end the caller
+	// expects, zero for none; a pause that would end elsewhere is an error
+	// and changes nothing.
+	Pause(authID, span string, want *time.Time, now time.Time) (model.Pause, error)
+	// Unpause clears the credential's pause and reports whether one held.
+	// A non-nil want is the end the caller expects the pause to have, zero
+	// for none; a pause that ends elsewhere is an error and stays.
+	Unpause(authID string, want *time.Time, now time.Time) (bool, error)
 }
 
 // Ceiler is what a Source implements to take the page's ceilings. A Source
@@ -125,8 +142,10 @@ type Ceiler interface {
 	SetCeiling(authID, window string, level float64, span string, want *time.Time, now time.Time) (model.Ceiling, error)
 	// ClearCeiling clears the level on window of the credential's ceiling,
 	// keeps the levels on its other windows, drops the ceiling once none is
-	// left, and reports whether that window had a level.
-	ClearCeiling(authID, window string, now time.Time) bool
+	// left, and reports whether that window had a level. A non-nil want is
+	// the end the caller expects that level to have, zero for none; a level
+	// that ends elsewhere is an error and stays.
+	ClearCeiling(authID, window string, want *time.Time, now time.Time) (bool, error)
 }
 
 // Claimer is what a Source implements to use a seat's limit resets from the
@@ -189,6 +208,8 @@ func newHandler(src Source, key func() []byte) http.Handler {
 			serveBoost(w, r, src, key())
 		case "/api/ceiling":
 			serveCeiling(w, r, src, key())
+		case "/api/pause":
+			servePause(w, r, src, key())
 		case "/api/reset":
 			serveReset(w, r, src, key())
 		case "/api/seats":
@@ -299,8 +320,9 @@ var ceilingWindowError = "window must be five_hour, seven_day or weekly_scoped:<
 // the request names by its published id:
 // ?seat=<id>&window=<model.CeilingKey>&level=<whole percent>, where level off
 // clears that window's level, and a level may add &span=<boost span> for how
-// long it lasts and &until=<RFC 3339 instant>|none for the end the caller
-// expects it to have: a level that would end elsewhere is refused with 409.
+// long it lasts. Either may add &until=<RFC 3339 instant>|none for the end
+// the caller expects the level to have, or, with level off, the level in
+// force: a level that ends elsewhere is refused with 409.
 // It answers the seat's ceiling with the seat named the same way, and null
 // once the seat has no level left.
 func serveCeiling(w http.ResponseWriter, r *http.Request, src Source, key []byte) {
@@ -330,11 +352,18 @@ func serveCeiling(w http.ResponseWriter, r *http.Request, src Source, key []byte
 	}
 	raw := q.Get("level")
 	if raw == "off" {
-		if q.Has("span") || q.Has("until") {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "level off takes no span or until"})
+		if q.Has("span") {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "level off takes no span"})
 			return
 		}
-		c.ClearCeiling(authID, window, now)
+		want, ok := parseUntil(w, q)
+		if !ok {
+			return
+		}
+		if _, err := c.ClearCeiling(authID, window, want, now); err != nil {
+			writeSettingError(w, err)
+			return
+		}
 		var ceiling *model.Ceiling
 		if current, ok := ceilingOf(src, authID, now); ok {
 			current.AuthID = seat
@@ -349,26 +378,13 @@ func serveCeiling(w http.ResponseWriter, r *http.Request, src Source, key []byte
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("level must be a whole percent from %.0f to %.0f, or off", model.CeilingMin*100, model.CeilingMax*100)})
 		return
 	}
-	var want *time.Time
-	switch u := q.Get("until"); {
-	case !q.Has("until"):
-	case u == "none":
-		want = &time.Time{}
-	default:
-		t, err := time.Parse(time.RFC3339, u)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "until must be an RFC 3339 instant or none"})
-			return
-		}
-		want = &t
+	want, ok := parseUntil(w, q)
+	if !ok {
+		return
 	}
 	ceiling, err := c.SetCeiling(authID, window, level, q.Get("span"), want, now)
 	if err != nil {
-		code := http.StatusBadRequest
-		if errors.Is(err, model.ErrCeilingEndChanged) {
-			code = http.StatusConflict
-		}
-		writeJSON(w, code, map[string]string{"error": err.Error()})
+		writeSettingError(w, err)
 		return
 	}
 	ceiling.AuthID = seat
@@ -386,40 +402,118 @@ func ceilingOf(src Source, authID string, now time.Time) (model.Ceiling, bool) {
 }
 
 // serveBoost sets or clears a boost on the seat the request names by its
-// published id: ?seat=<id>&span=<span>, where span off clears it. It answers
-// the seat's boost with the seat named the same way, and null once cleared.
+// published id: ?seat=<id>&span=<span>, where span off clears it, and with
+// span off &until=<RFC 3339>|none for the end the caller expects the boost in
+// force to have, refused with 409 when it ends elsewhere. It answers the
+// seat's boost with the seat named the same way, and null once cleared.
 func serveBoost(w http.ResponseWriter, r *http.Request, src Source, key []byte) {
+	b, ok := src.(Booster)
+	serveSpan(w, r, src, key, "boost", ok, false, func(authID, span string, _ *time.Time, now time.Time) (any, error) {
+		boost, err := b.Boost(authID, span, now)
+		boost.AuthID = r.URL.Query().Get("seat")
+		return boost, err
+	}, func(authID string, want *time.Time, now time.Time) error {
+		_, err := b.Unboost(authID, want, now)
+		return err
+	})
+}
+
+// servePause sets or clears a pause on the seat the request names by its
+// published id: ?seat=<id>&span=<span>, where span off clears it, and
+// &until=<RFC 3339>|none for the end the caller expects the pause to have,
+// or with span off the pause in force, refused with 409 when it ends
+// elsewhere. It answers the seat's pause with the seat named the same way,
+// and null once cleared.
+func servePause(w http.ResponseWriter, r *http.Request, src Source, key []byte) {
+	p, ok := src.(Pauser)
+	serveSpan(w, r, src, key, "pause", ok, true, func(authID, span string, want *time.Time, now time.Time) (any, error) {
+		pause, err := p.Pause(authID, span, want, now)
+		pause.AuthID = r.URL.Query().Get("seat")
+		return pause, err
+	}, func(authID string, want *time.Time, now time.Time) error {
+		_, err := p.Unpause(authID, want, now)
+		return err
+	})
+}
+
+// serveSpan is the route a span setting shares, named name in its answer:
+// a POST of ?seat=<published id>&span=<span>, span off clearing it, answered
+// 501 when the Source takes none (ok false). An until beside span off is
+// passed to clear as the end the caller expects the setting in force to
+// have; beside a span it is passed to set as the end the caller expects the
+// setting to take where ends is set, and refused elsewhere.
+func serveSpan(w http.ResponseWriter, r *http.Request, src Source, key []byte, name string, ok, ends bool,
+	set func(authID, span string, want *time.Time, now time.Time) (any, error), clear func(authID string, want *time.Time, now time.Time) error) {
 	if r.Method != http.MethodPost {
 		setCommonHeaders(w)
 		w.Header().Set("Allow", "POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	b, ok := src.(Booster)
 	if !ok {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this build takes no boosts"})
+		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "this build takes no " + name + "s"})
 		return
 	}
 	now := time.Now()
-	seat := r.URL.Query().Get("seat")
+	q := r.URL.Query()
+	seat := q.Get("seat")
 	authID := seatOf(src, key, seat, now)
 	if authID == "" {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no such seat"})
 		return
 	}
-	span := r.URL.Query().Get("span")
-	if span == "off" {
-		b.Unboost(authID, now)
-		writeJSON(w, http.StatusOK, map[string]any{"seat": seat, "boost": nil})
+	off := q.Get("span") == "off"
+	if q.Has("until") && !ends && !off {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "a " + name + " span takes no until"})
 		return
 	}
-	boost, err := b.Boost(authID, span, now)
+	want, ok := parseUntil(w, q)
+	if !ok {
+		return
+	}
+	if off {
+		if err := clear(authID, want, now); err != nil {
+			writeSettingError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"seat": seat, name: nil})
+		return
+	}
+	v, err := set(authID, q.Get("span"), want, now)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		writeSettingError(w, err)
 		return
 	}
-	boost.AuthID = seat
-	writeJSON(w, http.StatusOK, map[string]any{"seat": seat, "boost": boost})
+	writeJSON(w, http.StatusOK, map[string]any{"seat": seat, name: v})
+}
+
+// writeSettingError answers a refused setting write: 409 for one whose
+// expected end no longer holds, 400 for any other.
+func writeSettingError(w http.ResponseWriter, err error) {
+	code := http.StatusBadRequest
+	if errors.Is(err, model.ErrCeilingEndChanged) || errors.Is(err, model.ErrPauseEndChanged) || errors.Is(err, model.ErrBoostEndChanged) {
+		code = http.StatusConflict
+	}
+	writeJSON(w, code, map[string]string{"error": err.Error()})
+}
+
+// parseUntil reads q's until, the end a write expects: nil when q has none,
+// zero for none, else the RFC 3339 instant. It answers 400 itself, and
+// reports false, for any other value.
+func parseUntil(w http.ResponseWriter, q url.Values) (*time.Time, bool) {
+	switch u := q.Get("until"); {
+	case !q.Has("until"):
+		return nil, true
+	case u == "none":
+		return &time.Time{}, true
+	default:
+		t, err := time.Parse(time.RFC3339, u)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "until must be an RFC 3339 instant or none"})
+			return nil, false
+		}
+		return &t, true
+	}
 }
 
 // seatOf is the credential id of the seat the page names by its published id,
@@ -592,6 +686,11 @@ func reduceForPage(st model.Status, key []byte) model.Status {
 			ceiling := *a.Ceiling
 			ceiling.AuthID = a.AuthID
 			a.Ceiling = &ceiling
+		}
+		if a.Pause != nil {
+			pause := *a.Pause
+			pause.AuthID = a.AuthID
+			a.Pause = &pause
 		}
 		auths[i] = a
 	}

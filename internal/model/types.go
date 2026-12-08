@@ -461,6 +461,9 @@ const (
 	// ceiling an operator set on it: the plugin treats the window as full
 	// although the provider would still serve it.
 	ReasonCeiling = "at-ceiling"
+	// ReasonPaused marks a credential an operator paused: the plugin sends
+	// it nothing while the pause lasts, whatever its windows read.
+	ReasonPaused = "paused"
 	// ReasonFetchFailed marks a credential whose usage read has never
 	// succeeded, so nothing is known about its caps. It is distinct from
 	// ReasonNoWindow, which says the caps were read and none of them applies.
@@ -622,11 +625,13 @@ type AuthStatus struct {
 	BoostsEnded []BoostSpan `json:"boosts_ended,omitempty"`
 	// Ceiling is the operator's ceiling on the credential; nil when none.
 	Ceiling *Ceiling `json:"ceiling,omitempty"`
+	// Pause is the operator's live pause on the credential; nil when none.
+	Pause *Pause `json:"pause,omitempty"`
 }
 
 // Ceiling bounds, as fractions of a window.
 const (
-	CeilingMin = 0.10
+	CeilingMin = 0.01
 	CeilingMax = 0.99
 )
 
@@ -661,8 +666,19 @@ type CeilingLevel struct {
 // ErrCeilingEndChanged is the error a ceiling write that names the end it
 // expects returns when the level would end elsewhere: the level it keeps the
 // end of has ended or changed, or the window's reset has moved, since the
-// writer read it.
+// writer read it. A clear that names the end it expects returns it when the
+// level in force ends elsewhere.
 var ErrCeilingEndChanged = errors.New("the level's end has changed since it was read")
+
+// ErrPauseEndChanged is the error a pause write that names the end it expects
+// returns when the pause would end elsewhere: the reset it lasts until has
+// moved, or is no longer read, since the writer read it. A clear that names
+// the end it expects returns it when the pause in force ends elsewhere.
+var ErrPauseEndChanged = errors.New("the pause's end has changed since it was read")
+
+// ErrBoostEndChanged is the error a boost clear that names the end it
+// expects returns when the boost in force ends elsewhere.
+var ErrBoostEndChanged = errors.New("the boost's end has changed since it was read")
 
 // CeilingEndTolerance is how far a level's end may lie from the end a writer
 // expects and still count as that end: readings name a window's reset to
@@ -818,6 +834,23 @@ type Boost struct {
 // Active reports whether the boost holds at now.
 func (b Boost) Active(now time.Time) bool {
 	return b.Until.IsZero() || now.Before(b.Until)
+}
+
+// Pause is an operator's hold on one credential while it lasts: the plugin
+// starts no conversation there, moves the conversations bound to it, and
+// declines with it excluded when no other seat is left, whatever its windows
+// read. It takes the boost spans.
+type Pause struct {
+	AuthID string    `json:"auth_id"`
+	Span   string    `json:"span"`
+	SetAt  time.Time `json:"set_at"`
+	// Until is when the pause ends; zero for one that lasts until cleared.
+	Until time.Time `json:"until"`
+}
+
+// Active reports whether the pause holds at now.
+func (p Pause) Active(now time.Time) bool {
+	return p.Until.IsZero() || now.Before(p.Until)
 }
 
 // How a boost ended.

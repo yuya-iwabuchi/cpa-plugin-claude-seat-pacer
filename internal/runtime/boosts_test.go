@@ -119,10 +119,10 @@ func TestBoostEnds(t *testing.T) {
 	if _, err := tp.Boost("seat-a", model.BoostFourHours, set.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if !tp.Unboost("seat-a", set.Add(2*time.Hour)) {
+	if !didClear(tp.Unboost("seat-a", nil, set.Add(2*time.Hour))) {
 		t.Fatal("Unboost reported no boost on seat-a")
 	}
-	if tp.Unboost("seat-a", set.Add(2*time.Hour)) {
+	if didClear(tp.Unboost("seat-a", nil, set.Add(2*time.Hour))) {
 		t.Error("Unboost reported a boost on seat-a after clearing it")
 	}
 	want := []model.BoostSpan{ranOut,
@@ -147,7 +147,7 @@ func TestEndedBoostsAreBounded(t *testing.T) {
 	if _, err := tp.Boost("seat-a", model.BoostFourHours, testNow); err != nil {
 		t.Fatal(err)
 	}
-	tp.Unboost("seat-a", testNow)
+	tp.Unboost("seat-a", nil, testNow)
 	if _, ended := tp.boosts.seat("seat-a", testNow); len(ended) != 0 {
 		t.Fatalf("ended boosts = %+v, want none: every boost ended where it was set", ended)
 	}
@@ -194,7 +194,7 @@ func TestBoostsSurviveAReload(t *testing.T) {
 		t.Errorf("the next build's ended boosts on seat-b = %+v, want the hour that ran out", ended)
 	}
 
-	next.Unboost("seat-a", testNow.Add(time.Hour))
+	next.Unboost("seat-a", nil, testNow.Add(time.Hour))
 	again := seededPlugin(t, tp.opts.HistoryFile, testConfigYAML)
 	if live := again.boosts.live(testNow); len(live) != 0 {
 		t.Errorf("live boosts after clearing seat-a = %+v, want none", live)
@@ -231,7 +231,7 @@ func TestConfigureKeepsAnUnsavedBoostTable(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
-	tp.Unboost("seat-a", testNow)
+	tp.Unboost("seat-a", nil, testNow)
 	if _, err := tp.Boost("seat-session-only", model.BoostHour, testNow); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestReusedBuildTakesANewerBoostsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	a.Unboost("seat-a", testNow)
+	a.Unboost("seat-a", nil, testNow)
 	a.Call(MethodPluginQuiesce, nil)
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -286,7 +286,7 @@ func TestReusedBuildTakesANewerBoostsFile(t *testing.T) {
 	if _, err := b.Boost("seat-session-only", model.BoostUntilCleared, testNow); err != nil {
 		t.Fatal(err)
 	}
-	b.Unboost("seat-b", testNow)
+	b.Unboost("seat-b", nil, testNow)
 	b.Call(MethodPluginQuiesce, nil)
 
 	a.register(t, MethodPluginRegister, testConfigYAML)
@@ -335,7 +335,7 @@ func TestAFailedBoostSaveIsRetried(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-			tp.Unboost("seat-a", testNow)
+			tp.Unboost("seat-a", nil, testNow)
 			if err := os.Chmod(dir, 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -352,7 +352,7 @@ func TestAFailedBoostSaveIsRetried(t *testing.T) {
 }
 
 // The status view warns, quoting the write's error, while the boosts file
-// does not hold the boosts and ceilings in force, and stops once a retry
+// does not hold the boosts, pauses and ceilings in force, and stops once a retry
 // saves them.
 func TestStatusWarnsWhileTheBoostsAreUnsaved(t *testing.T) {
 	if os.Geteuid() == 0 {

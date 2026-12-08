@@ -45,6 +45,9 @@ type pickInput struct {
 	// ceilings is the operator's ceilings by credential id, read once per
 	// pick.
 	ceilings map[string]model.Ceiling
+	// paused is the operator's live pauses by credential id, read once per
+	// pick.
+	paused map[string]model.Pause
 }
 
 func (in pickInput) isCandidate(authID string) bool {
@@ -67,7 +70,7 @@ func (in pickInput) scoreOf(authID string) model.Score {
 
 // hasAlternativeHome reports whether some candidate other than authID is
 // worth moving to: one the pace curve rates eligible, or one whose state
-// leaves open that it can serve. A candidate at its ceiling is never one.
+// leaves open that it can serve. A held candidate is never one.
 //
 // Only a reading that says the provider will not serve rules a candidate out —
 // a refusal, or a window it reports as full — because moving to either buys
@@ -80,7 +83,7 @@ func (in pickInput) scoreOf(authID string) model.Score {
 // discarded.
 func (in pickInput) hasAlternativeHome(authID string) bool {
 	for _, id := range in.candidates {
-		if id != authID && !in.refused(id) && !in.capped(id) {
+		if id != authID && !in.refused(id) && !in.held(id) {
 			return true
 		}
 	}
@@ -92,6 +95,13 @@ func (in pickInput) hasAlternativeHome(authID string) bool {
 func (in pickInput) refused(authID string) bool {
 	reason := in.scoreOf(authID).Reason
 	return reason == model.ReasonRejected || reason == model.ReasonSpent
+}
+
+// held reports whether the operator holds a candidate off this pick: it is
+// paused, or at its ceiling.
+func (in pickInput) held(authID string) bool {
+	_, paused := in.paused[authID]
+	return paused || in.capped(authID)
 }
 
 // capped reports whether a candidate's latest reading, however old, shows a
@@ -108,24 +118,24 @@ func (in pickInput) capped(authID string) bool {
 	return ok && c.Reached(snap.Windows, model.FamilyOf(in.req.Model), in.now)
 }
 
-// cappedCandidates lists the candidates at their ceiling, in the order the
-// host offered them; nil when there are none.
-func (in pickInput) cappedCandidates() []string {
+// heldCandidates lists the held candidates, in the order the host offered
+// them; nil when there are none.
+func (in pickInput) heldCandidates() []string {
 	var out []string
 	for _, id := range in.candidates {
-		if in.capped(id) {
+		if in.held(id) {
 			out = append(out, id)
 		}
 	}
 	return out
 }
 
-// cappedBeyond lists, by id, the seats with a ceiling that the host did not
-// offer this pick and whose latest reading, however old, stands at their
-// ceiling for the requested model. A pinned request is offered its one
-// credential alone, so it names none.
-func (p *Plugin) cappedBeyond(in pickInput) []string {
-	if in.pinned || len(in.ceilings) == 0 {
+// heldBeyond lists, by id, the seats the host did not offer this pick that
+// are paused, or whose latest reading, however old, stands at their ceiling
+// for the requested model. A pinned request is offered its one credential
+// alone, so it names none.
+func (p *Plugin) heldBeyond(in pickInput) []string {
+	if in.pinned || len(in.ceilings) == 0 && len(in.paused) == 0 {
 		return nil
 	}
 	offered := make(map[string]bool, len(in.candidates)+1)
@@ -134,9 +144,20 @@ func (p *Plugin) cappedBeyond(in pickInput) []string {
 	}
 	offered[in.retryOf] = true
 	family := model.FamilyOf(in.req.Model)
+	ids := make(map[string]struct{}, len(in.ceilings)+len(in.paused))
+	for id := range in.ceilings {
+		ids[id] = struct{}{}
+	}
+	for id := range in.paused {
+		ids[id] = struct{}{}
+	}
 	var out []string
-	for _, id := range slices.Sorted(maps.Keys(in.ceilings)) {
+	for _, id := range slices.Sorted(maps.Keys(ids)) {
 		if offered[id] {
+			continue
+		}
+		if _, ok := in.paused[id]; ok {
+			out = append(out, id)
 			continue
 		}
 		if snap, ok := p.quota.Get(id); ok && in.ceilings[id].Reached(snap.Windows, family, in.now) {
@@ -146,17 +167,31 @@ func (p *Plugin) cappedBeyond(in pickInput) []string {
 	return out
 }
 
-// ceilingNote names how many seats the pick passed over at their ceiling;
-// empty when none.
-func ceilingNote(capped []string) string {
-	switch len(capped) {
-	case 0:
-		return ""
-	case 1:
-		return "1 seat at its ceiling excluded"
-	default:
-		return fmt.Sprintf("%d seats at their ceiling excluded", len(capped))
+// heldNote names how many seats the pick passed over paused and how many at
+// their ceiling; empty when none.
+func (in pickInput) heldNote(held []string) string {
+	paused := 0
+	for _, id := range held {
+		if _, ok := in.paused[id]; ok {
+			paused++
+		}
 	}
+	note := ""
+	switch paused {
+	case 0:
+	case 1:
+		note = "1 paused seat excluded"
+	default:
+		note = fmt.Sprintf("%d paused seats excluded", paused)
+	}
+	switch capped := len(held) - paused; capped {
+	case 0:
+	case 1:
+		note = joinNotes(note, "1 seat at its ceiling excluded")
+	default:
+		note = joinNotes(note, fmt.Sprintf("%d seats at their ceiling excluded", capped))
+	}
+	return note
 }
 
 // pick is the routing decision. It performs in-memory reads only: the host
@@ -169,22 +204,24 @@ func ceilingNote(capped []string) string {
 //     provider is on the route, the model is not governed, no candidate
 //     remains, or there is neither a session key nor a usable snapshot.
 //  2. With a session key and affinity on: the session's own binding is
-//     honoured when its credential is a candidate, is below its ceiling, and
-//     its snapshot shows no window the provider already rejected for this
-//     model. A binding that fails any of these fails over to the cold pick,
-//     except that a rejected binding stands when no other candidate below its
-//     ceiling can take the model. A subagent with no live binding of its own
-//     inherits its parent's credential under those same three conditions.
+//     honoured when its credential is a candidate, is neither paused nor at
+//     its ceiling, and its snapshot shows no window the provider already
+//     rejected for this model. A binding that fails any of these fails over
+//     to the cold pick, except that a rejected binding stands when no other
+//     candidate the operator leaves free can take the model. A subagent with
+//     no live binding of its own inherits its parent's credential under
+//     those same three conditions.
 //  3. Cold pick: pace.Rank over the candidates with stale snapshots and
-//     seats at their ceiling marked ineligible; the pace winner takes the
-//     session. When nothing is eligible but a session key exists, the
-//     candidate below its ceiling with the fewest live bindings takes it,
-//     preferring one the provider has neither refused nor reported full and
-//     breaking ties on the lowest id, so the conversation still gets one
-//     stable home. When every candidate is at its ceiling, the pick declines.
+//     paused seats and seats at their ceiling marked ineligible; the pace
+//     winner takes the session. When nothing is eligible but a session key
+//     exists, the candidate neither paused nor at its ceiling with the
+//     fewest live bindings takes it, preferring one the provider has neither
+//     refused nor reported full and breaking ties on the lowest id, so the
+//     conversation still gets one stable home. When every candidate is
+//     paused or at its ceiling, the pick declines.
 //
-// A seat at its ceiling is never chosen. Every decline made once the
-// candidates are known names the candidates at their ceiling in
+// A paused seat, or one at its ceiling, is never chosen. Every decline made
+// once the candidates are known names those candidates in
 // ExcludeCandidates, so a host that reads the field passes over them rather
 // than choosing one itself, and promotes the next priority tier once the top
 // one is excluded.
@@ -228,6 +265,7 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 	}
 
 	in.ceilings = p.boosts.ceilingTable(now)
+	in.paused = p.boosts.pauseTable(now)
 	in.snaps = make(map[string]model.AuthSnapshot, len(in.candidates))
 	usable := false
 	for _, id := range in.candidates {
@@ -244,6 +282,10 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 		return decline("no session key and no usable quota reading")
 	}
 	in.scores = pace.RankWithStaleness(cfg, in.snaps, in.candidates, req.Model, now)
+	pace.ApplyPauses(in.scores, func(id string) bool {
+		_, ok := in.paused[id]
+		return ok
+	})
 	pace.ApplyCeilings(in.scores, in.snaps, req.Model, now, func(id string) (model.Ceiling, bool) {
 		c, ok := in.ceilings[id]
 		return c, ok
@@ -280,8 +322,12 @@ func (p *Plugin) pickByAffinity(in pickInput) (SchedulerPickResponse, bool) {
 		}
 		return p.pickCold(in, bound.AuthID, note), true
 	}
-	// An operator's ceiling holds whatever the move costs: the binding moves,
-	// or the pick declines when no seat below its ceiling is offered.
+	// An operator's pause or ceiling holds whatever the move costs: the
+	// binding moves, or the pick declines when no seat it leaves free is
+	// offered.
+	if _, ok := in.paused[bound.AuthID]; ok {
+		return p.pickCold(in, bound.AuthID, "bound seat is paused"), true
+	}
 	if in.capped(bound.AuthID) {
 		return p.pickCold(in, bound.AuthID, "bound seat reached its ceiling"), true
 	}
@@ -337,9 +383,9 @@ func (p *Plugin) pickByParent(in pickInput) (SchedulerPickResponse, bool) {
 	}
 	bindings := p.bindingStore()
 	parent, ok := bindings.Lookup(in.provider, in.req.Model, id.ParentKey, in.now)
-	// A credential the provider has already rejected, or one at its ceiling,
-	// is no better a home for the child than for the parent.
-	if !ok || !in.isCandidate(parent.AuthID) || blockedFor(in.snaps[parent.AuthID], in.req.Model) || in.capped(parent.AuthID) {
+	// A credential the provider has already rejected, or one the operator
+	// holds, is no better a home for the child than for the parent.
+	if !ok || !in.isCandidate(parent.AuthID) || blockedFor(in.snaps[parent.AuthID], in.req.Model) || in.held(parent.AuthID) {
 		return SchedulerPickResponse{}, false
 	}
 	if !in.pinned {
@@ -368,11 +414,11 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 		}
 		chosen = in.leastBound(p.bindingStore().CountByAuth(in.now))
 		if chosen == "" {
-			return p.declineWithScores(in, joinNotes(note, "every seat offered is at its ceiling"))
+			return p.declineWithScores(in, joinNotes(note, "every seat offered is paused or at its ceiling"))
 		}
 		note = joinNotes(note, "no eligible candidate; the seat with the fewest live conversations takes it")
 	}
-	note = joinNotes(note, ceilingNote(in.cappedCandidates()))
+	note = joinNotes(note, in.heldNote(in.heldCandidates()))
 
 	d := model.Decision{ChosenAuthID: chosen, Kind: model.DecisionColdPick, Note: note, Scores: in.scores}
 	if previous != "" && !in.pinned {
@@ -391,23 +437,23 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 }
 
 // declineWithScores records a decline with whatever scores the pick has
-// reached and answers the host with the seats at their ceiling excluded: the
-// candidates, then the seats the host did not offer, such as those on a lower
-// priority tier, which the host goes on to offer its own selector once this
-// plugin declines.
+// reached and answers the host with the held seats excluded: the candidates,
+// then the seats the host did not offer, such as those on a lower priority
+// tier, which the host goes on to offer its own selector once this plugin
+// declines.
 func (p *Plugin) declineWithScores(in pickInput, note string) SchedulerPickResponse {
-	capped := append(in.cappedCandidates(), p.cappedBeyond(in)...)
+	held := append(in.heldCandidates(), p.heldBeyond(in)...)
 	p.record(model.Decision{
 		At:         in.now,
 		SessionKey: in.identity.Key,
 		Model:      in.req.Model,
 		Provider:   in.provider,
 		Kind:       model.DecisionDeclined,
-		Note:       joinNotes(note, ceilingNote(capped)),
+		Note:       joinNotes(note, in.heldNote(held)),
 		Scores:     in.scores,
 		Subagent:   in.identity.Subagent,
 	})
-	return SchedulerPickResponse{Handled: false, ExcludeCandidates: capped}
+	return SchedulerPickResponse{Handled: false, ExcludeCandidates: held}
 }
 
 // decide fills the request-derived fields of a decision, records it and
@@ -460,14 +506,14 @@ func blockedFor(snap model.AuthSnapshot, modelID string) bool {
 }
 
 // leastBound picks the fallback home when no candidate is eligible, among the
-// candidates below their ceiling; empty when there are none. A candidate
+// candidates the operator does not hold; empty when there are none. A candidate
 // whose state leaves open that it can serve goes before one the provider
 // refused or reports as full, as in hasAlternativeHome; then the fewest live
 // bindings; then the lowest id, so repeated calls on the same state agree.
 func (in pickInput) leastBound(counts map[string]int) string {
 	ids := make([]string, 0, len(in.candidates))
 	for _, id := range in.candidates {
-		if !in.capped(id) {
+		if !in.held(id) {
 			ids = append(ids, id)
 		}
 	}

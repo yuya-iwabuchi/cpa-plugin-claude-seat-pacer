@@ -101,6 +101,10 @@ var _ web.SpendRater = (*runtime.Plugin)(nil)
 // assertion that would otherwise fail in silence, answering every boost 501.
 var _ web.Booster = (*runtime.Plugin)(nil)
 
+// The pause route sets a pause only on a Source that takes one, through a type
+// assertion that would otherwise fail in silence, answering every pause 501.
+var _ web.Pauser = (*runtime.Plugin)(nil)
+
 // The ceiling route sets a ceiling only on a Source that takes one, through a
 // type assertion that would otherwise fail in silence, answering every
 // ceiling 501.
