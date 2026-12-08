@@ -3,7 +3,9 @@ package runtime
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -293,6 +295,34 @@ func TestPollClearsAStaleHostCooldownOnce(t *testing.T) {
 	}
 	if w := holdWarnings(tp, testNow); len(w) != 0 {
 		t.Errorf("warnings = %v, want none once the host cleared the cooldown", w)
+	}
+}
+
+// TestOnlyACooledSeatReadsItsSpans covers the poll's cooldown check: a
+// seat the host is not cooling reads no refusal spans, and the cooled one still
+// settles as findStaleHold finds it.
+func TestOnlyACooledSeatReadsItsSpans(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	staleHoldFixture(t, tp)
+	var mu sync.Mutex
+	exports := make(map[string]int)
+	tp.seatSpans = func(id string, now time.Time) []model.WindowHistory {
+		mu.Lock()
+		exports[id]++
+		mu.Unlock()
+		return tp.quota.Spans(id, now)
+	}
+
+	if err := tp.refresh(context.Background()); err != nil {
+		t.Fatalf("refresh: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := map[string]int{"claude-a.json": 1}; !maps.Equal(exports, want) {
+		t.Errorf("history exports = %v, want %v", exports, want)
+	}
+	if n := tp.host.count(MethodHostRoutingResetCooldown); n != 1 {
+		t.Errorf("reset_cooldown called %d times, want once for the cooled seat", n)
 	}
 }
 

@@ -149,6 +149,16 @@ type Previewer interface {
 	Preview(now time.Time, modelID string, pace model.PaceConfig) model.Status
 }
 
+// Scorer is what a Source implements to score a request family without
+// building a whole status. A Source that does not implement it has each
+// family the page asks for build one.
+type Scorer interface {
+	// Scores is Status for modelID at now as far as a caller may read it:
+	// Config.Pace, and each row's AuthID and Score, which equal Status's.
+	// Every other field may be left out.
+	Scores(now time.Time, modelID string) model.Status
+}
+
 // SeatLister is what a Source implements to name the credentials its status
 // has a row for without building the status. A Source that does not
 // implement it has each write build one to find its seat.
@@ -267,10 +277,15 @@ func serveStatus(w http.ResponseWriter, r *http.Request, src Source, key []byte)
 		return src.Status(now, modelID)
 	}
 
+	scoresFor := statusFor
+	if sc, ok := src.(Scorer); ok && !previewing {
+		scoresFor = func(modelID string) model.Status { return sc.Scores(now, modelID) }
+	}
+
 	full := statusFor(q.Get("model"))
 	families := make([]pageFamily, 0, len(q["family"]))
 	for _, m := range familyModels(q["family"], full.Model) {
-		families = append(families, familyScores(m, statusFor(m), key))
+		families = append(families, familyScores(m, scoresFor(m), key))
 	}
 	status := reducePageStatus(full, key, q.Get("have_history"), q.Get("decisions_after"), q.Get("decisions_held"))
 	status.Families = families

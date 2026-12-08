@@ -32,6 +32,61 @@ func (s *familySource) Status(_ time.Time, modelID string) model.Status {
 	return st
 }
 
+// scoringSource is a familySource that also scores a family without a whole
+// status, recording each model it scored that way.
+type scoringSource struct {
+	familySource
+	scored []string
+}
+
+func (s *scoringSource) Scores(now time.Time, modelID string) model.Status {
+	s.scored = append(s.scored, modelID)
+	st := s.familySource.Status(now, modelID)
+	s.familySource.asked = s.familySource.asked[:len(s.familySource.asked)-1]
+	st.Decisions, st.Bindings = nil, nil
+	for i := range st.Auths {
+		st.Auths[i].History = nil
+	}
+	return st
+}
+
+// previewScoringSource is a scoringSource that can preview drafts too.
+type previewScoringSource struct {
+	scoringSource
+}
+
+func (s *previewScoringSource) Preview(now time.Time, modelID string, draft model.PaceConfig) model.Status {
+	st := s.familySource.Status(now, modelID)
+	st.Config.Pace = draft
+	return st
+}
+
+// TestPageStatusScoresFamiliesWithoutAWholeStatus covers a Source that
+// scores a family on its own: the page's own model gets the whole status,
+// every other family only its scores, with the same scores a whole status
+// gives; a preview scores every family against the draft through Preview.
+func TestPageStatusScoresFamiliesWithoutAWholeStatus(t *testing.T) {
+	plain := pageFixture()
+	want, _ := pageGet(t, plain, url.Values{"model": {"claude-standard"}, "family": {"claude-fable-5-2"}})
+
+	src := &scoringSource{familySource: *pageFixture()}
+	got, _ := pageGet(t, src, url.Values{"model": {"claude-standard"}, "family": {"claude-fable-5-2"}})
+	if len(src.asked) != 1 || src.asked[0] != "claude-standard" || len(src.scored) != 1 || src.scored[0] != "claude-fable-5-2" {
+		t.Errorf("whole statuses for %v and scores for %v, want claude-standard and claude-fable-5-2", src.asked, src.scored)
+	}
+	g, _ := json.Marshal(got.Families)
+	w, _ := json.Marshal(want.Families)
+	if string(g) != string(w) {
+		t.Errorf("families = %s, want %s", g, w)
+	}
+
+	preview := &previewScoringSource{scoringSource{familySource: *pageFixture()}}
+	pageGet(t, preview, url.Values{"model": {"claude-standard"}, "family": {"claude-fable-5-2"}, "preview": {`{"shape":"linear"}`}})
+	if len(preview.scored) != 0 {
+		t.Errorf("a preview scored %v without the draft", preview.scored)
+	}
+}
+
 func historyAt(start time.Time, utils ...float64) []model.WindowHistory {
 	samples := make([]model.Sample, len(utils))
 	for i, u := range utils {

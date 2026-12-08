@@ -270,9 +270,20 @@ disable-cooling: %t
 // body.
 func (h *liveHost) post(t *testing.T, body string) (int, []byte) {
 	t.Helper()
+	return h.postWith(t, body, nil)
+}
+
+// postWith is post with extra request headers.
+func (h *liveHost) postWith(t *testing.T, body string, headers http.Header) (int, []byte) {
+	t.Helper()
 	request, err := http.NewRequest(http.MethodPost, h.baseURL+"/v1/messages", strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
+	}
+	for name, values := range headers {
+		for _, v := range values {
+			request.Header.Add(name, v)
+		}
 	}
 	request.Header.Set("Authorization", "Bearer "+h.apiKey)
 	request.Header.Set("Anthropic-Version", "2023-06-01")
@@ -340,7 +351,14 @@ func (a hostAPI) status() model.Status {
 // the host's status code.
 func (a hostAPI) send(modelName, session string) int {
 	a.t.Helper()
-	code, raw := a.host.post(a.t, fmt.Sprintf(`{"model":%q,"max_tokens":16,"metadata":{"user_id":"user_e2e_account_e2e_session_%s"},"messages":[{"role":"user","content":"ping"}]}`, modelName, session))
+	return a.sendWith(modelName, session, nil)
+}
+
+// sendWith is send with extra request headers; session is the one the
+// body's metadata.user_id names.
+func (a hostAPI) sendWith(modelName, session string, headers http.Header) int {
+	a.t.Helper()
+	code, raw := a.host.postWith(a.t, fmt.Sprintf(`{"model":%q,"max_tokens":16,"metadata":{"user_id":"user_e2e_account_e2e_session_%s"},"messages":[{"role":"user","content":"ping"}]}`, modelName, session), headers)
 	a.t.Logf("%s on %s: %d %s", session, modelName, code, truncate(raw, 200))
 	return code
 }

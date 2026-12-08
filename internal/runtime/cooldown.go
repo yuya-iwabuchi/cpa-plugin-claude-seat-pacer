@@ -129,7 +129,7 @@ func explains(history []model.WindowHistory, c model.Lock, until time.Time) bool
 // lifts that family's cooldown too, but the pick sends the family nowhere
 // full while another seat has room.
 func findStaleHold(entry HostAuthFileEntry, snap model.AuthSnapshot, history []model.WindowHistory, now time.Time) (staleHold, bool) {
-	if entry.Disabled || !entry.Unavailable || entry.AuthIndex == "" || !entry.NextRetryAfter.After(now) {
+	if !cooledAhead(entry, now) {
 		return staleHold{}, false
 	}
 	read := false
@@ -188,6 +188,13 @@ func findStaleHold(entry HostAuthFileEntry, snap model.AuthSnapshot, history []m
 		return staleHold{}, false
 	}
 	return staleHold{until: entry.NextRetryAfter, released: released, span: cause.From}, true
+}
+
+// cooledAhead reports whether the host lists an enabled credential, one it
+// can reset, as unavailable with a cooldown still ahead: findStaleHold's
+// first condition.
+func cooledAhead(entry HostAuthFileEntry, now time.Time) bool {
+	return !entry.Disabled && entry.Unavailable && entry.AuthIndex != "" && entry.NextRetryAfter.After(now)
 }
 
 // releaseHolds asks the host to clear each stale cooldown among the
@@ -279,10 +286,11 @@ const (
 // read, and asks the host to clear one it finds unless releaseHolds' rules
 // leave it to the operator. A hold it reports carries why it still stands.
 func (p *Plugin) settleHold(ctx context.Context, id string, entry HostAuthFileEntry, now time.Time) (staleHold, int) {
+	if !cooledAhead(entry, now) {
+		return staleHold{}, holdNone
+	}
 	snap, _ := p.quota.Get(id)
-	// One sample per window is enough: only the refusal spans are read, and
-	// History copies every one of them.
-	hold, ok := findStaleHold(entry, snap, p.quota.History(id, 1, now), now)
+	hold, ok := findStaleHold(entry, snap, p.seatSpans(id, now), now)
 	if !ok {
 		return staleHold{}, holdNone
 	}

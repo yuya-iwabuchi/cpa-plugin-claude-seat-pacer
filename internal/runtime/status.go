@@ -26,14 +26,23 @@ const defaultStatusModel = "claude-opus-5"
 // still names each seat without its account address and drops paths and URLs
 // from the warnings' text, so the page is safe to show on a screen.
 func (p *Plugin) Status(now time.Time, modelID string) model.Status {
-	return p.status(now, modelID, nil)
+	return p.status(now, modelID, nil, false)
 }
 
 // Preview is Status with every credential scored against pace in place of the
 // running pace config, which the result's Config also carries. It changes
 // nothing: the scheduler keeps scoring against the running config.
 func (p *Plugin) Preview(now time.Time, modelID string, draft model.PaceConfig) model.Status {
-	return p.status(now, modelID, &draft)
+	return p.status(now, modelID, &draft, false)
+}
+
+// Scores is Status reduced to what ranks the seats: the config, the model,
+// and every row Status returns with the score Status gives it, the row's
+// identity and host state, its snapshot, boost and ceiling. Rows carry no
+// history, bindings, cache counters or login, and the result no decisions,
+// bindings or warnings.
+func (p *Plugin) Scores(now time.Time, modelID string) model.Status {
+	return p.status(now, modelID, nil, true)
 }
 
 // SeatIDs is the credential id of every row Status returns: each credential
@@ -53,8 +62,9 @@ func (p *Plugin) SeatIDs() []string {
 	return ids
 }
 
-// status is Status, scored against draft where draft is non-nil.
-func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) model.Status {
+// status is Status, scored against draft where draft is non-nil, and Scores
+// where scoresOnly is set.
+func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, scoresOnly bool) model.Status {
 	p.mu.Lock()
 	cfg := p.config()
 	if draft != nil {
@@ -104,7 +114,10 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 	}
 
 	bindings := p.bindingStore()
-	counts := bindings.CountByAuth(now)
+	var counts map[string]int
+	if !scoresOnly {
+		counts = bindings.CountByAuth(now)
+	}
 	snapshots := make(map[string]model.AuthSnapshot)
 	for _, snap := range p.quota.All() {
 		snapshots[snap.AuthID] = snap
@@ -131,7 +144,10 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 	}
 	sort.Strings(ordered)
 
-	seatLogin := seatLogins(auths, logins, polls, now)
+	var seatLogin map[string]*model.Login
+	if !scoresOnly {
+		seatLogin = seatLogins(auths, logins, polls, now)
+	}
 	rows := make([]model.AuthStatus, 0, len(ordered))
 	for _, id := range ordered {
 		entry, listed := entries[id]
@@ -144,18 +160,20 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			Label:    snap.Label,
 			Snapshot: snap,
 			Score:    pace.ScoreWithStaleness(cfg, snap, hasSnap, id, modelID, now),
-			Bindings: counts[id],
-			Cache:    cache[id],
-			History:  p.quota.History(id, quota.HistoryPublishMax, now),
+		}
+		if !scoresOnly {
+			row.Bindings = counts[id]
+			row.Cache = cache[id]
+			row.History = p.quota.History(id, quota.HistoryPublishMax, now)
+			if row.History == nil {
+				row.History = []model.WindowHistory{}
+			}
 		}
 		if c, ok := p.boosts.ceiling(id, now); ok {
 			row.Ceiling = &c
 			scored := []model.Score{row.Score}
 			pace.ApplyCeilings(scored, snapshots, modelID, now, func(string) (model.Ceiling, bool) { return c, true })
 			row.Score = scored[0]
-		}
-		if row.History == nil {
-			row.History = []model.WindowHistory{}
 		}
 		if listed {
 			row.Label = authLabel(entry)
@@ -168,13 +186,23 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 				until := entry.NextRetryAfter
 				row.HostHeldUntil = &until
 			}
+			if scoresOnly && row.HostHeldUntil != nil {
+				// ApplyHostState reads only the refusal spans.
+				row.History = p.quota.Spans(id, now)
+			}
 			ApplyHostState(&row)
 			row.Login = seatLogin[id]
 			row.ReadThrottled = polls[id].throttled
 		}
+		if scoresOnly {
+			row.History = nil
+		}
 		row.Boost, row.BoostsEnded = p.boosts.seat(id, now)
 		row.Score.Boosted = row.Boost != nil
 		rows = append(rows, row)
+	}
+	if scoresOnly {
+		return model.Status{Now: now, Config: cfg, Model: modelID, Auths: rows}
 	}
 	expired := make(map[string]bool)
 	for _, row := range rows {
