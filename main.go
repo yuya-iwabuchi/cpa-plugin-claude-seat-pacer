@@ -111,6 +111,11 @@ var _ web.Ceiler = (*runtime.Plugin)(nil)
 // 501.
 var _ web.Claimer = (*runtime.Plugin)(nil)
 
+// The boost, ceiling and reset routes find their seat through a Source that
+// lists the seat ids, through a type assertion that would otherwise fail in
+// silence, building a whole status for every write.
+var _ web.SeatLister = (*runtime.Plugin)(nil)
+
 // The status route scores a draft only for a Source that can preview one,
 // through a type assertion that would otherwise fail in silence, answering
 // every preview with the running scores.

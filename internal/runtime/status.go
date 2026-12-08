@@ -36,6 +36,23 @@ func (p *Plugin) Preview(now time.Time, modelID string, draft model.PaceConfig) 
 	return p.status(now, modelID, &draft)
 }
 
+// SeatIDs is the credential id of every row Status returns: each credential
+// the host lists, and each one the quota store holds a reading for.
+func (p *Plugin) SeatIDs() []string {
+	p.mu.Lock()
+	ids := make([]string, 0, len(p.auths))
+	for _, entry := range p.auths {
+		ids = append(ids, authID(entry))
+	}
+	p.mu.Unlock()
+	for _, snap := range p.quota.All() {
+		if !slices.Contains(ids, snap.AuthID) {
+			ids = append(ids, snap.AuthID)
+		}
+	}
+	return ids
+}
+
 // status is Status, scored against draft where draft is non-nil.
 func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) model.Status {
 	p.mu.Lock()

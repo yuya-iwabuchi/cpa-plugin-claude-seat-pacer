@@ -274,7 +274,9 @@ and unit-testable without the host.
   with nothing defined. `TestPageCeilingMatchesTheRuntime` lifts the page's
   ceiling functions, `ceilReached` and those it calls, with only `STANDARD`,
   `CEIL_FAMILIES`, `nowMs`, `num` and `sortedWindows` defined, and holds them
-  to `model.Ceiling.Reached`.
+  to `model.Ceiling.Reached`. `TestPageMergesWhatTheRouteLeftOut` lifts
+  `heldQuery`, `mergeHeld` and `familyResults` the same way, with nothing
+  defined, and holds what they merge to the route's whole answer.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.
