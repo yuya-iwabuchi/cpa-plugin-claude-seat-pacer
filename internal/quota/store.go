@@ -546,6 +546,24 @@ func (s *Store) History(authID string, max int, now time.Time) []model.WindowHis
 	return out
 }
 
+// Spans is History reduced to what the refusal checks read, without walking
+// the samples: each window's refusal spans exactly as History publishes them,
+// and each cycle with its reset and first sample only.
+func (s *Store) Spans(authID string, now time.Time) []model.WindowHistory {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	e, ok := s.entries[authID]
+	if !ok {
+		return nil
+	}
+	out := make([]model.WindowHistory, 0, len(e.order))
+	for _, key := range e.order {
+		out = append(out, e.history[key].exportSpans(key.kind, key.scope, now))
+	}
+	return out
+}
+
 // HistoryVersion counts the changes made to the recorded histories and login
 // instants so far.
 func (s *Store) HistoryVersion() uint64 {

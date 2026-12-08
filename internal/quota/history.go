@@ -78,6 +78,10 @@ type ring struct {
 	// served is the newest admission of a request the window caps that was
 	// served, at full precision. It is never exported.
 	served time.Time
+	// coarsenAt is the instant the fine edge has to pass for compaction to
+	// coarsen another sample, as the last compaction left the ring; zero
+	// when none would.
+	coarsenAt time.Time
 }
 
 // lock is one refusal span, at second precision. end is empty while it is
@@ -154,14 +158,27 @@ func (r *ring) record(at time.Time, w model.Window) {
 // from Estimated to EstimatedUntil at the last estimated sample. An estimated
 // reading behind an observed one in the same cycle is recorded as observed:
 // the estimate is only ever a prefix.
+//
+// It compacts after a reading that grew the ring, and after one that moved
+// the fine edge past a sample the coarse tier drops.
 func (r *ring) put(at time.Time, w model.Window, estimated bool) {
-	if r.add(at, w, estimated) {
+	if r.add(at, w, estimated) || r.coarsens() {
 		r.compact()
 	}
 }
 
+// newestAt is the newest sample's instant, zero for an empty ring.
+func (r *ring) newestAt() time.Time {
+	if len(r.cycles) == 0 {
+		return time.Time{}
+	}
+	newest := r.cycles[len(r.cycles)-1].Samples
+	return newest[len(newest)-1].At
+}
+
 // add is put without the compaction, for a caller recording a run of readings
-// that compacts once at the end. It reports whether the ring changed.
+// that compacts once at the end. It reports whether the ring grew: whether it
+// appended a sample or opened a cycle.
 func (r *ring) add(at time.Time, w model.Window, estimated bool) bool {
 	if at.IsZero() || math.IsNaN(w.Utilization) || math.IsInf(w.Utilization, 0) {
 		return false
@@ -183,6 +200,9 @@ func (r *ring) add(at time.Time, w model.Window, estimated bool) bool {
 		r.cycles = append(r.cycles, model.Cycle{ResetsAt: w.ResetsAt, Samples: []model.Sample{s}, Estimated: estimated})
 		return true
 	}
+	// opened marks the cycle a confirmed clearing opens at its first fallen
+	// reading, which the current reading may then extend or not.
+	opened := false
 	switch {
 	case !cleared(r.cycles[n-1], s, estimated):
 		r.fall = nil
@@ -200,13 +220,14 @@ func (r *ring) add(at time.Time, w model.Window, estimated bool) bool {
 		r.end(r.fall.sample.At, model.LockEndCleared)
 		r.cycles = append(r.cycles, model.Cycle{ResetsAt: r.fall.resetsAt, Samples: []model.Sample{r.fall.sample}})
 		r.fall = nil
+		opened = true
 	}
 	c := &r.cycles[len(r.cycles)-1]
 	if c.ResetsAt.IsZero() {
 		c.ResetsAt = w.ResetsAt
 	}
 	if !estimated && !r.replaying && r.carriedOver(s) {
-		return false
+		return opened
 	}
 	last := &c.Samples[len(c.Samples)-1]
 	if s.Utilization < last.Utilization && !estimated && !c.SampleEstimated(*last) {
@@ -214,21 +235,23 @@ func (r *ring) add(at time.Time, w model.Window, estimated bool) bool {
 	}
 	switch {
 	case !s.At.After(last.At):
-		return false
+		return opened
 	case s.Utilization < last.Utilization:
-		return false
+		return opened
 	case c.Estimated && !estimated:
 		until := last.At
 		c.Estimated, c.EstimatedUntil = false, &until
 		c.Samples = append(c.Samples, s)
+		return true
 	case s.At.Truncate(historyFineStep).Equal(last.At.Truncate(historyFineStep)):
 		*last = s
 	case len(c.Samples) >= 2 && last.Utilization == s.Utilization && c.Samples[len(c.Samples)-2].Utilization == s.Utilization:
 		last.At = s.At
 	default:
 		c.Samples = append(c.Samples, s)
+		return true
 	}
-	return true
+	return opened
 }
 
 // rolled reports whether a reading's reset instant belongs to a later (or
@@ -323,8 +346,7 @@ func (r *ring) compact() {
 	if len(r.cycles) == 0 {
 		return
 	}
-	newest := r.cycles[len(r.cycles)-1]
-	edge := newest.Samples[len(newest.Samples)-1].At.Add(-historyFineSpan)
+	edge := r.newestAt().Add(-historyFineSpan)
 	total := 0
 	for i := range r.cycles {
 		c := &r.cycles[i]
@@ -345,6 +367,34 @@ func (r *ring) compact() {
 			c.EstimatedUntil = nil
 		}
 	}
+	r.coarsenAt = nextCoarsening(r.cycles, edge)
+}
+
+// coarsens reports whether the fine edge has passed the instant the last
+// compaction left in coarsenAt.
+func (r *ring) coarsens() bool {
+	return !r.coarsenAt.IsZero() && r.newestAt().Add(-historyFineSpan).After(r.coarsenAt)
+}
+
+// nextCoarsening is the instant the fine edge has to pass for coarsen to drop
+// another sample from cycles coarsened at edge: the earliest sample at or
+// after edge that shares its historyCoarseStep bucket with the sample before
+// it in its cycle. It is zero when there is none.
+func nextCoarsening(cycles []model.Cycle, edge time.Time) time.Time {
+	var next time.Time
+	for _, c := range cycles {
+		for i := 1; i < len(c.Samples); i++ {
+			at := c.Samples[i].At
+			if at.Before(edge) || !at.Truncate(historyCoarseStep).Equal(c.Samples[i-1].At.Truncate(historyCoarseStep)) {
+				continue
+			}
+			if next.IsZero() || at.Before(next) {
+				next = at
+			}
+			break
+		}
+	}
+	return next
 }
 
 // coarsen keeps one sample per historyCoarseStep bucket among those before
@@ -404,18 +454,39 @@ func (r *ring) export(kind model.WindowKind, scope string, max int, now time.Tim
 		}
 		out.Cycles = append(out.Cycles, model.Cycle{ResetsAt: c.ResetsAt, Samples: thin(c.Samples, step), Estimated: c.Estimated, EstimatedUntil: c.EstimatedUntil})
 	}
-	if len(r.locks) > 0 {
-		out.Locks = make([]model.Lock, len(r.locks))
-		for i, l := range r.locks {
-			if l.end == "" && !l.to.After(now) {
-				l.end = model.LockEndReset
-			}
-			out.Locks[i] = model.Lock{From: l.from.Unix(), To: l.to.Unix(), End: l.end}
-			if !l.expected.IsZero() {
-				out.Locks[i].Expected = l.expected.Unix()
-			}
+	out.Locks = r.exportLocks(now)
+	return out
+}
+
+// exportLocks copies the refusal spans as export publishes them: an ongoing
+// span whose expected reset is not after now is copied as ended there by the
+// reset. It is nil when the ring holds none.
+func (r *ring) exportLocks(now time.Time) []model.Lock {
+	if len(r.locks) == 0 {
+		return nil
+	}
+	out := make([]model.Lock, len(r.locks))
+	for i, l := range r.locks {
+		if l.end == "" && !l.to.After(now) {
+			l.end = model.LockEndReset
+		}
+		out[i] = model.Lock{From: l.from.Unix(), To: l.to.Unix(), End: l.end}
+		if !l.expected.IsZero() {
+			out[i].Expected = l.expected.Unix()
 		}
 	}
+	return out
+}
+
+// exportSpans copies what the refusal checks read: every refusal span as
+// export publishes it, and each cycle with its reset and first sample, which
+// every step export thins to keeps.
+func (r *ring) exportSpans(kind model.WindowKind, scope string, now time.Time) model.WindowHistory {
+	out := model.WindowHistory{Kind: kind, Scope: scope, Cycles: make([]model.Cycle, 0, len(r.cycles))}
+	for _, c := range r.cycles {
+		out.Cycles = append(out.Cycles, model.Cycle{ResetsAt: c.ResetsAt, Samples: thin(c.Samples[:min(1, len(c.Samples))], 0), Estimated: c.Estimated, EstimatedUntil: c.EstimatedUntil})
+	}
+	out.Locks = r.exportLocks(now)
 	return out
 }
 

@@ -2,10 +2,11 @@
 // conversation is this request part of, and which credential is that
 // conversation already pinned to.
 //
-// Identity is derived from headers first and then the request body, because
-// Claude Code carries its session id only in the body (metadata.user_id).
-// Every key is a truncated SHA-256 so nothing client-supplied is stored or
-// displayed verbatim.
+// Identity is derived from headers first and then the request body. Claude
+// Code sends its session id in the X-Claude-Code-Session-Id header on model
+// requests; the body rules serve clients that put the id only in the body,
+// as in Claude Code's metadata.user_id. Every key is a truncated SHA-256 so
+// nothing client-supplied is stored or displayed verbatim.
 package session
 
 import (
@@ -46,8 +47,7 @@ const (
 	SourceContentFallback  = "content:first-message"
 )
 
-// Claude Code's own headers. Present only when the client or a proxy in front
-// of it sets them; Claude Code proper carries the session id in the body.
+// Claude Code's own headers, which it sends on model requests.
 const (
 	headerSessionID     = "X-Claude-Code-Session-Id"
 	headerAgentID       = "X-Claude-Code-Agent-Id"
@@ -86,13 +86,8 @@ const ephemeralCacheType = "ephemeral"
 // message. Header lookups are case-insensitive. A body that is empty,
 // truncated or not JSON contributes no key.
 func Extract(headers map[string][]string, body []byte) Identity {
-	h := httpx.NewIndex(headers)
-
-	if raw, ok := fromClaudeCodeHeaders(h); ok {
-		return raw.identity()
-	}
-	if raw, ok := fromSessionHeaders(h); ok {
-		return raw.identity()
+	if id, ok := FromHeaders(headers); ok {
+		return id
 	}
 
 	var ids bodyIDs
@@ -108,6 +103,20 @@ func Extract(headers map[string][]string, body []byte) Identity {
 		return id
 	}
 	return Identity{}
+}
+
+// FromHeaders runs Extract's header rules, (a) and (b), alone. When it reports
+// an identity, Extract returns that identity for these headers whatever the
+// body holds, so a caller holding the headers before the body can stop there.
+func FromHeaders(headers map[string][]string) (Identity, bool) {
+	h := httpx.NewIndex(headers)
+	if raw, ok := fromClaudeCodeHeaders(h); ok {
+		return raw.identity(), true
+	}
+	if raw, ok := fromSessionHeaders(h); ok {
+		return raw.identity(), true
+	}
+	return Identity{}, false
 }
 
 // decode fills v from a request body and reports whether anything usable came
