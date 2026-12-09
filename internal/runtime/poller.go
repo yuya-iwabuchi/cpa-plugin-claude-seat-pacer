@@ -568,6 +568,7 @@ func (p *Plugin) pollLocked(ctx context.Context) (wait time.Duration, cutShort b
 	// page to clear it from, so it goes once two listings in a row leave the
 	// credential out, as its history does.
 	p.pruneBoosts(listed, p.now())
+	p.endBoostsAtResets(p.now())
 
 	p.mu.Lock()
 	p.listErr = ""

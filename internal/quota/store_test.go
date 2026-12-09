@@ -758,3 +758,82 @@ func TestHeadersMergedAfterAFailedFirstFetchAreAHeaderReading(t *testing.T) {
 		t.Fatalf("source after a successful fetch = %q, want %q", snap.Source, model.SourceUsageEndpoint)
 	}
 }
+
+// A window's reset is the first cycle opening at or under ResetLevel after
+// since: an early clearing once a second reading confirms it, or the window
+// rolling onto its next reset. A fall that leaves the window above
+// ResetLevel is a give-back, not a reset.
+func TestResetSince(t *testing.T) {
+	s := NewStore()
+	put := func(at time.Time, util float64, resets time.Time) {
+		s.Put(endpointSnapshot("auth-1", at, model.Window{Kind: model.WindowWeekly, Utilization: util, ResetsAt: resets, Duration: model.WeeklyDuration}))
+	}
+	resets, next := day(10, 14), day(17, 14)
+	put(testNow, 0.6, resets)
+	put(testNow.Add(2*time.Minute), 0.4, resets)
+	put(testNow.Add(4*time.Minute), 0.41, resets)
+	if at, ok := s.ResetSince("auth-1", "seven_day", testNow.Add(-time.Hour)); ok {
+		t.Errorf("give-back to 40%% read as a reset at %v", at)
+	}
+
+	put(testNow.Add(6*time.Minute), 0.01, resets)
+	if at, ok := s.ResetSince("auth-1", "seven_day", testNow.Add(-time.Hour)); ok {
+		t.Errorf("one low reading read as a reset at %v before a second confirmed it", at)
+	}
+	put(testNow.Add(8*time.Minute), 0.02, resets)
+	cleared := testNow.Add(6 * time.Minute)
+	if at, ok := s.ResetSince("auth-1", "seven_day", testNow.Add(-time.Hour)); !ok || !at.Equal(cleared) {
+		t.Errorf("ResetSince after an early clearing = %v, %v, want %v", at, ok, cleared)
+	}
+	if at, ok := s.ResetSince("auth-1", "five_hour", testNow.Add(-time.Hour)); ok {
+		t.Errorf("a window the seat never read reset at %v", at)
+	}
+
+	put(resets.Add(time.Minute), 0.0, next)
+	if at, ok := s.ResetSince("auth-1", "seven_day", cleared); !ok || !at.Equal(resets.Add(time.Minute)) {
+		t.Errorf("ResetSince after the clearing = %v, %v, want the roll at %v", at, ok, resets.Add(time.Minute))
+	}
+	if at, ok := s.ResetSince("auth-1", "seven_day", resets.Add(time.Minute)); ok {
+		t.Errorf("ResetSince after the roll = %v, want none", at)
+	}
+}
+
+// A cycle opening on a reset that had passed when the span began is no reset
+// after it: a weekly reset the reading still named as passed, whether the
+// next reading rolls onto the next week at once or the provider stamps the
+// expired reset for a few minutes first. A clearing whose first fallen
+// reading came before since started before it, even when a later, lower
+// reading opens its cycle.
+func TestResetSinceSkipsAResetBeforeSince(t *testing.T) {
+	weekly := func(util float64, resets time.Time) model.Window {
+		return model.Window{Kind: model.WindowWeekly, Utilization: util, ResetsAt: resets, Duration: model.WeeklyDuration}
+	}
+	reset := day(10, 14)
+	next := reset.Add(model.WeeklyDuration)
+
+	rolled := NewStore()
+	rolled.Put(endpointSnapshot("auth-1", reset.Add(-time.Hour), weekly(0.6, reset)))
+	rolled.Put(endpointSnapshot("auth-1", reset.Add(3*time.Minute), weekly(0, next)))
+	if at, ok := rolled.ResetSince("auth-1", "seven_day", reset.Add(time.Minute)); ok {
+		t.Errorf("a roll onto the week after a reset passed before since read as a reset at %v", at)
+	}
+
+	stamped := NewStore()
+	stamped.Put(endpointSnapshot("auth-1", reset.Add(-time.Hour), weekly(0.6, reset)))
+	stamped.Put(endpointSnapshot("auth-1", reset.Add(3*time.Minute), weekly(0, reset)))
+	stamped.Put(endpointSnapshot("auth-1", reset.Add(6*time.Minute), weekly(0.01, next)))
+	if at, ok := stamped.ResetSince("auth-1", "seven_day", reset.Add(4*time.Minute)); ok {
+		t.Errorf("the real reset stamped after an expired one read as a reset at %v", at)
+	}
+
+	fell := NewStore()
+	fell.Put(endpointSnapshot("auth-1", testNow, weekly(0.6, reset)))
+	fell.Put(endpointSnapshot("auth-1", testNow.Add(2*time.Minute), weekly(0.12, reset)))
+	fell.Put(endpointSnapshot("auth-1", testNow.Add(4*time.Minute), weekly(0.03, reset)))
+	if at, ok := fell.ResetSince("auth-1", "seven_day", testNow.Add(3*time.Minute)); ok {
+		t.Errorf("a clearing first seen before since read as a reset after it, at %v", at)
+	}
+	if at, ok := fell.ResetSince("auth-1", "seven_day", testNow.Add(time.Minute)); !ok || !at.Equal(testNow.Add(2*time.Minute)) {
+		t.Errorf("ResetSince = %v, %v, want the first fallen reading at %v", at, ok, testNow.Add(2*time.Minute))
+	}
+}

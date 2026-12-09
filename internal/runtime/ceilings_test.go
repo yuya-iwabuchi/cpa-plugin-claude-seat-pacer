@@ -587,9 +587,9 @@ func TestACeilingLevelLastsForItsSpan(t *testing.T) {
 		{"seven_day", model.BoostUntilCleared, time.Time{}},
 	} {
 		c, err := tp.SetCeiling("seat-b", tc.window, 0.9, tc.span, nil, testNow)
-		want := model.CeilingLevel{Level: 0.9, Span: tc.span, Until: tc.until}
+		want := model.CeilingLevel{Level: 0.9, Span: tc.span, Until: tc.until, Since: testNow}
 		if tc.span == model.BoostUntilCleared {
-			want.Span = ""
+			want.Span, want.Since = "", time.Time{}
 		}
 		if err != nil || c.Levels[tc.window] != want {
 			t.Errorf("SetCeiling(%s, %s) = %+v, %v; want %+v", tc.window, tc.span, c, err, want)
@@ -597,7 +597,7 @@ func TestACeilingLevelLastsForItsSpan(t *testing.T) {
 	}
 	tp.SetCeiling("seat-b", "five_hour", 0.9, model.BoostFourHours, nil, testNow)
 	c, err := tp.SetCeiling("seat-b", "five_hour", 0.8, "", nil, testNow.Add(time.Hour))
-	if want := (model.CeilingLevel{Level: 0.8, Span: model.BoostFourHours, Until: testNow.Add(4 * time.Hour)}); err != nil || c.Levels["five_hour"] != want {
+	if want := (model.CeilingLevel{Level: 0.8, Span: model.BoostFourHours, Until: testNow.Add(4 * time.Hour), Since: testNow}); err != nil || c.Levels["five_hour"] != want {
 		t.Errorf("a new level with no span = %+v, %v; want %+v", c.Levels["five_hour"], err, want)
 	}
 	if got := c.Levels["seven_day"]; got != (model.CeilingLevel{Level: 0.9}) {

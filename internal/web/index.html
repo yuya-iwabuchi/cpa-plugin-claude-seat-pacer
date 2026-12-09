@@ -11179,7 +11179,7 @@ time[data-ts] { cursor: help; }
   /* The page-boost route under the host's management mount, or cmd/webdev's
      app path beside the page. */
   var BOOST_PATH = HOST_MOUNT ? "plugins/" + HOST_MOUNT[2] + "/page-boost" : "boost";
-  var BOOST_SPANS = [["1h", "for 1 hour"], ["4h", "for 4 hours"], ["reset", "until its weekly reset"], ["cleared", "until you end it"]];
+  var BOOST_SPANS = [["1h", "for 1 hour"], ["4h", "for 4 hours"], ["reset", "until its next reset"], ["cleared", "until you end it"]];
 
   /* A seat's live boost as {span, until}, until null for one that lasts
      until cleared, or null when the seat has none. */
@@ -11243,14 +11243,9 @@ time[data-ts] { cursor: help; }
     if (t === "") return "off";
     return /^\d+$/.test(t) && +t >= CEIL_MIN && +t <= CEIL_MAX ? String(+t) : null;
   }
-  /* The span buttons, Off to Until off. The reset span's label names the
-     reset it ends at, by resetLabel. */
-  var BOOST_KEYS = [["off", "Off"], ["1h", "1h"], ["4h", "4h"], ["reset", "Reset"], ["cleared", "Until off"]];
-  /* The reset span's label for a reset of kind "session" (the 5-hour) or
-     "weekly", or null where none is read. */
-  function resetLabel(kind) {
-    return kind === "session" ? "5h reset" : kind === "weekly" ? "Weekly reset" : "Reset";
-  }
+  /* The span buttons, Off to Until off. The reset span ends at the next
+     reset of one window, early resets included; its title names the window. */
+  var BOOST_KEYS = [["off", "Off"], ["1h", "1h"], ["4h", "4h"], ["reset", "Next reset"], ["cleared", "Until off"]];
 
   /* Saves each write in turn, each {path, name, done, landed}, then reads
      the status again. The menu waits with its controls off and closes on
@@ -11678,8 +11673,7 @@ time[data-ts] { cursor: help; }
       forRow.setAttribute("aria-label", name + " ceiling lasts");
       forRow.appendChild(h("span", "", "lasts"));
       var btns = BOOST_KEYS.filter(function (k) { return k[0] !== "off"; }).map(function (k) {
-        var label = k[0] === "reset" ? resetLabel(w.kind === "five_hour" ? "session" : "weekly") : k[1];
-        var b = menuButton(forRow, label, function () {
+        var b = menuButton(forRow, k[1], function () {
           var w = seatMenu.rows.filter(function (r) { return r.key === key; })[0].w, end = draftEnd(k[0], w, nowMs());
           if (seatMenu.was[key] === "refused") delete seatMenu.was[key];
           if (seatMenu.dLv[key] === undefined) seatMenu.dLv[key] = ceilValue(seatMenu.a, key);
@@ -11760,20 +11754,19 @@ time[data-ts] { cursor: help; }
   }
 
   /* Brings a span row to its choice: chosen pressed, saved marked as the
-     span in force, and the reset span named for the reset it ends at, kind
-     ("session", "weekly") or null, and off where the seat's reading names
-     no reset. Its caption reads idle while nothing is set or chosen, else
+     span in force, and the reset span titled with the window whose reset it
+     ends at, reset as seatReset gives it, and off where the seat's reading
+     names no reset. Its caption reads idle while nothing is set or chosen, else
      until end, a Date, or until you end it. */
-  function refreshSpanRow(m, btns, cap, chosen, saved, end, idle, kind) {
+  function refreshSpanRow(m, btns, cap, chosen, saved, end, idle, reset) {
     cap.textContent = chosen === "off" ? idle : end ? "until " + clockAt(end, nowMs()) : "until you end it";
     btns.forEach(function (btn) {
       var span = btn.getAttribute("data-span");
       btn.setAttribute("aria-pressed", span === chosen ? "true" : "false");
       var tip = "";
       if (span === "reset") {
-        setOff(m, btn, !kind);
-        if (btn.textContent !== resetLabel(kind)) btn.textContent = resetLabel(kind);
-        tip = kind === "session" ? "until its 5-hour reset" : kind ? "until its weekly reset" : "";
+        setOff(m, btn, !reset);
+        tip = reset ? "until its " + windowShort(reset.w) + " window next resets, on schedule or early" : "";
       }
       markSaved(btn, span === saved, tip);
     });
@@ -11902,24 +11895,25 @@ time[data-ts] { cursor: help; }
   }
 
   /* The reset a reset span on the seat ends at, as runtime.BoostResetAt
-     reads it, as {at, kind}: the all-models weekly window's reset, else the
+     reads it, as {at, kind, w}, w the window it is the reset of: the all-models weekly window's reset, else the
      soonest family weekly reset, each carried forward by whole weeks past
      now ("weekly"), else the 5-hour reset while one lies ahead ("session");
      null when none is read. TestPageResetMatchesTheRuntime holds it to
      BoostResetAt. */
   function seatReset(a, now) {
-    var weekly = null, scoped = null, session = null;
+    var weekly = null, scoped = null, session = null, ws = {};
     (a.snapshot && a.snapshot.windows || []).forEach(function (w) {
       var r = parseT(w.resets_at);
       if (!r) return;
-      if (w.kind === "five_hour") { if (r.getTime() > now) session = r.getTime(); return; }
+      if (w.kind === "five_hour") { if (r.getTime() > now) { session = r.getTime(); ws.session = w; } return; }
       var t = r.getTime();
       while (t <= now) t += 7 * H_DAY;
-      if (w.kind === "seven_day") weekly = t;
-      else if (w.kind === "weekly_scoped" && (scoped === null || t < scoped)) scoped = t;
+      if (w.kind === "seven_day") { weekly = t; ws.weekly = w; }
+      else if (w.kind === "weekly_scoped" && (scoped === null || t < scoped)) { scoped = t; ws.scoped = w; }
     });
     var at = weekly !== null ? weekly : scoped !== null ? scoped : session;
-    return at === null ? null : { at: new Date(at), kind: weekly !== null || scoped !== null ? "weekly" : "session" };
+    var w = weekly !== null ? ws.weekly : scoped !== null ? ws.scoped : ws.session;
+    return at === null ? null : { at: new Date(at), kind: weekly !== null || scoped !== null ? "weekly" : "session", w: w };
   }
 
   /* The end a span picked in the menu would give, saved now: an hour or four
@@ -11979,7 +11973,7 @@ time[data-ts] { cursor: help; }
         var tip = "";
         if (span === "reset") {
           setOff(m, btn, !resets || soon);
-          tip = soon ? "this window resets in under a minute" : resets ? "until this window resets"
+          tip = soon ? "this window resets in under a minute" : resets ? "until this window next resets, on schedule or early"
             : parseT(r.w.resets_at) ? "this window's reset has passed; its next shows at the next reading"
             : "this window's reading names no reset";
           r.off.textContent = soon ? "resets in under a minute" : resets ? "" : parseT(r.w.resets_at) ? "reset passed" : "no reset read";
@@ -11988,13 +11982,13 @@ time[data-ts] { cursor: help; }
       });
     });
     var pend = m.dPause === null ? p && p.until : m.dPause === "reset" ? m.dPauseAt && new Date(m.dPauseAt) : draftEnd(m.dPause, null, now);
-    refreshSpanRow(m, m.pbtns, m.pcap, ch.pspan, p ? p.span : "off", pend, "take no requests on this seat", kind);
+    refreshSpanRow(m, m.pbtns, m.pcap, ch.pspan, p ? p.span : "off", pend, "take no requests on this seat", reset);
     var bend = m.dBoost === null ? b && b.until : draftEnd(m.dBoost, null, now);
-    refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, "send new conversations here first", kind);
+    refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, "send new conversations here first", reset);
     if (m.dBoost === "reset" && !bend) m.bcap.textContent = "until its next reset";
     var bad = m.rows.filter(function (r) { return m.dRaw[r.key] !== undefined; }).map(function (r) { return windowShort(r.w); });
     var why = bad.length ? "A level is a whole percent from " + CEIL_MIN + " to " + CEIL_MAX + ", or empty for off; " + andList(bad) + " " + (bad.length > 1 ? "are" : "is") + " not."
-      : stuck.length ? stuckText(stuck) : kind ? "" : "Reset is off: the seat's latest reading names no reset.";
+      : stuck.length ? stuckText(stuck) : kind ? "" : "Next reset is off: the seat's latest reading names no reset.";
     if (m.why.textContent !== why) m.why.textContent = why;
     if ((stuck.length || bad.length) && !m.busy) m.save.disabled = true;
   }

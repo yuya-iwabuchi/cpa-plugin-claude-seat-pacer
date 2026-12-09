@@ -88,16 +88,25 @@ cooldown from that refusal as it does after an early reset.
 
 Boost a seat from its menu on the status page's Seats chart, which the
 sliders at the end of its row open: for an hour, for four hours, until its
-reset, or until you clear it. While a boost lasts, the
+next reset, or until you clear it. While a boost lasts, the
 boosted seat takes every new conversation it is eligible for, other than a
 subagent joining its parent's seat. Two boosted seats are ranked against each
 other as usual, and setting a new boost on a seat replaces its live one.
 
-"Until its reset" means the all-models weekly reset, else the soonest of the
-seat's model-family weekly resets, else its 5-hour reset while one lies
-ahead; the menu names which, and greys the option out when the seat's reading
-names none. A weekly reset the reading names as passed counts as the next
-reset on its weekly cycle, whole weeks after it.
+"Until its next reset" follows one window: the all-models weekly window, else
+the model-family weekly window that resets soonest, else the 5-hour window
+while its reset lies ahead. The menu names which in the option's tooltip, and
+greys the option out when the seat's reading names no reset. A weekly reset
+the reading names as passed counts as the next reset on its weekly cycle,
+whole weeks after it.
+
+The span ends at that reset, or earlier when the window resets early, as when
+someone uses one of the seat's limit resets on claude.ai, in Claude Code or
+from the status page. The plugin takes the window to have reset when its
+usage reads 5% or under after a fall that a second reading confirms, within
+a poll or two of the reset. A reset that gives back only part of the window
+and leaves it above 5%, as a Fable reset can do to the all-models weekly
+window, leaves the span running.
 
 A boost moves no conversation that is already bound, and it never makes an
 ineligible seat eligible: a full or refused seat takes nothing, boosted or
@@ -121,7 +130,9 @@ While a seat is at its ceiling, it takes no new conversation, and a subagent
 does not join its parent there. Unlike a seat that is merely full, a
 conversation already bound to it moves to another seat on its next request,
 even though the move costs that conversation its prompt cache. A boost does
-not lift a ceiling.
+not lift a ceiling. Each level lasts for its own span: an hour, four hours,
+until that window's next reset (early resets included, as for a
+[boost](#boosts)), or until you clear it.
 
 The plugin never sends a request to a seat at its ceiling, not even as a last
 resort. When every seat offered is at its ceiling, the plugin declines the
@@ -150,8 +161,9 @@ in directly, still uses the seat's quota, and the plugin cannot stop it.
 
 A pause stops the plugin using a seat for a while, whatever its windows read,
 as when its owner wants the account to themselves. Pause a seat from its menu
-on the status page: for an hour, for four hours, until its reset (the reset a
-boost's "until its reset" ends at), or until you end it. A new pause on a
+on the status page: for an hour, for four hours, until its next reset (the
+reset a boost's "until its next reset" ends at, early resets included), or
+until you end it. A new pause on a
 seat replaces its live one.
 
 The plugin holds a paused seat as it holds a seat at its

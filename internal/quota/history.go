@@ -193,8 +193,8 @@ func (r *ring) add(at time.Time, w model.Window, estimated bool) bool {
 		return false
 	case r.fall.sample.Utilization-s.Utilization > clearDrop:
 		r.end(r.fall.sample.At, model.LockEndCleared)
+		r.cycles = append(r.cycles, model.Cycle{ResetsAt: w.ResetsAt, Samples: []model.Sample{s}, FellAt: r.fall.sample.At})
 		r.fall = nil
-		r.cycles = append(r.cycles, model.Cycle{ResetsAt: w.ResetsAt, Samples: []model.Sample{s}})
 		return true
 	default:
 		r.end(r.fall.sample.At, model.LockEndCleared)
@@ -311,6 +311,40 @@ func cleared(c model.Cycle, s model.Sample, estimated bool) bool {
 	}
 	last := c.Samples[len(c.Samples)-1]
 	return !c.SampleEstimated(last) && s.At.After(last.At) && last.Utilization-s.Utilization > clearDrop
+}
+
+// resetAfter reports when the window first reset after since, and whether it
+// did: when a cycle after the first opened on an observed reading at or under
+// ResetLevel, counted from its FellAt where it has one. The opening must fall
+// in a historyFineStep bucket after since, as a reading in the same bucket
+// can replace the opening one, and inside the fine tier, as the coarse tier
+// keeps the last reading of a bucket and so can move an opening reading
+// later. A cycle following one whose reset is at or before since opens on a
+// reset that had passed by since, which a reading taken before it still
+// named.
+func (r *ring) resetAfter(since time.Time) (time.Time, bool) {
+	if len(r.cycles) < 2 {
+		return time.Time{}, false
+	}
+	newest := r.cycles[len(r.cycles)-1]
+	edge := newest.Samples[len(newest.Samples)-1].At.Add(-historyFineSpan)
+	for i, c := range r.cycles[1:] {
+		if len(c.Samples) == 0 {
+			continue
+		}
+		if prev := r.cycles[i].ResetsAt; !prev.IsZero() && !prev.After(since) {
+			continue
+		}
+		open := c.Samples[0]
+		at := open.At
+		if !c.FellAt.IsZero() && c.FellAt.Before(at) {
+			at = c.FellAt
+		}
+		if at.Truncate(historyFineStep).After(since) && !open.At.Before(edge) && open.Utilization <= ResetLevel && !c.SampleEstimated(open) {
+			return at, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // compact applies the coarse tier and the cap. Every sample older than

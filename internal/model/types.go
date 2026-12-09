@@ -203,6 +203,10 @@ type Cycle struct {
 	Samples        []Sample   `json:"samples"`
 	Estimated      bool       `json:"estimated,omitempty"`
 	EstimatedUntil *time.Time `json:"estimated_until,omitempty"`
+	// FellAt is when the first fallen reading of the clearing that opened the
+	// cycle was taken, where the cycle opens on a later, lower reading; zero
+	// otherwise. It is not persisted, so a restart forgets it.
+	FellAt time.Time `json:"-"`
 }
 
 // SampleEstimated reports whether a sample of the cycle is an estimate.
@@ -661,6 +665,10 @@ type CeilingLevel struct {
 	Span string `json:"span,omitempty"`
 	// Until is when the level ends; zero for one that lasts until cleared.
 	Until time.Time `json:"until"`
+	// Since is when the level's span began. A BoostReset span set since
+	// then also ends when the window resets earlier than Until; zero for a
+	// level that predates the field, which ends at Until alone.
+	Since time.Time `json:"since,omitzero"`
 }
 
 // ErrCeilingEndChanged is the error a ceiling write that names the end it
@@ -811,10 +819,11 @@ func (c Ceiling) Reached(windows []Window, family string, now time.Time) bool {
 const (
 	BoostHour      = "1h"
 	BoostFourHours = "4h"
-	// BoostReset lasts until the credential's reset as read when the boost
-	// is set: of the windows that name a reset, its all-models weekly
-	// window's, else its soonest model-family weekly window's, else its
-	// 5-hour window's.
+	// BoostReset lasts until the next reset of one window: the credential's
+	// all-models weekly window, else its soonest-resetting model-family
+	// weekly window, else its 5-hour window, of those that name a reset when
+	// the boost is set. It ends at the reset that reading names, or earlier
+	// when the window resets before it.
 	BoostReset = "reset"
 	// BoostUntilCleared lasts until the operator clears it.
 	BoostUntilCleared = "cleared"
@@ -829,6 +838,10 @@ type Boost struct {
 	SetAt  time.Time `json:"set_at"`
 	// Until is when the boost ends; zero for one that lasts until cleared.
 	Until time.Time `json:"until"`
+	// ResetWindow is the CeilingKey of the window a BoostReset span follows:
+	// the boost also ends when that window resets earlier than Until. Empty
+	// for any other span.
+	ResetWindow string `json:"reset_window,omitempty"`
 }
 
 // Active reports whether the boost holds at now.
@@ -846,6 +859,10 @@ type Pause struct {
 	SetAt  time.Time `json:"set_at"`
 	// Until is when the pause ends; zero for one that lasts until cleared.
 	Until time.Time `json:"until"`
+	// ResetWindow is the CeilingKey of the window a BoostReset span follows:
+	// the pause also ends when that window resets earlier than Until. Empty
+	// for any other span.
+	ResetWindow string `json:"reset_window,omitempty"`
 }
 
 // Active reports whether the pause holds at now.

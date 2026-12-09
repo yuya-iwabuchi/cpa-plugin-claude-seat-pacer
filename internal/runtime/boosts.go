@@ -286,7 +286,7 @@ func (s *boostStore) setCeilingLevel(authID, key string, l model.CeilingLevel, k
 	defer s.mu.Unlock()
 	c, _ := s.ceilings[authID].At(now)
 	if prev, ok := c.Levels[key]; ok && keepEnd {
-		l.Span, l.Until = prev.Span, prev.Until
+		l.Span, l.Until, l.Since = prev.Span, prev.Until, prev.Since
 	}
 	if want != nil && !l.EndsAt(*want) {
 		return model.Ceiling{}, model.ErrCeilingEndChanged
@@ -326,6 +326,60 @@ func (s *boostStore) ceiling(authID string, now time.Time) (model.Ceiling, bool)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.ceilings[authID].At(now)
+}
+
+// resetAt is quota.Store.ResetSince: when authID's window key reset after
+// since, and whether it did.
+type resetAt func(authID, key string, since time.Time) (time.Time, bool)
+
+// endAtResets brings forward the end of each boost, pause and ceiling level
+// holding at now on a BoostReset span to the reset its window had since the
+// span began, where reset names one before the span's end, and reports
+// whether it moved any.
+func (s *boostStore) endAtResets(reset resetAt, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	earlier := func(authID, key string, since, until time.Time) (time.Time, bool) {
+		if key == "" || since.IsZero() || until.IsZero() || !now.Before(until) {
+			return time.Time{}, false
+		}
+		at, ok := reset(authID, key, since)
+		return at, ok && at.Before(until)
+	}
+	moved := false
+	for id, b := range s.boosts {
+		if at, ok := earlier(id, b.ResetWindow, b.SetAt, b.Until); ok && b.Span == model.BoostReset {
+			b.Until = at
+			s.boosts[id] = b
+			s.sweepLocked(id, now)
+			moved = true
+		}
+	}
+	for id, pause := range s.pauses {
+		if at, ok := earlier(id, pause.ResetWindow, pause.SetAt, pause.Until); ok && pause.Span == model.BoostReset {
+			pause.Until = at
+			s.pauses[id] = pause
+			moved = true
+		}
+	}
+	for id, c := range s.ceilings {
+		var levels map[string]model.CeilingLevel
+		for key, l := range c.Levels {
+			if at, ok := earlier(id, key, l.Since, l.Until); ok && l.Span == model.BoostReset {
+				if levels == nil {
+					levels = maps.Clone(c.Levels)
+				}
+				l.Until = at
+				levels[key] = l
+			}
+		}
+		if levels != nil {
+			c.Levels = levels
+			s.ceilings[id] = c
+			moved = true
+		}
+	}
+	return moved
 }
 
 // ceilingTable returns each ceiling with a level that holds at now, holding
@@ -442,13 +496,13 @@ func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.Boos
 
 // Boost boosts authID for span from now and saves the table. A BoostReset
 // span ends at the reset BoostResetAt reads from the credential's latest
-// reading.
+// reading, or earlier when that window resets first.
 func (p *Plugin) Boost(authID, span string, now time.Time) (model.Boost, error) {
-	until, err := p.spanEnd(authID, span, now)
+	until, window, err := p.spanEnd(authID, span, now)
 	if err != nil {
 		return model.Boost{}, err
 	}
-	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until}
+	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until, ResetWindow: window}
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
 	p.boosts.set(b)
@@ -456,34 +510,36 @@ func (p *Plugin) Boost(authID, span string, now time.Time) (model.Boost, error) 
 	return b, nil
 }
 
-// spanEnd returns when span, set on authID at now, ends: zero for
-// model.BoostUntilCleared.
-func (p *Plugin) spanEnd(authID, span string, now time.Time) (time.Time, error) {
+// spanEnd returns when span, set on authID at now, ends, zero for
+// model.BoostUntilCleared, and for model.BoostReset the model.CeilingKey of
+// the window whose reset that is.
+func (p *Plugin) spanEnd(authID, span string, now time.Time) (time.Time, string, error) {
 	switch span {
 	case model.BoostHour:
-		return now.Add(time.Hour), nil
+		return now.Add(time.Hour), "", nil
 	case model.BoostFourHours:
-		return now.Add(4 * time.Hour), nil
+		return now.Add(4 * time.Hour), "", nil
 	case model.BoostUntilCleared:
-		return time.Time{}, nil
+		return time.Time{}, "", nil
 	case model.BoostReset:
 		snap, _ := p.quota.Get(authID)
-		if until := BoostResetAt(snap, now); !until.IsZero() {
-			return until, nil
+		if until, window := boostReset(snap, now); !until.IsZero() {
+			return until, window, nil
 		}
-		return time.Time{}, ErrNoReset
+		return time.Time{}, "", ErrNoReset
 	}
-	return time.Time{}, fmt.Errorf("%w %q", ErrUnknownSpan, span)
+	return time.Time{}, "", fmt.Errorf("%w %q", ErrUnknownSpan, span)
 }
 
 // Pause pauses authID for span from now, replacing any pause on it, and
 // saves the table. A BoostReset span ends at the reset BoostResetAt reads
-// from the credential's latest reading. A non-nil want is the end the caller
+// from the credential's latest reading, or earlier when that window resets
+// first. A non-nil want is the end the caller
 // expects, zero for none: when the pause would end elsewhere, past
 // model.CeilingEndTolerance, or a reset span's reading names no reset any
 // more, Pause changes nothing and returns model.ErrPauseEndChanged.
 func (p *Plugin) Pause(authID, span string, want *time.Time, now time.Time) (model.Pause, error) {
-	until, err := p.spanEnd(authID, span, now)
+	until, window, err := p.spanEnd(authID, span, now)
 	if errors.Is(err, ErrNoReset) && want != nil {
 		return model.Pause{}, fmt.Errorf("%w: %w", model.ErrPauseEndChanged, err)
 	}
@@ -493,7 +549,7 @@ func (p *Plugin) Pause(authID, span string, want *time.Time, now time.Time) (mod
 	if want != nil && !(model.CeilingLevel{Until: until}).EndsAt(*want) {
 		return model.Pause{}, model.ErrPauseEndChanged
 	}
-	pause := model.Pause{AuthID: authID, Span: span, SetAt: now, Until: until}
+	pause := model.Pause{AuthID: authID, Span: span, SetAt: now, Until: until, ResetWindow: window}
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
 	p.boosts.setPause(pause)
@@ -567,7 +623,7 @@ func (p *Plugin) SetCeiling(authID, window string, level float64, span string, w
 			return model.Ceiling{}, err
 		}
 		if span != model.BoostUntilCleared {
-			l.Span, l.Until = span, until
+			l.Span, l.Until, l.Since = span, until, now
 		}
 	}
 	p.boosts.saveMu.Lock()
@@ -585,7 +641,8 @@ func (p *Plugin) SetCeiling(authID, window string, level float64, span string, w
 // reset as its latest reading names it.
 func (p *Plugin) ceilingEnd(authID, window, span string, now time.Time) (time.Time, error) {
 	if span != model.BoostReset {
-		return p.spanEnd(authID, span, now)
+		until, _, err := p.spanEnd(authID, span, now)
+		return until, err
 	}
 	snap, _ := p.quota.Get(authID)
 	if until := CeilingResetAt(snap, window, now); !until.IsZero() {
@@ -630,6 +687,17 @@ func (p *Plugin) ClearCeiling(authID, window string, want *time.Time, now time.T
 	return ok, err
 }
 
+// endBoostsAtResets ends each boost, pause and ceiling level on a reset span
+// whose window has reset since the span began, at that reset, and saves the
+// table when it ended one.
+func (p *Plugin) endBoostsAtResets(now time.Time) {
+	p.boosts.saveMu.Lock()
+	defer p.boosts.saveMu.Unlock()
+	if p.boosts.endAtResets(p.quota.ResetSince, now) {
+		p.saveBoostsLocked(now)
+	}
+}
+
 // pruneBoosts drops every boost and ceiling on a credential absent from keep
 // and from the listing before it, and saves the table when it dropped one.
 func (p *Plugin) pruneBoosts(keep map[string]struct{}, now time.Time) {
@@ -646,7 +714,15 @@ func (p *Plugin) pruneBoosts(keep map[string]struct{}, now time.Time) {
 // reset. A weekly reset at or before now has rolled over since the reading,
 // so it is carried forward by whole weeks. Zero when the reading names none.
 func BoostResetAt(snap model.AuthSnapshot, now time.Time) time.Time {
+	at, _ := boostReset(snap, now)
+	return at
+}
+
+// boostReset is BoostResetAt with the model.CeilingKey of the window whose
+// reset it is.
+func boostReset(snap model.AuthSnapshot, now time.Time) (time.Time, string) {
 	var weekly, scoped, session time.Time
+	var scopedKey string
 	for _, w := range snap.Windows {
 		if w.ResetsAt.IsZero() {
 			continue
@@ -656,7 +732,7 @@ func BoostResetAt(snap model.AuthSnapshot, now time.Time) time.Time {
 			weekly = nextWeeklyReset(w.ResetsAt, now)
 		case model.WindowWeeklyScoped:
 			if r := nextWeeklyReset(w.ResetsAt, now); scoped.IsZero() || r.Before(scoped) {
-				scoped = r
+				scoped, scopedKey = r, model.CeilingKey(w)
 			}
 		case model.WindowSession:
 			if w.ResetsAt.After(now) {
@@ -666,11 +742,13 @@ func BoostResetAt(snap model.AuthSnapshot, now time.Time) time.Time {
 	}
 	switch {
 	case !weekly.IsZero():
-		return weekly
+		return weekly, string(model.WindowWeekly)
 	case !scoped.IsZero():
-		return scoped
+		return scoped, scopedKey
+	case !session.IsZero():
+		return session, string(model.WindowSession)
 	}
-	return session
+	return time.Time{}, ""
 }
 
 // nextWeeklyReset is the first weekly reset after now on the cycle reset

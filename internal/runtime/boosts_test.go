@@ -448,3 +448,69 @@ func statusRow(t *testing.T, st model.Status, id string) model.AuthStatus {
 	t.Fatalf("status has no row %s", id)
 	return model.AuthStatus{}
 }
+
+// A reset span follows one window and ends at that window's next reset,
+// early ones included: a pause and a boost on the seat's weekly window end
+// once readings confirm the weekly window cleared, and a ceiling level on the
+// 5-hour window holds through a give-back that leaves the window above
+// quota.ResetLevel, and ends when the window clears.
+func TestResetSpansEndAtAnEarlyReset(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	sessionReset, weeklyReset := at(t, "2026-09-05T01:00:00Z"), at(t, "2026-09-08T06:00:00Z")
+	read := func(after time.Duration, session, weekly float64) {
+		tp.quota.Put(seat("seat-x", testNow.Add(after),
+			model.Window{Kind: model.WindowSession, Utilization: session, ResetsAt: sessionReset, Duration: model.SessionDuration},
+			model.Window{Kind: model.WindowWeekly, Utilization: weekly, ResetsAt: weeklyReset, Duration: model.WeeklyDuration}))
+	}
+	read(0, 0.6, 0.6)
+	pause, err := tp.Pause("seat-x", model.BoostReset, nil, testNow)
+	if err != nil || pause.ResetWindow != "seven_day" || !pause.Until.Equal(weeklyReset) {
+		t.Fatalf("Pause = %+v, %v, want a reset span on seven_day until %v", pause, err, weeklyReset)
+	}
+	if b, err := tp.Boost("seat-x", model.BoostReset, testNow); err != nil || b.ResetWindow != "seven_day" {
+		t.Fatalf("Boost = %+v, %v, want a reset span on seven_day", b, err)
+	}
+	if _, err := tp.SetCeiling("seat-x", "five_hour", 0.9, model.BoostReset, nil, testNow); err != nil {
+		t.Fatal(err)
+	}
+	ceilingHolds := func(now time.Time) bool {
+		c, ok := tp.boosts.ceiling("seat-x", now)
+		_, held := c.Levels["five_hour"]
+		return ok && held
+	}
+
+	read(2*time.Minute, 0.6, 0)
+	tp.endBoostsAtResets(testNow.Add(2 * time.Minute))
+	if _, ok := tp.boosts.paused("seat-x", testNow.Add(2*time.Minute)); !ok {
+		t.Fatal("the pause ended on one low reading, before a second confirmed the clearing")
+	}
+
+	read(4*time.Minute, 0.6, 0.01)
+	now := testNow.Add(4 * time.Minute)
+	tp.endBoostsAtResets(now)
+	if p, ok := tp.boosts.paused("seat-x", now); ok {
+		t.Errorf("pause %+v still holds after the weekly window cleared", p)
+	}
+	row := statusRow(t, tp.Status(now, fableModel), "seat-x")
+	cleared := testNow.Add(2 * time.Minute)
+	if row.Boost != nil || len(row.BoostsEnded) != 1 || !row.BoostsEnded[0].Ended.Equal(cleared) || row.BoostsEnded[0].End != model.BoostEndRanOut {
+		t.Errorf("boost %+v, ended %+v, want the boost ended at the clearing, %v", row.Boost, row.BoostsEnded, cleared)
+	}
+	if !ceilingHolds(now) {
+		t.Fatal("the 5-hour ceiling level ended when only the weekly window cleared")
+	}
+
+	read(6*time.Minute, 0.3, 0.01)
+	read(8*time.Minute, 0.3, 0.01)
+	tp.endBoostsAtResets(testNow.Add(8 * time.Minute))
+	if !ceilingHolds(testNow.Add(8 * time.Minute)) {
+		t.Fatal("the 5-hour ceiling level ended on a give-back to 30%")
+	}
+	read(10*time.Minute, 0, 0.01)
+	read(12*time.Minute, 0, 0.01)
+	tp.endBoostsAtResets(testNow.Add(12 * time.Minute))
+	if ceilingHolds(testNow.Add(12 * time.Minute)) {
+		t.Error("the 5-hour ceiling level still holds after its window cleared")
+	}
+}

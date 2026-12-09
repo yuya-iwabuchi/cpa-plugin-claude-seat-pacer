@@ -152,8 +152,8 @@ saves; a level out of range holds Save until you fix it. A window with a
 level gets a row of spans under it, after "lasts":
 
 - **1h** and **4h**,
-- **5h reset** or **Weekly reset**, until that window's own reset (greyed out
-  where its reading names none),
+- **Next reset**, until that window's next reset, or an earlier one such as
+  a limit reset someone uses (greyed out where its reading names none),
 - **Until off**, which lasts until you clear the level.
 
 Beside each window's name are its latest reading, the level saved now while
@@ -176,8 +176,9 @@ menu was open, which would otherwise save with no end. The reset span is off
 within a minute of the window's reset.
 
 **Pause** stops the plugin using the seat, whatever its windows read: for 1
-hour, 4 hours, until its reset (the one a boost's reset span ends at, shown
-beside the label), or until you turn it off (**Until off**). **Off** ends a live pause. Pausing a seat
+hour, 4 hours, until its next reset (**Next reset**: the window a boost's
+reset span follows, named in its tooltip, and its reset shown beside the
+label), or until you turn it off (**Until off**). **Off** ends a live pause. Pausing a seat
 that takes new conversations or has conversations on it asks first, and names
 the requests no other seat is free for, since the plugin declines those. A
 reset span whose reset has moved since you picked it, or is under a minute
@@ -185,9 +186,9 @@ away, holds Save, and the plugin refuses a pause whose reset moved between
 the reading and the write.
 
 **Boost** sends new conversations to the seat first: for 1 hour, 4 hours,
-until its weekly reset (**Weekly reset**, or **5h reset** on a seat whose
-weekly windows name no reset; greyed out, with the reason, when neither
-does), or until you turn it off (**Until off**). **Off** ends a live boost.
+until its next reset (**Next reset**: the reset of its weekly window, or of
+its 5-hour window on a seat whose weekly windows name no reset; greyed out,
+with the reason, when neither does), or until you turn it off (**Until off**). **Off** ends a live boost.
 
 **Save** applies each change in turn: setting a pause first, then ending a
 boost, then levels that set or tighten, then levels that rise, then levels
