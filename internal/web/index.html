@@ -3152,10 +3152,11 @@ time[data-ts] { cursor: help; }
      leaves it on; a mouse press turns it off, since the mouse shows those
      by hovering, and focus it brings, or that the page hands back after a
      mouse closed a dialog, would otherwise hold them up after the pointer
-     has left. */
+     has left. Escape leaves it as it is: it closes what the mouse opened as
+     often as what the keyboard did. */
   var focusReveals = true;
   document.addEventListener("keydown", function (ev) {
-    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.key === "Escape") return;
     focusReveals = true;
     document.documentElement.removeAttribute("data-quiet-focus");
   }, true);
@@ -3403,10 +3404,14 @@ time[data-ts] { cursor: help; }
      this model is scored on; then the gap and its weight, what a refusal or
      a reading at full does to the seat, the critical-headroom advisory, and
      an end the axis cuts. */
-  /* A seat's ceiling and boost, as its spoken name and its sliders say them. */
-  function opAria(a) {
-    var levels = ceilingsText(a), b = boostOf(a);
-    return (levels ? ", ceiling " + levels : "") + (b ? ", " + boostText(b, nowMs()) : "");
+  /* A seat's ceiling and boost, as its spoken name and its sliders say them,
+     and its pause between them where withPause asks: the spoken name has the
+     pause among its holds already. */
+  function opAria(a, withPause) {
+    var levels = ceilingsText(a), p = withPause && pauseOf(a), b = boostOf(a), now = nowMs();
+    return (levels ? ", ceiling " + levels : "") +
+      (p ? ", paused until " + (p.until ? clockAt(p.until, now) : "you end it") : "") +
+      (b ? ", " + boostText(b, now) : "");
   }
   /* A seat's ceiling levels on the windows it has read, each with its end:
      "5h Standard 90% until 3:00 PM, 7d Standard 80%". */
@@ -4080,7 +4085,7 @@ time[data-ts] { cursor: help; }
      name carries what the seat's chips show. */
   function seatControl(parent, x, y, a) {
     var g = svg("g", { "class": "seatctl", tabindex: 0, role: "button" }, parent);
-    var label = seatLabel(a) + ": ceiling and boost" + opAria(a).replace(/^, /, ", now ");
+    var label = seatLabel(a) + ": ceiling, pause and boost" + opAria(a, true).replace(/^, /, ", now ");
     g.setAttribute("data-fk", "ctl:" + a.auth_id);
     g.setAttribute("aria-label", label);
     g.setAttribute("data-tip", label);
