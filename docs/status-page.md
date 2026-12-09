@@ -69,7 +69,7 @@ window's current cycle.
   conversations" ("takes no requests" for a paused seat) and when it is back, in the words of whatever holds it
   longest: a provider's window "resets in", a ceiling or a pause "lifts in",
   the host's hold is "back in". The tint is red when Anthropic or the host
-  holds it and purple when its ceiling or its pause does. "no return time
+  holds it, purple when its ceiling does and slate when its pause does. "no return time
   known" stands where nothing says, "until you end the pause" for a pause
   with no end, and "until you log in" where a sign-in is due. Amber, with "not
   scored" and "may still be picked", or the age of the reading it is stuck
@@ -130,7 +130,7 @@ in what order, the seat takes a new conversation. They come in a fixed order:
    the end of its life.
 
 A chip's colour says who it is about: red the provider or the host, purple
-the operator's ceiling or pause, blue a boost, amber a login to renew. A
+the operator's ceiling, slate the operator's pause, blue a boost, amber a login to renew. A
 filled chip is in effect now; an outlined one is set or coming, and a boost is outlined,
 with the reason in its tooltip, while it has no effect: on a paused seat, on
 a seat that takes nothing, while the host picks, or on a seat off the serving

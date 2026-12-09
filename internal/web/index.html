@@ -34,9 +34,12 @@
      --emph, so the muted ink on the row keeps 4.5:1. */
   --down-held:    rgba(208,59,59,.07);
   --down-unread:  rgba(214,140,10,.09);
-  /* A seat held at the operator's ceiling, and the ceiling's ink. */
+  /* A seat held at the operator's ceiling, and the ceiling's ink; a seat
+     the operator paused, and the pause's ink. */
   --down-ceiling: rgba(107,85,181,.07);
   --ceil:         #6b55b5;
+  --down-pause:   rgba(86,104,122,.08);
+  --pause:        #56687a;
 
   /* The four tones a chip can take carry the non-colour encoding — glyph, bar
      fill, meter fill — so each clears 3:1 against both the card and the
@@ -98,6 +101,8 @@
     --down-unread: rgba(250,178,25,.10);
     --down-ceiling: rgba(169,150,234,.10);
     --ceil:       #a996ea;
+    --down-pause: rgba(157,176,196,.10);
+    --pause:      #9db0c4;
     --good:       #0ca30c;
     --serious:    #ec835a;
     --info:       #3987e5;
@@ -137,6 +142,8 @@
   --down-unread: rgba(250,178,25,.10);
   --down-ceiling: rgba(169,150,234,.10);
   --ceil:       #a996ea;
+  --down-pause: rgba(157,176,196,.10);
+  --pause:      #9db0c4;
   --critical:   #e05050;
   --good:       #0ca30c;
   --serious:    #ec835a;
@@ -462,7 +469,8 @@ section { margin-top: 24px; border-radius: 12px; }
 .sec-sub { font: 400 12px/1.35 var(--sans); color: var(--ink-2); }
 svg.tl rect.row-down:is([data-down="held"], [data-down="host"]) { fill: var(--down-held); }
 svg.tl rect.row-down[data-down="unread"] { fill: var(--down-unread); }
-svg.tl rect.row-down:is([data-down="ceiling"], [data-down="pause"]) { fill: var(--down-ceiling); }
+svg.tl rect.row-down[data-down="ceiling"] { fill: var(--down-ceiling); }
+svg.tl rect.row-down[data-down="pause"] { fill: var(--down-pause); }
 svg.tl text.down-note { font-size: 11.5px; }
 svg.tl text.down-note .dn-what { font-weight: 600; fill: var(--ink-1); }
 svg.tl text.down-note .dn-when { fill: var(--ink-2); }
@@ -551,6 +559,7 @@ td .seat-mark { max-width: 22ch; }
 .chip[data-tone="critical"] { --tone: var(--critical); }
 .chip[data-tone="muted"]    { --tone: var(--ink-3); }
 .chip[data-tone="ceil"]     { --tone: var(--ceil); }
+.chip[data-tone="pause"]    { --tone: var(--pause); }
 .chip[data-plain] { background: transparent; border-color: var(--tone); }
 
 /* -------------------------------------------------------------- timeline */
@@ -639,13 +648,15 @@ td .seat-mark { max-width: 22ch; }
 .seat-menu [data-kind="ceilspan"] [aria-pressed="true"] {
   border-color: var(--ceil); background: color-mix(in srgb, var(--ceil) 12%, var(--surface-1)); color: var(--ink-1); font-weight: 600; }
 .seat-menu [data-kind="pause"] [aria-pressed="true"] {
-  border-color: var(--ceil); background: color-mix(in srgb, var(--ceil) 12%, var(--surface-1)); color: var(--ink-1); font-weight: 600; }
+  border-color: var(--pause); background: color-mix(in srgb, var(--pause) 12%, var(--surface-1)); color: var(--ink-1); font-weight: 600; }
 .seat-menu [data-kind="boost"] [aria-pressed="true"] {
   border-color: var(--info); background: color-mix(in srgb, var(--info) 14%, var(--surface-1)); color: var(--ink-1); font-weight: 600; }
 /* The span saved now, while another is picked: dashed in its kind's colour,
    where a pick is filled. */
-.seat-menu :is([data-kind="ceilspan"], [data-kind="pause"]) [data-saved]:not([aria-pressed="true"]) {
+.seat-menu [data-kind="ceilspan"] [data-saved]:not([aria-pressed="true"]) {
   border-style: dashed; border-color: var(--ceil); color: var(--ink-1); }
+.seat-menu [data-kind="pause"] [data-saved]:not([aria-pressed="true"]) {
+  border-style: dashed; border-color: var(--pause); color: var(--ink-1); }
 .seat-menu [data-kind="boost"] [data-saved]:not([aria-pressed="true"]) {
   border-style: dashed; border-color: var(--info); color: var(--ink-1); }
 .seat-menu .sm-why:empty, .seat-menu .sm-error:empty { display: none; }
@@ -654,6 +665,8 @@ td .seat-mark { max-width: 22ch; }
 .seat-menu .sm-ask p { margin: 0 0 7px; }
 .seat-menu .sm-ask div { display: flex; gap: 6px; }
 .seat-menu .sm-ask .sm-go { border-color: var(--ceil); background: var(--ceil); color: var(--surface-1); font-weight: 600; }
+.seat-menu .sm-ask[data-kind="pause"] { background: color-mix(in srgb, var(--pause) 9%, var(--surface-1)); }
+.seat-menu .sm-ask[data-kind="pause"] .sm-go { border-color: var(--pause); background: var(--pause); }
 .seat-menu .sm-error { margin: 8px 0 0; color: var(--critical); }
 .seat-menu .sm-foot { display: flex; justify-content: flex-end; margin: 12px 0 0; }
 .seat-menu .sm-foot .sm-save { min-width: 72px; padding: 5px 14px; border-color: var(--ink-1); background: var(--ink-1); color: var(--surface-1); font-weight: 600; }
@@ -791,11 +804,12 @@ svg.tl g.fam[data-tip] { cursor: default; }
 svg.tl g.fam:focus-visible .fam-plate { stroke: var(--focus); stroke-width: 2; }
 svg.tl text.fam-text { font-family: var(--mono); font-weight: 600; letter-spacing: .04em; }
 /* A chip's hue says who it is about: red the provider or the host, purple
-   the operator's ceiling, blue a boost, amber a login to renew. Its plate
-   is filled while that acts on the seat and outlined while it is only set
-   or coming. A chip that opens the seat's menu deepens its plate on hover. */
+   the operator's ceiling, slate the operator's pause, blue a boost, amber a
+   login to renew. Its plate is filled while that acts on the seat and
+   outlined while it is only set or coming. A chip that opens the seat's menu deepens its plate on hover. */
 svg.tl g.fam[data-hue] { --hue: var(--critical); }
 svg.tl g.fam[data-hue="ceil"] { --hue: var(--ceil); }
+svg.tl g.fam[data-hue="pause"] { --hue: var(--pause); }
 svg.tl g.fam[data-hue="info"] { --hue: var(--info); }
 svg.tl g.fam[data-hue="warn"] { --hue: var(--serious); }
 svg.tl g.fam[data-hue] .fam-plate { stroke: var(--hue); }
@@ -1532,7 +1546,8 @@ th[aria-sort] button { color: var(--ink-1); }
 #tooltip .tip-badge[data-type="now"] { --tone: var(--ink-1); }
 #tooltip .tip-badge[data-type="reset"] { --tone: var(--ink-2); }
 #tooltip .tip-badge[data-type="boost"] { --tone: var(--info); }
-#tooltip .tip-badge:is([data-type="ceiling"], [data-type="pause"]) { --tone: var(--ceil); }
+#tooltip .tip-badge[data-type="ceiling"] { --tone: var(--ceil); }
+#tooltip .tip-badge[data-type="pause"] { --tone: var(--pause); }
 :is(#tooltip, .reset-dialog) .tip-badge[data-type="grant"] { --tone: var(--info); }
 #tooltip .tip-muted { color: var(--ink-3); font-size: 11px; margin-top: 8px; }
 #tooltip .tip-badge[data-type="unrec"] { background: none; border: 1px dashed var(--ink-3); }
@@ -3538,7 +3553,7 @@ time[data-ts] { cursor: help; }
       if (same) same.keys.push(key);
     });
     rows.concat([Object.assign({ id: "tl-ceilheld-key", label: CEIL_META.legend, glyph: PAUSE_GLYPH }, CEIL_META),
-      { id: "tl-pause-key", label: "paused seat", glyph: PAUSE_GLYPH, color: "var(--ceil)", bare: true },
+      { id: "tl-pause-key", label: "paused seat", glyph: PAUSE_GLYPH, color: "var(--pause)", bare: true },
       Object.assign({ id: "tl-held-key", label: HELD_META.legend }, HELD_META)]).forEach(function (r) {
       var li = h("li", "");
       if (r.id) { li.id = r.id; li.hidden = true; }
@@ -3906,7 +3921,7 @@ time[data-ts] { cursor: help; }
   function holdChips(a, fam, v, now) {
     var sc = famScore(a, fam), reason = sc && sc.reason, p = pauseOf(a);
     var paused = !p ? [] : [{ label: "paused", key: "pause", type: "pause",
-      lift: p.until ? "lifts at " + clockAt(p.until, now) : "until you end it", window: false, known: true, pause: true, menu: true, hue: "ceil",
+      lift: p.until ? "lifts at " + clockAt(p.until, now) : "until you end it", window: false, known: true, pause: true, menu: true, hue: "pause",
       note: "takes no requests; its conversations move on their next one" }];
     var out = holdingWindows(a, fam).map(function (w) {
       var ceil = ceilHolds(a, w);
@@ -3916,7 +3931,7 @@ time[data-ts] { cursor: help; }
     if (reason === "paused" && p) return paused.concat(out);
     if (reason === "paused") {
       return out.length ? out : [{ label: "pause ended", lift: "ranks at the next refresh", window: false, known: true, pause: false,
-        hue: "ceil", tone: "note" }];
+        hue: "pause", tone: "note" }];
     }
     var named = out.length && (reason === "spent" || reason === "provider-rejected" || reason === "at-ceiling");
     if (!out.length && reason === "at-ceiling") {
@@ -3946,7 +3961,7 @@ time[data-ts] { cursor: help; }
      name once that has been trimmed. A chip with a tip is a stop named by
      its tip, which the rich tooltip draws; one without says nothing the
      row's own label does not, so it is out of the reading. */
-  var CHIP_HUE = { crit: "var(--critical)", ceil: "var(--ceil)", warn: "var(--serious)", info: "var(--info)" };
+  var CHIP_HUE = { crit: "var(--critical)", ceil: "var(--ceil)", pause: "var(--pause)", warn: "var(--serious)", info: "var(--info)" };
   function seatChip(parent, y, a, c) {
     var g = svg("g", { "class": "fam" }, parent);
     if (c.lead) g.setAttribute("data-lead", "true");
@@ -4231,14 +4246,16 @@ time[data-ts] { cursor: help; }
 
   /* The note on a down seat's header strip, behind the glyph its chips carry:
      a pause for a hold that lifts on its own or the operator's pause, a
-     cross for any other that waits on someone. A return time ticks like every other reset on the page. The box
+     cross for any other that waits on someone, grey on a seat the plugin
+     cannot score, since nothing holds it. A return time ticks like every
+     other reset on the page. The box
      it returns, sized for the widest the countdown can read, is where the now
      line breaks so it never runs through the words. */
   function downNote(parent, x, y, down, now) {
     var d = downText(down, now), held = down.kind !== "unread", lifts = held && !down.expired;
-    var hue = down.kind === "ceiling" || down.kind === "pause" ? "var(--ceil)" : "var(--critical)";
+    var hue = down.kind === "ceiling" ? "var(--ceil)" : down.kind === "pause" ? "var(--pause)" : "var(--critical)";
     if (lifts) pauseGlyph(parent, x + 4, y - 4, hue, 8);
-    else svgText(parent, x, y, CROSS_GLYPH, "down-note", {}).style.fill = "var(--critical)";
+    else svgText(parent, x, y, CROSS_GLYPH, "down-note", {}).style.fill = held ? "var(--critical)" : "var(--ink-3)";
     var tx = x + (lifts ? 14 : 13);
     var t = svgText(parent, tx, y, "", "down-note", {});
     svg("tspan", { "class": "dn-what" }, t).textContent = d.what;
@@ -9374,7 +9391,7 @@ time[data-ts] { cursor: help; }
 
       var tdE = h("td", "");
       tdE.appendChild(s.eligible ? chip("eligible", "good", "✓")
-                                 : chip(reasonText(s.reason), s.reason === "at-ceiling" || s.reason === "paused" ? "ceil" : CANNOT_SERVE[s.reason] ? "critical" : "muted",
+                                 : chip(reasonText(s.reason), s.reason === "at-ceiling" ? "ceil" : s.reason === "paused" ? "pause" : CANNOT_SERVE[s.reason] ? "critical" : "muted",
                                      CANNOT_SERVE[s.reason] ? PAUSE_GLYPH : CROSS_GLYPH));
       /* A SessionOnly seat for the request ranks ahead of every capped seat
          that is not boosted, so the chip is what accounts for a dearer seat
@@ -11484,6 +11501,7 @@ time[data-ts] { cursor: help; }
     if (stuck.length) { hideAsk(); refreshSeatMenu(a); stuck[0].focus.focus({ preventScroll: true }); return; }
     var pausing = ch.pause !== null && ch.pause !== "off" && !pauseOf(a);
     var hit = pausing ? pauseImpact(a) : ch.ceil ? saveImpact(a, ch.ceil) : null;
+    m.ask.setAttribute("data-kind", pausing ? "pause" : "ceil");
     if (hit && (hit.stops.length || hit.moves || (hit.alone || []).length) && (!asked || hit.key !== m.asked)) { askHold(a, hit); return; }
     var writes = [], said = [], seat = encodeURIComponent(a.auth_id);
     if (ch.ceil) {
