@@ -598,8 +598,9 @@ td .seat-mark { max-width: 22ch; }
 .seat-menu .sm-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; font-weight: 600; color: var(--ink-1); text-overflow: ellipsis; white-space: nowrap; }
 .seat-menu .sm-close { padding: 2px 7px; border: 0; background: none; font-size: 15px; line-height: 1; color: var(--ink-3); }
 .seat-menu .sm-close:hover { color: var(--ink-1); }
-.seat-menu .sm-label { margin: 10px 0 5px; color: var(--ink-3); }
+.seat-menu .sm-label { display: flex; flex-wrap: wrap; align-items: baseline; margin: 10px 0 5px; color: var(--ink-3); }
 .seat-menu .sm-label b { margin-right: 6px; font-weight: 600; color: var(--ink-1); }
+.seat-menu .sm-label .sm-end { margin-left: auto; padding-left: 10px; white-space: nowrap; }
 .seat-menu .sm-row { display: flex; flex-wrap: wrap; gap: 5px; }
 .seat-menu .sm-row button { min-width: 36px; padding: 5px 7px; }
 .seat-menu .sm-ceils { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; }
@@ -9874,6 +9875,12 @@ time[data-ts] { cursor: help; }
       : Math.abs(off) >= 6 ? d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) + " " + t
       : d.toLocaleDateString(undefined, { weekday: "short" }) + " " + t;
   }
+  /* clockAt with the weekday in place of "tomorrow", to fit beside a
+     title. */
+  function shortClockAt(d, now) {
+    var t = clockAt(d, now), tail = " tomorrow";
+    return t.slice(-tail.length) === tail ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + t.slice(0, -tail.length) : t;
+  }
   function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
   /* Conversations the log shows leaving a seat since an instant. */
@@ -11622,7 +11629,7 @@ time[data-ts] { cursor: help; }
 
     var cl = el.appendChild(h("p", "sm-label"));
     cl.appendChild(h("b", "", "Ceiling"));
-    cl.appendChild(h("span", "", "stop using this seat at"));
+    cl.appendChild(h("span", "", "stop at a set %"));
     var pick = function (field, v) {
       seatMenu[field] = v;
       seatMenu.error.textContent = "";
@@ -11691,7 +11698,7 @@ time[data-ts] { cursor: help; }
     });
     if (!rows.length) grid.appendChild(h("p", "sm-none", "No window read yet, so there is no level to set."));
 
-    var pause = spanRow(el, "Pause", "pause", function (k) {
+    var pause = spanRow(el, "Pause", "stop for a set time", "pause", function (k) {
       var r = k === "reset" && seatReset(seatMenu.a, nowMs());
       seatMenu.dPauseAt = r ? r.at.getTime() : null;
       pick("dPause", k);
@@ -11699,7 +11706,7 @@ time[data-ts] { cursor: help; }
     var ask = el.appendChild(h("div", "sm-ask"));
     ask.hidden = true;
 
-    var boost = spanRow(el, "Boost", "boost", function (k) { pick("dBoost", k); });
+    var boost = spanRow(el, "Boost", "go first for a set time", "boost", function (k) { pick("dBoost", k); });
     var why = el.appendChild(h("p", "sm-why"));
     why.setAttribute("aria-live", "polite");
     var error = el.appendChild(h("p", "sm-error"));
@@ -11733,14 +11740,15 @@ time[data-ts] { cursor: help; }
     }
   }
 
-  /* A labelled row of span buttons under the menu el, Off to Until off, kind
-     naming it for its pressed style and its buttons' focus keys; onPick
-     takes the span pressed. Returns {cap, row, btns}: the caption beside
-     the label, the row and its buttons. */
-  function spanRow(el, label, kind, onPick) {
+  /* A row of span buttons under the menu el, Off to Until off, titled
+     label and sub, kind naming it for its pressed style and its buttons'
+     focus keys; onPick takes the span pressed. Returns {cap, row, btns}:
+     the end at the right of the title line, the row and its buttons. */
+  function spanRow(el, label, sub, kind, onPick) {
     var l = el.appendChild(h("p", "sm-label"));
     l.appendChild(h("b", "", label));
-    var cap = l.appendChild(h("span", ""));
+    l.appendChild(h("span", "", sub));
+    var cap = l.appendChild(h("span", "sm-end"));
     var row = el.appendChild(h("div", "sm-row"));
     row.setAttribute("data-kind", kind);
     row.setAttribute("role", "group");
@@ -11756,10 +11764,11 @@ time[data-ts] { cursor: help; }
   /* Brings a span row to its choice: chosen pressed, saved marked as the
      span in force, and the reset span titled with the window whose reset it
      ends at, reset as seatReset gives it, and off where the seat's reading
-     names no reset. Its caption reads idle while nothing is set or chosen, else
-     until end, a Date, or until you end it. */
-  function refreshSpanRow(m, btns, cap, chosen, saved, end, idle, reset) {
-    cap.textContent = chosen === "off" ? idle : end ? "until " + clockAt(end, nowMs()) : "until you end it";
+     names no reset. Its end cap reads until end, a Date, while a span with
+     an end is chosen, and is empty otherwise. */
+  function refreshSpanRow(m, btns, cap, chosen, saved, end, reset) {
+    var text = chosen !== "off" && end ? "until " + shortClockAt(end, nowMs()) : "";
+    if (cap.textContent !== text) cap.textContent = text;
     btns.forEach(function (btn) {
       var span = btn.getAttribute("data-span");
       btn.setAttribute("aria-pressed", span === chosen ? "true" : "false");
@@ -11941,7 +11950,7 @@ time[data-ts] { cursor: help; }
      end the level has, or the end the span picked would give, and its span
      row open under it while it has a level, the reset span greyed out when
      the window names no reset; the pause and the boost chosen or in force,
-     each with its end beside its name, and their reset spans greyed out
+     each with its end at the right of its title line, and their reset spans greyed out
      with the reason when the reading names no reset. Save is on once a choice differs from what the
      seat has. */
   function refreshSeatMenu(a) {
@@ -11982,10 +11991,9 @@ time[data-ts] { cursor: help; }
       });
     });
     var pend = m.dPause === null ? p && p.until : m.dPause === "reset" ? m.dPauseAt && new Date(m.dPauseAt) : draftEnd(m.dPause, null, now);
-    refreshSpanRow(m, m.pbtns, m.pcap, ch.pspan, p ? p.span : "off", pend, "take no requests on this seat", reset);
-    var bend = m.dBoost === null ? b && b.until : draftEnd(m.dBoost, null, now);
-    refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, "send new conversations here first", reset);
-    if (m.dBoost === "reset" && !bend) m.bcap.textContent = "until its next reset";
+    refreshSpanRow(m, m.pbtns, m.pcap, ch.pspan, p ? p.span : "off", pend, reset);
+    var bend = m.dBoost === null ? b && b.until : m.dBoost === "reset" ? reset && reset.at : draftEnd(m.dBoost, null, now);
+    refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, reset);
     var bad = m.rows.filter(function (r) { return m.dRaw[r.key] !== undefined; }).map(function (r) { return windowShort(r.w); });
     var why = bad.length ? "A level is a whole percent from " + CEIL_MIN + " to " + CEIL_MAX + ", or empty for off; " + andList(bad) + " " + (bad.length > 1 ? "are" : "is") + " not."
       : stuck.length ? stuckText(stuck) : kind ? "" : "Next reset is off: the seat's latest reading names no reset.";

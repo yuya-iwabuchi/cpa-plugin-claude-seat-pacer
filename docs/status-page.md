@@ -177,8 +177,8 @@ within a minute of the window's reset.
 
 **Pause** stops the plugin using the seat, whatever its windows read: for 1
 hour, 4 hours, until its next reset (**Next reset**: the window a boost's
-reset span follows, named in its tooltip, and its reset shown beside the
-label), or until you turn it off (**Until off**). **Off** ends a live pause. Pausing a seat
+reset span follows, named in its tooltip), or until you turn it off
+(**Until off**). **Off** ends a live pause. Pausing a seat
 that takes new conversations or has conversations on it asks first, and names
 the requests no other seat is free for, since the plugin declines those. A
 reset span whose reset has moved since you picked it, or is under a minute
@@ -189,6 +189,9 @@ the reading and the write.
 until its next reset (**Next reset**: the reset of its weekly window, or of
 its 5-hour window on a seat whose weekly windows name no reset; greyed out,
 with the reason, when neither does), or until you turn it off (**Until off**). **Off** ends a live boost.
+
+The pause and the boost each show, at the right of their title line, when
+the span in force ends, or the end the span you picked would give.
 
 **Save** applies each change in turn: setting a pause first, then ending a
 boost, then levels that set or tighten, then levels that rise, then levels
