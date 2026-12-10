@@ -399,7 +399,11 @@ func Warnings(enabled bool, configWarnings []string, listErr string, singleCandi
 			warnings = append(warnings, fmt.Sprintf("quota poll failing for %s (%s): %s", row.AuthID, seat.PollCategory, seat.PollErr))
 		}
 		if !seat.HasSnapshot {
-			warnings = append(warnings, fmt.Sprintf("%s has not been read yet; it takes a new conversation only while no seat is eligible", row.AuthID))
+			takes := "it takes a new conversation only while no seat is eligible"
+			if row.Pause != nil {
+				takes = "it takes no conversation while paused"
+			}
+			warnings = append(warnings, fmt.Sprintf("%s has not been read yet; %s", row.AuthID, takes))
 		}
 		if hold := seat.Hold; hold != nil {
 			warnings = append(warnings, fmt.Sprintf("%s has had its quota back for %s, but the host keeps it cooled for another %s and offers it no request; %s",

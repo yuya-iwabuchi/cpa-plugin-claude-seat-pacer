@@ -80,6 +80,11 @@ live boost under it, and Current window shows the rest.
 - **bad reading**: the usage endpoint reported a value that is not a number.
 - **held by host** or **host disabled**: the host has the seat in a cooldown
   that covers every model, or disabled.
+- **paused**: you paused the seat from its menu. It comes back when the pause
+  ends, or when you end it with **Off**.
+- **at ceiling**: a window bearing on the request stands at the level you set
+  for it. The seat comes back when that window resets, or when the level
+  ends or you clear it.
 
 **A seat whose quota came back early still gets no requests.** The host keeps
 the cooldown from the 429 the seat had until the reset that 429 named. When

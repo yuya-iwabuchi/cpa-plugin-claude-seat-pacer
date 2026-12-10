@@ -64,13 +64,17 @@ window's current cycle.
   and shows as a chevron at its end ("target past full").
 - A window holding its seat off, full or refused, is hatched red and marked
   with a pause; that seat's other windows turn grey. A window at the seat's
-  [ceiling](#ceiling-pause-and-boost) is purple and marked with a pause.
+  [ceiling](#ceiling-pause-and-boost), short of full or refused, is purple
+  and marked with a pause. A window carrying a ceiling level shows it as a purple tick on its bar and
+  its meter, whatever holds the window, and its tooltip names the level and
+  says when the window is at it.
 - A seat eligible for no family is tinted whole, with "takes no new
-  conversations" ("takes no requests" for a paused seat) and when it is back, in the words of whatever holds it
-  longest: a provider's window "resets in", a ceiling or a pause "lifts in",
-  the host's hold is "back in". The tint is red when Anthropic or the host
+  conversations", or "takes no requests" while your pause or ceiling holds
+  it off every family until it is back, and when it is back, in the words of
+  whatever holds it longest: a provider's window "resets in", a ceiling or a
+  pause "lifts in", the host's hold is "back in". The tint is red when Anthropic or the host
   holds it, purple when its ceiling does and slate when its pause does. "no return time
-  known" stands where nothing says, "until you end the pause" for a pause
+  known" stands where nothing says, "until you end it" for a pause
   with no end, and "until you log in" where a sign-in is due. Amber, with "not
   scored" and "may still be picked", or the age of the reading it is stuck
   on, when the plugin cannot score it; "held at its ceiling" replaces "may
@@ -121,7 +125,7 @@ in what order, the seat takes a new conversation. They come in a fixed order:
 3. **Settings:** `ceiling set` while a ceiling is set and no window stands at
    it, which becomes the window's hold chip once one does, and `boosted` or
    `boosted until 4:00 PM`. A ceiling reached only on a window that is
-   already full reads `ceiling reached`, since the seat's conversations move
+   already full or refused reads `ceiling reached`, since the seat's conversations move
    all the same. A hold whose level has ended, or whose window has reset,
    since the page last fetched the scores reads `ceiling lifted`, outlined:
    the plugin has released the seat, and the page ranks it at its next
@@ -164,10 +168,11 @@ a dashed outline until you save. Picking a timed span that is
 already in force starts it over from now. A save that would stop the seat
 taking new conversations, or move conversations off it, asks first: which
 windows stand at their new level, which requests the seat stops taking, and
-how many conversations move and lose their prompt cache. A save asks nothing
-when the seat is already held there and none of its conversations would
-newly move, and asks again if a reading since the prompt has changed the
-impact. A window with a level or an unsaved choice stays in the menu when a
+how many conversations move and lose their prompt cache, and, when a pause
+is saved with a level, which windows the new level still holds once the
+pause ends. A save asks nothing when the seat is already held there and none
+of its conversations would newly move, and asks again if a reading or the
+time since the prompt has changed the impact. A window with a level or an unsaved choice stays in the menu when a
 reading leaves it out, marked "not in the latest reading", and a reset span
 whose reset has passed or moved since you picked it, or is under a minute
 away, holds Save, in the menu and in its prompt, until you pick a span
@@ -177,7 +182,7 @@ within a minute of the window's reset.
 
 **Pause** stops the plugin using the seat, whatever its windows read: for 1
 hour, 4 hours, until its next reset (**Next reset**: the window a boost's
-reset span follows, named in its tooltip), or until you turn it off
+reset span follows, named in its tooltip), or until you end it
 (**Until off**). **Off** ends a live pause. Pausing a seat
 that takes new conversations or has conversations on it asks first, and names
 the requests no other seat is free for, since the plugin declines those. A
@@ -188,7 +193,9 @@ the reading and the write.
 **Boost** sends new conversations to the seat first: for 1 hour, 4 hours,
 until its next reset (**Next reset**: the reset of its weekly window, or of
 its 5-hour window on a seat whose weekly windows name no reset; greyed out,
-with the reason, when neither does), or until you turn it off (**Until off**). **Off** ends a live boost.
+with the reason, when neither does), or until you end it (**Until off**). **Off** ends a live boost.
+A reset span whose reset has moved since you picked it, or is under a minute
+away, holds Save, as the pause's does.
 
 The pause and the boost each show, at the right of their title line, when
 the span in force ends, or the end the span you picked would give.
@@ -208,8 +215,8 @@ moved between the reading and the write. Each Off carries the end of the
 setting the menu shows, and the plugin refuses it when that setting has
 changed since the reading, as when another tab renewed it, so a menu left
 open never ends a setting you have not seen. A seat hidden on the page counts its
-boost in the "hidden" line, and that line's tooltip names each hidden seat's
-boost and ceiling.
+boost and its pause in the "hidden" line, and that line's tooltip names each
+hidden seat's boost, pause and ceiling.
 [How it picks](how-it-picks.md#boosts) says what a boost does,
 [Ceilings](how-it-picks.md#ceilings) what a ceiling does, and
 [Pauses](how-it-picks.md#pauses) what a pause does.

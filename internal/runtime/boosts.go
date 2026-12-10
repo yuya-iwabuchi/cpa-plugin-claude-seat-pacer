@@ -546,7 +546,7 @@ func (p *Plugin) Pause(authID, span string, want *time.Time, now time.Time) (mod
 	if err != nil {
 		return model.Pause{}, err
 	}
-	if want != nil && !(model.CeilingLevel{Until: until}).EndsAt(*want) {
+	if !endsAsSeen(until, want) {
 		return model.Pause{}, model.ErrPauseEndChanged
 	}
 	pause := model.Pause{AuthID: authID, Span: span, SetAt: now, Until: until, ResetWindow: window}
@@ -698,7 +698,7 @@ func (p *Plugin) endBoostsAtResets(now time.Time) {
 	}
 }
 
-// pruneBoosts drops every boost and ceiling on a credential absent from keep
+// pruneBoosts drops every boost, ceiling and pause on a credential absent from keep
 // and from the listing before it, and saves the table when it dropped one.
 func (p *Plugin) pruneBoosts(keep map[string]struct{}, now time.Time) {
 	p.boosts.saveMu.Lock()

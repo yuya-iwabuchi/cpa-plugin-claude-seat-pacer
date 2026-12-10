@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -164,6 +165,23 @@ func TestPageCeilingFamilies(t *testing.T) {
 	}
 	if !slices.Equal(fams, model.Families) {
 		t.Errorf("CEIL_FAMILIES = %q, want model.Families %q", fams, model.Families)
+	}
+}
+
+// The page takes a level as the whole percents model.ValidCeilingLevel
+// takes, so a level it offers is one the route accepts.
+func TestPageCeilingBounds(t *testing.T) {
+	t.Parallel()
+	m := regexp.MustCompile(`\n  var CEIL_MIN = (\d+), CEIL_MAX = (\d+);`).FindSubmatch(indexHTML)
+	if m == nil {
+		t.Fatal("index.html has no CEIL_MIN and CEIL_MAX")
+	}
+	lo, hi := string(m[1]), string(m[2])
+	if want := fmt.Sprint(math.Round(model.CeilingMin * 100)); lo != want {
+		t.Errorf("CEIL_MIN = %s, want model.CeilingMin %s", lo, want)
+	}
+	if want := fmt.Sprint(math.Round(model.CeilingMax * 100)); hi != want {
+		t.Errorf("CEIL_MAX = %s, want model.CeilingMax %s", hi, want)
 	}
 }
 

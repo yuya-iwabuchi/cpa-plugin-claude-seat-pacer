@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"sync"
@@ -835,5 +836,38 @@ func TestResetSinceSkipsAResetBeforeSince(t *testing.T) {
 	}
 	if at, ok := fell.ResetSince("auth-1", "seven_day", testNow.Add(time.Minute)); !ok || !at.Equal(testNow.Add(2*time.Minute)) {
 		t.Errorf("ResetSince = %v, %v, want the first fallen reading at %v", at, ok, testNow.Add(2*time.Minute))
+	}
+}
+
+// A clearing's first fallen reading outlives a restart, so a clearing first
+// seen before since stays no reset after it once the history is written to
+// its file and read back.
+func TestResetSinceKeepsAClearingsFallAcrossARestart(t *testing.T) {
+	weekly := func(util float64) model.Window {
+		return model.Window{Kind: model.WindowWeekly, Utilization: util, ResetsAt: day(10, 14), Duration: model.WeeklyDuration}
+	}
+	s := NewStore()
+	s.Put(endpointSnapshot("auth-1", testNow, weekly(0.6)))
+	s.Put(endpointSnapshot("auth-1", testNow.Add(2*time.Minute), weekly(0.12)))
+	since := testNow.Add(3 * time.Minute)
+	s.Put(endpointSnapshot("auth-1", testNow.Add(4*time.Minute), weekly(0.03)))
+
+	loaded := testNow.Add(10 * time.Minute)
+	file, err := json.Marshal(s.ExportHistory(loaded))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved map[string][]model.WindowHistory
+	if err := json.Unmarshal(file, &saved); err != nil {
+		t.Fatal(err)
+	}
+	r := NewStore()
+	r.ImportHistory(saved, loaded)
+	r.Put(endpointSnapshot("auth-1", loaded, weekly(0.03)))
+	if at, ok := r.ResetSince("auth-1", "seven_day", since); ok {
+		t.Errorf("after a restart, a clearing first seen before since read as a reset after it, at %v", at)
+	}
+	if at, ok := r.ResetSince("auth-1", "seven_day", testNow.Add(time.Minute)); !ok || !at.Equal(testNow.Add(2*time.Minute)) {
+		t.Errorf("after a restart, ResetSince = %v, %v, want the first fallen reading at %v", at, ok, testNow.Add(2*time.Minute))
 	}
 }

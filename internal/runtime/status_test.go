@@ -429,6 +429,21 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 	}
 }
 
+// A seat not read yet takes a conversation only while no seat is eligible,
+// and none while it is paused, which the pick holds it out for.
+func TestAnUnreadSeatsWarningNamesItsPause(t *testing.T) {
+	seats := map[string]SeatWarningState{"a": {Listed: true}, "b": {Listed: true}}
+	rows := []model.AuthStatus{{AuthID: "a"}, {AuthID: "b", Pause: &model.Pause{AuthID: "b"}}}
+	got := Warnings(true, nil, "", nil, rows, seats)
+	want := []string{
+		"a has not been read yet; it takes a new conversation only while no seat is eligible",
+		"b has not been read yet; it takes no conversation while paused",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+}
+
 // TestStatusRanksOnlySeatsTheHostOffers covers the host's credential state
 // against the reading: a seat the host holds in a credential-wide cooldown is
 // ineligible and names when the host lets it back, whatever its reading

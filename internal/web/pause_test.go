@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -152,7 +153,7 @@ func TestBoostRouteChecksTheEndItClears(t *testing.T) {
 	}
 }
 
-// The reset the page shows a To reset pause ending at, and sends as its
+// The reset the page shows a pause on its reset span ending at, and sends as its
 // expected end, is the one runtime.BoostResetAt gives the plugin's pause.
 // TestPageMath's rules for lifting page functions apply.
 func TestPageResetMatchesTheRuntime(t *testing.T) {
@@ -225,6 +226,83 @@ func TestPageResetMatchesTheRuntime(t *testing.T) {
 	for i, c := range cases {
 		if got[i] != want[i] {
 			t.Errorf("%s: page reset %q, runtime %q", c.name, got[i], want[i])
+		}
+	}
+}
+
+// A down seat's note names what holds it longest: "takes no requests" only
+// while the operator's pause or ceiling holds it off every family until it
+// is back, a pause with no end reads "until you end it", and an expired login
+// is the host's to hold whatever pause sits on it. TestPageMath's rules for
+// lifting page functions apply.
+func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	vars := ""
+	for _, name := range []string{"CANNOT_SERVE", "HOLD_CAUSE", "DOWN_ENDS", "CEIL_FAMILIES"} {
+		v := regexp.MustCompile(`\n  var ` + name + ` = [^;\n]+;`).Find(indexHTML)
+		if v == nil {
+			t.Fatalf("index.html has no %s", name)
+		}
+		vars += string(v) + "\n"
+	}
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
+	weekFull := fmt.Sprintf(`{kind: "seven_day", utilization: 1, resets_at: %q}`, at(24*time.Hour))
+	session := fmt.Sprintf(`{kind: "five_hour", utilization: 0.92, resets_at: %q}`, at(2*time.Hour))
+	cases := []struct{ name, seat, want string }{
+		{"pause outlasted by a full window",
+			fmt.Sprintf(`{score: {reason: "paused"}, pause: {span: "4h", until: %q}, snapshot: {windows: [%s]}}`, at(4*time.Hour), weekFull),
+			"held|takes no new conversations|reset"},
+		{"pause with no end over a full window",
+			fmt.Sprintf(`{score: {reason: "paused"}, pause: {span: "cleared"}, snapshot: {windows: [%s]}}`, weekFull),
+			"pause|takes no requests|until you end it"},
+		{"5h ceiling holding every family",
+			fmt.Sprintf(`{score: {reason: "at-ceiling"}, ceiling: {levels: {five_hour: {level: 0.9}}}, snapshot: {windows: [%s]}}`, session),
+			"ceiling|takes no requests|lift"},
+		{"ceiling reached on a full window",
+			fmt.Sprintf(`{score: {reason: "spent"}, ceiling: {levels: {seven_day: {level: 0.95}}}, snapshot: {windows: [%s]}}`, weekFull),
+			"held|takes no requests|reset"},
+		{"expired login under a pause",
+			fmt.Sprintf(`{score: {reason: "not-a-candidate"}, login: {state: "expired"}, pause: {span: "1h", until: %q}, snapshot: {windows: []}}`, at(time.Hour)),
+			"host|takes no new conversations|until you log in"},
+	}
+	seats := make([]string, len(cases))
+	for i, c := range cases {
+		seats[i] = c.seat
+	}
+	src := fmt.Sprintf("var STANDARD = \"\";%s\nvar NOW = %d, H_HOUR = 3600000;\n", vars, now.UnixMilli()) +
+		"function nowMs() { return NOW; }\n" +
+		"function num(v) { return typeof v === \"number\" && isFinite(v); }\n" +
+		"function sortedWindows(list) { return (list || []).slice(); }\n" +
+		"var STAMP_MODES = { lift: function () { return \"lift\"; }, reset: function () { return \"reset\"; }, back: function () { return \"back\"; } };\n" +
+		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
+			"pauseOf", "opHeld", "opHoldEnd", "famScore", "hostDisabled", "anyEligible", "loginOf", "loginIs", "holdsBack",
+			"ceilHolds", "holdingWindows", "holdEndsAt", "seatReturn", "seatDown", "downText", "downEnd") +
+		"\nconsole.log(JSON.stringify([" + strings.Join(seats, ",\n") + "].map(function (a) {\n" +
+		"  var d = seatDown(a, { fams: [STANDARD] }), t = downText(d, NOW);\n" +
+		"  return d.kind + \"|\" + t.what + \"|\" + t.when;\n}))); \n"
+	file := filepath.Join(t.TempDir(), "down.js")
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := exec.Command(node, file).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, raw)
+	}
+	var got []string
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("node printed %s: %v", raw, err)
+	}
+	if len(got) != len(cases) {
+		t.Fatalf("page gave %d notes for %d cases: %q", len(got), len(cases), got)
+	}
+	for i, c := range cases {
+		if got[i] != c.want {
+			t.Errorf("%s: down note %q, want %q", c.name, got[i], c.want)
 		}
 	}
 }

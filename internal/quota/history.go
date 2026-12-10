@@ -193,7 +193,7 @@ func (r *ring) add(at time.Time, w model.Window, estimated bool) bool {
 		return false
 	case r.fall.sample.Utilization-s.Utilization > clearDrop:
 		r.end(r.fall.sample.At, model.LockEndCleared)
-		r.cycles = append(r.cycles, model.Cycle{ResetsAt: w.ResetsAt, Samples: []model.Sample{s}, FellAt: r.fall.sample.At})
+		r.cycles = append(r.cycles, model.Cycle{ResetsAt: w.ResetsAt, Samples: []model.Sample{s}, ClearedAt: r.fall.sample.At})
 		r.fall = nil
 		return true
 	default:
@@ -315,7 +315,7 @@ func cleared(c model.Cycle, s model.Sample, estimated bool) bool {
 
 // resetAfter reports when the window first reset after since, and whether it
 // did: when a cycle after the first opened on an observed reading at or under
-// ResetLevel, counted from its FellAt where it has one. The opening must fall
+// ResetLevel, counted from its ClearedAt where it has one. The opening must fall
 // in a historyFineStep bucket after since, as a reading in the same bucket
 // can replace the opening one, and inside the fine tier, as the coarse tier
 // keeps the last reading of a bucket and so can move an opening reading
@@ -337,8 +337,8 @@ func (r *ring) resetAfter(since time.Time) (time.Time, bool) {
 		}
 		open := c.Samples[0]
 		at := open.At
-		if !c.FellAt.IsZero() && c.FellAt.Before(at) {
-			at = c.FellAt
+		if !c.ClearedAt.IsZero() && c.ClearedAt.Before(at) {
+			at = c.ClearedAt
 		}
 		if at.Truncate(historyFineStep).After(since) && !open.At.Before(edge) && open.Utilization <= ResetLevel && !c.SampleEstimated(open) {
 			return at, true
@@ -436,7 +436,8 @@ func (r *ring) export(kind model.WindowKind, scope string, max int, now time.Tim
 		if i == len(r.cycles)-1 {
 			step = newest
 		}
-		out.Cycles = append(out.Cycles, model.Cycle{ResetsAt: c.ResetsAt, Samples: thin(c.Samples, step), Estimated: c.Estimated, EstimatedUntil: c.EstimatedUntil})
+		out.Cycles = append(out.Cycles, model.Cycle{ResetsAt: c.ResetsAt, Samples: thin(c.Samples, step), Estimated: c.Estimated, EstimatedUntil: c.EstimatedUntil,
+			ClearedAt: c.ClearedAt})
 	}
 	if len(r.locks) > 0 {
 		out.Locks = make([]model.Lock, len(r.locks))
@@ -555,7 +556,7 @@ func (r *ring) addCycles(kind model.WindowKind, scope string, cycles []model.Cyc
 				}
 			}
 			r.fall = nil
-			r.cycles = append(r.cycles, model.Cycle{ResetsAt: c.ResetsAt, Samples: []model.Sample{s}, Estimated: estimated})
+			r.cycles = append(r.cycles, model.Cycle{ResetsAt: c.ResetsAt, Samples: []model.Sample{s}, Estimated: estimated, ClearedAt: c.ClearedAt})
 		}
 	}
 }

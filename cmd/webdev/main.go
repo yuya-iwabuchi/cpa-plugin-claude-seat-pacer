@@ -886,6 +886,10 @@ func (f *fixture) rows(now time.Time, modelID string) []model.AuthStatus {
 				}
 			}
 		}
+		// The plugin's status applies the pause, then the ceiling, then the
+		// host's state.
+		f.applyPause(&a, now)
+		f.applyCeiling(&a, modelID, now)
 		runtime.ApplyHostState(&a)
 		f.sweepBoost(a.AuthID, now)
 		if b, boosted := f.boosts[a.AuthID]; boosted {
@@ -893,8 +897,6 @@ func (f *fixture) rows(now time.Time, modelID string) []model.AuthStatus {
 			a.Score.Boosted = true
 		}
 		a.BoostsEnded = slices.Clone(f.ended[a.AuthID])
-		f.applyCeiling(&a, modelID, now)
-		f.applyPause(&a, now)
 		auths = append(auths, a)
 	}
 	sort.Slice(auths, func(i, j int) bool { return auths[i].AuthID < auths[j].AuthID })
@@ -914,11 +916,12 @@ func (f *fixture) Preview(now time.Time, modelID string, draft model.PaceConfig)
 		a := &st.Auths[i]
 		_, ok := f.snapshots[a.AuthID]
 		a.Score = pace.ScoreWithStaleness(cfg, a.Snapshot, ok, a.AuthID, st.Model, st.Now)
+		f.applyPause(a, st.Now)
+		f.applyCeiling(a, st.Model, st.Now)
 		runtime.ApplyHostState(a)
 		if a.Boost != nil {
 			a.Score.Boosted = true
 		}
-		f.applyCeiling(a, st.Model, st.Now)
 	}
 	return st
 }

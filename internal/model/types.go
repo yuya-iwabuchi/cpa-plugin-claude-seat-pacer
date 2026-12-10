@@ -203,10 +203,10 @@ type Cycle struct {
 	Samples        []Sample   `json:"samples"`
 	Estimated      bool       `json:"estimated,omitempty"`
 	EstimatedUntil *time.Time `json:"estimated_until,omitempty"`
-	// FellAt is when the first fallen reading of the clearing that opened the
-	// cycle was taken, where the cycle opens on a later, lower reading; zero
-	// otherwise. It is not persisted, so a restart forgets it.
-	FellAt time.Time `json:"-"`
+	// ClearedAt is when the first fallen reading of the clearing that opened
+	// the cycle was taken, where the cycle opens on a later, lower reading;
+	// zero otherwise.
+	ClearedAt time.Time `json:"cleared_at,omitzero"`
 }
 
 // SampleEstimated reports whether a sample of the cycle is an estimate.

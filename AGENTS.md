@@ -34,7 +34,8 @@ conversation, its bound conversations move, a subagent does not follow its
 parent there, and when no other candidate remains the pick declines with the
 capped seats, offered or on a lower tier, in `ExcludeCandidates` rather than
 choose one. An operator's pause, in the same store, holds a seat the same way
-for every request, whatever its windows read, until it ends.
+for every request the plugin governs, whatever its windows read, until it
+ends.
 
 The preference is a policy, not a bug to fix: `LandingTarget` defaults above
 full on purpose, because weekly quota left at reset is lost. 1.0 removes only
@@ -277,7 +278,10 @@ and unit-testable without the host.
   `CEIL_FAMILIES`, `nowMs`, `num` and `sortedWindows` defined, and holds them
   to `model.Ceiling.Reached`. `TestPageResetMatchesTheRuntime` lifts
   `parseT` and `seatReset` the same way, with only `H_DAY` defined, and holds
-  `seatReset` to `runtime.BoostResetAt`.
+  `seatReset` to `runtime.BoostResetAt`. `TestPageDownNoteNamesTheLongestHold`
+  lifts `seatDown`, `downText` and the functions they call the same way, with
+  only `STANDARD`, `CANNOT_SERVE`, `HOLD_CAUSE`, `DOWN_ENDS`, `CEIL_FAMILIES`,
+  `H_HOUR`, `nowMs`, `num`, `sortedWindows` and `STAMP_MODES` defined.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.
