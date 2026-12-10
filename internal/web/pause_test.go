@@ -232,9 +232,9 @@ func TestPageResetMatchesTheRuntime(t *testing.T) {
 
 // A down seat's note names what holds it longest: "takes no requests" only
 // while the operator's pause or ceiling holds it off every family until it
-// is back, a pause with no end reads "until you end it", and an expired login
-// is the host's to hold whatever pause sits on it. TestPageMath's rules for
-// lifting page functions apply.
+// is back, a pause with no end reads "until you end it" after how long it has
+// held, and an expired login is the host's to hold whatever pause sits on it.
+// TestPageMath's rules for lifting page functions apply.
 func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 	t.Parallel()
 	node, err := exec.LookPath("node")
@@ -260,6 +260,9 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 		{"pause with no end over a full window",
 			fmt.Sprintf(`{score: {reason: "paused"}, pause: {span: "cleared"}, snapshot: {windows: [%s]}}`, weekFull),
 			"pause|takes no requests|until you end it"},
+		{"pause with no end set two days ago",
+			fmt.Sprintf(`{score: {reason: "paused"}, pause: {span: "cleared", set_at: %q}, snapshot: {windows: [%s]}}`, at(-48*time.Hour), weekFull),
+			"pause|takes no requests|on for 2d \u00b7 until you end it"},
 		{"5h ceiling holding every family",
 			fmt.Sprintf(`{score: {reason: "at-ceiling"}, ceiling: {levels: {five_hour: {level: 0.9}}}, snapshot: {windows: [%s]}}`, session),
 			"ceiling|takes no requests|lift"},
@@ -281,7 +284,7 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 		"var STAMP_MODES = { lift: function () { return \"lift\"; }, reset: function () { return \"reset\"; }, back: function () { return \"back\"; } };\n" +
 		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
 			"pauseOf", "opHeld", "opHoldEnd", "famScore", "hostDisabled", "anyEligible", "loginOf", "loginIs", "holdsBack",
-			"ceilHolds", "holdingWindows", "holdEndsAt", "seatReturn", "seatDown", "downText", "downEnd") +
+			"ceilHolds", "holdingWindows", "holdEndsAt", "seatReturn", "seatDown", "downText", "downEnd", "pauseAge", "durText") +
 		"\nconsole.log(JSON.stringify([" + strings.Join(seats, ",\n") + "].map(function (a) {\n" +
 		"  var d = seatDown(a, { fams: [STANDARD] }), t = downText(d, NOW);\n" +
 		"  return d.kind + \"|\" + t.what + \"|\" + t.when;\n}))); \n"

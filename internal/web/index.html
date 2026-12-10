@@ -4170,7 +4170,7 @@ time[data-ts] { cursor: help; }
     g.setAttribute("aria-label", "show the " + gone.length + " hidden " + (gone.length === 1 ? "seat" : "seats") + offText);
     g.setAttribute("data-tip", "hidden: " + gone.map(function (a) {
       var p = pauseOf(a);
-      var notes = [hostDisabled(a) ? "host disabled" : "", p ? "paused " + (p.until ? "until " + clockAt(p.until, nowMs()) : "until you end it") : "",
+      var notes = [hostDisabled(a) ? "host disabled" : "", p ? (p.until ? "paused until " + clockAt(p.until, nowMs()) : "paused \u00b7 " + pauseLift(p, nowMs())) : "",
         boostOf(a) ? boostText(boostOf(a), nowMs()) : "",
         ceilOf(a) ? "ceiling " + (ceilingsText(a) || "set") : ""].filter(Boolean);
       return seatLabel(a) + (notes.length ? " (" + notes.join(", ") + ")" : "");
@@ -4262,7 +4262,7 @@ time[data-ts] { cursor: help; }
       var open = reason === "paused" && p && p.until && holdingWindows(a, STANDARD).filter(function (w) { return !holdEndsAt(a, w); })[0];
       return { kind: ret ? ret.cause : expired ? "host" : p && !p.until ? "pause" : open ? (ceilHolds(a, open) ? "ceiling" : "held") : HOLD_CAUSE[reason],
         back: ret && ret.at, expired: expired,
-        paused: !!p, waits: !!p && !p.until,
+        paused: !!p, waits: !!p && !p.until, pause: p,
         none: ranks.fams.every(function (fam) { return opHeld(a, fam) && opHoldEnd(a, fam) >= back; }) };
     }
     var stale = reason === "stale-snapshot" && (snap.windows || []).length;
@@ -4277,13 +4277,15 @@ time[data-ts] { cursor: help; }
       : "held at its ceiling for " + andList(held.map(rankLabel)) + " requests";
   }
 
-  /* A down seat's note: what keeps it out, then when that ends. An unscored
+  /* A down seat's note: what keeps it out, then when that ends, after how
+     long it has held where a pause with no end holds it. An unscored
      seat names its reason, or the age of the reading it is stuck on, rather
      than a consequence, since the scheduler can still pick it. */
   function downText(down, now) {
     if (down.kind !== "unread") {
-      return { what: down.none ? "takes no requests" : "takes no new conversations", when: down.expired ? (down.waits ? "until you log in and end the pause" : "until you log in")
-        : down.back ? downEnd(down)(down.back, now) : down.waits ? "until you end it" : "no return time known" };
+      var age = down.waits ? pauseAge(down.pause, now) : "";
+      return { what: down.none ? "takes no requests" : "takes no new conversations", when: (age ? age + " \u00b7 " : "") + (down.expired ? (down.waits ? "until you log in and end the pause" : "until you log in")
+        : down.back ? downEnd(down)(down.back, now) : down.waits ? "until you end it" : "no return time known") };
     }
     var chance = down.chance;
     if (!down.obs) return { what: "not scored", when: chance };
@@ -11272,18 +11274,26 @@ time[data-ts] { cursor: help; }
      app path beside the page. */
   var PAUSE_PATH = HOST_MOUNT ? "plugins/" + HOST_MOUNT[2] + "/page-pause" : "pause";
 
-  /* A seat's live pause as {span, until}, until null for one that lasts
-     until cleared, or null when the seat has none. */
+  /* A seat's live pause as {span, until, set}, until null for one that
+     lasts until cleared, or null when the seat has none. */
   function pauseOf(a) {
     var p = a && a.pause;
     if (!p) return null;
     var until = parseT(p.until);
-    return until && until.getTime() <= nowMs() ? null : { span: p.span, until: until };
+    return until && until.getTime() <= nowMs() ? null : { span: p.span, until: until, set: parseT(p.set_at) };
+  }
+
+  /* How long a pause with no end has held, once it has held a minute;
+     empty otherwise. */
+  function pauseAge(p, now) {
+    var on = p && !p.until && p.set ? Math.floor((now - p.set.getTime()) / 1000) : 0;
+    return on >= 60 ? "on for " + durText(on) : "";
   }
 
   /* When a pause ends, as its chip and the seat's notes count down to it. */
   function pauseLift(p, now) {
-    return p.until ? liftText(p.until, now) : "until you end it";
+    var age = pauseAge(p, now);
+    return p.until ? liftText(p.until, now) : (age ? age + " \u00b7 " : "") + "until you end it";
   }
 
   function boostText(b, now) {
