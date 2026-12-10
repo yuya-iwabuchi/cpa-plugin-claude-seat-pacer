@@ -913,7 +913,7 @@ func idStatus() model.Status {
 				{AuthID: seatBID, Reason: model.ReasonSpent},
 			},
 		}},
-		Warnings: []string{seatBID + " has not been read yet; it cannot take a new conversation"},
+		Warnings: []string{seatBID + " has not been read yet; it takes a new conversation only while no seat is eligible"},
 	}
 }
 
@@ -966,7 +966,7 @@ func TestCredentialIDsArePublished(t *testing.T) {
 		{"bindings[0].session_key", got.Bindings[0].SessionKey, testID("5f2c0b7d")},
 		{"bindings[1].session_key", got.Bindings[1].SessionKey, testID("a91d33e0")},
 		{"decisions[0].session_key", got.Decisions[0].SessionKey, testID("5f2c0b7d")},
-		{"warnings[0]", got.Warnings[0], b + " has not been read yet; it cannot take a new conversation"},
+		{"warnings[0]", got.Warnings[0], b + " has not been read yet; it takes a new conversation only while no seat is eligible"},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s = %q, want %q", c.where, c.got, c.want)

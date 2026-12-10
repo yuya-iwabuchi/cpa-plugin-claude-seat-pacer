@@ -78,6 +78,7 @@
 
   --pos-text:     #006300;
   --neg-text:     #b8332f;
+  --over-text:    #ad4a1b;
   --focus:        #2a78d6;
 }
 @media (prefers-color-scheme: dark) {
@@ -120,6 +121,7 @@
     --seat-12:    #33b1ff;
     --pos-text:   #0ca30c;
     --neg-text:   #e66767;
+    --over-text:  #ec835a;
     --focus:      #3987e5;
   }
 }
@@ -162,6 +164,7 @@
   --seat-12:    #33b1ff;
   --pos-text:   #0ca30c;
   --neg-text:   #e66767;
+  --over-text:  #ec835a;
   --focus:      #3987e5;
 }
 
@@ -804,7 +807,7 @@ svg.tl g.fam[data-tip] { cursor: default; }
 svg.tl g.fam:focus-visible .fam-plate { stroke: var(--focus); stroke-width: 2; }
 svg.tl text.fam-text { font-family: var(--mono); font-weight: 600; letter-spacing: .04em; }
 /* A chip's hue says who it is about: red the provider or the host, purple
-   the operator's ceiling, slate the operator's pause, blue a boost, amber a
+   the operator's ceiling, slate the operator's pause, blue a boost, orange a
    login to renew. Its plate is filled while that acts on the seat and
    outlined while it is only set or coming. A chip that opens the seat's menu deepens its plate on hover. */
 svg.tl g.fam[data-hue] { --hue: var(--critical); }
@@ -9422,7 +9425,7 @@ time[data-ts] { cursor: help; }
         item.appendChild(document.createTextNode(windowShort(ws) + " "));
         if (counted(ws)) {
           var b = h("b", "", overPts(ws.slack));
-          b.style.color = ws.slack >= 0 ? "var(--pos-text)" : "var(--neg-text)";
+          b.style.color = ws.slack >= 0 ? "var(--pos-text)" : "var(--over-text)";
           item.appendChild(b);
         } else {
           item.className = "win-none";
@@ -10001,7 +10004,7 @@ time[data-ts] { cursor: help; }
      timeline's chip gives the same state. */
   var LOGIN_GLYPH = { critical: CROSS_GLYPH, serious: "!", good: "\u2713" };
   function loginChip(text, tone) { return chip(text, tone, LOGIN_GLYPH[tone]); }
-  /* A login that ends in days, as the seat's header chip draws it: amber,
+  /* A login that ends in days, as the seat's header chip draws it: orange,
      outlined, with no glyph, since nothing is wrong yet. */
   function comingChip(text) {
     var c = chip(text, "serious", "");

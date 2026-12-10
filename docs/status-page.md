@@ -130,7 +130,7 @@ in what order, the seat takes a new conversation. They come in a fixed order:
    the end of its life.
 
 A chip's colour says who it is about: red the provider or the host, purple
-the operator's ceiling, slate the operator's pause, blue a boost, amber a login to renew. A
+the operator's ceiling, slate the operator's pause, blue a boost, orange a login to renew. A
 filled chip is in effect now; an outlined one is set or coming, and a boost is outlined,
 with the reason in its tooltip, while it has no effect: on a paused seat, on
 a seat that takes nothing, while the host picks, or on a seat off the serving
@@ -438,7 +438,7 @@ The routes sit under `/v0/management/plugins/claude-seat-pacer/`:
 | `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. |
 | `POST page-boost?seat=<id>&span=<span>&until=<end>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until`, with `off` only, is the end the caller expects the boost in force to have (an RFC 3339 instant, or `none`), and a boost that ends elsewhere, by more than a minute, is refused with 409 and stays. |
 | `POST page-pause?seat=<id>&span=<span>&until=<end>` | Sets or clears a pause; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a span, the pause's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the pause in force, and one that ends elsewhere is refused with 409 and stays. |
-| `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `10` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a level, the level's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the level in force, and one that ends elsewhere is refused with 409 and stays. |
+| `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `1` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a level, the level's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the level in force, and one that ends elsewhere is refused with 409 and stays. |
 | `POST page-reset?seat=<id>&grant=<grant id>&request=<request id>` | Uses one of the grant's resets and returns the endpoint's answer; the same request id gets the same answer, so a retry uses at most one reset. |
 | `POST page-reset?seat=<id>&check=1` | Reads the seat again, at most once every 15 seconds. |
 | `POST refresh` | Reads every seat now. |
