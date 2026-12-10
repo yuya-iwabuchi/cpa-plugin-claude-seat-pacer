@@ -516,7 +516,7 @@ func (f *fixture) Pause(authID, span string, want *time.Time, now time.Time) (mo
 	if err != nil {
 		return model.Pause{}, err
 	}
-	if want != nil && !(model.CeilingLevel{Until: until}).EndsAt(*want) {
+	if !endsAsSeen(until, want) {
 		return model.Pause{}, model.ErrPauseEndChanged
 	}
 	p := model.Pause{AuthID: authID, Span: span, SetAt: now, Until: until}

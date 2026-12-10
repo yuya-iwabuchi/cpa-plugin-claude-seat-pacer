@@ -132,9 +132,7 @@ While a seat is at its ceiling, it takes no new conversation, and a subagent
 does not join its parent there. Unlike a seat that is merely full, a
 conversation already bound to it moves to another seat on its next request,
 even though the move costs that conversation its prompt cache. A boost does
-not lift a ceiling. Each level lasts for its own span: an hour, four hours,
-until that window's next reset (early resets included, as for a
-[boost](#boosts)), or until you clear it.
+not lift a ceiling.
 
 The plugin never sends a request to a seat at its ceiling, not even as a last
 resort. When every seat offered is at its ceiling, the plugin declines the
@@ -147,7 +145,8 @@ an older host a ceiling holds for new conversations and bound ones but not
 when every seat has reached it.
 
 Each level lasts the span you pick for it: an hour, four hours, until that
-window resets, or until you clear it. A window holds the seat off until its
+window's next reset (early resets included, as for a [boost](#boosts)), or
+until you clear it. A window holds the seat off until its
 level ends or the window resets, whichever comes first; a window whose reset
 has passed holds nothing, whatever its last reading says, so a seat held by
 its 5-hour window comes back within hours. Ceilings are kept in
@@ -244,15 +243,15 @@ recognised from Claude Code's agent headers or from the agent ids in
 
 **Subagents.** A subagent on the same model with no live binding of its own
 joins its parent's seat, even a full one, unless that seat has refused the
-model or is at its ceiling. Once bound, it keeps its own seat like any conversation, even after
-its parent moves.
+model, is paused or is at its ceiling. Once bound, it keeps its own seat like
+any conversation, even after its parent moves.
 
 **Once bound, a conversation:**
 
 - stays on its seat while the host still offers it, even when another seat is
   further behind or its own runs out, because the cache hit is worth more
   than the rebalance;
-- moves once its seat reaches its ceiling, whatever that costs;
+- moves once its seat is paused or reaches its ceiling, whatever that costs;
 - moves when a request on its seat fails, a refusal included, and the host
   retries it on another seat, since the retry no longer offers the failed one;
 - otherwise moves after a refusal for its model only when another seat can
@@ -281,6 +280,6 @@ gets a new pick, and those that land on another seat lose their cache once.
 
 A conversation still gets one stable seat: first one Anthropic has neither
 refused nor reported full, then the one with the fewest live conversations,
-never one at its ceiling. A request with no conversation id and no eligible
-seat is declined, and the host routes it as it would without the plugin,
-leaving out the seats at their ceiling.
+never one paused or at its ceiling. A request with no conversation id and no
+eligible seat is declined, and the host routes it as it would without the
+plugin, leaving out the seats paused or at their ceiling.

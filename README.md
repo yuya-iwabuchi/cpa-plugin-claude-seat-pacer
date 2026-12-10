@@ -63,7 +63,8 @@ and why. There you can:
 
 - reshape the plan with a preset or by dragging points, and see which seat
   would go next before you save
-- boost a seat to the front of the queue
+- boost a seat to the front of the queue, cap it at a level on any window, or
+  pause it
 - use a limit reset Anthropic has granted a seat
 - log a seat back in before its login runs out
 - see whether the pool has enough seats
@@ -108,7 +109,8 @@ The plugin sends seat tokens to two places only: the usage endpoint on each
 poll, and the limit-reset endpoint when you use a reset. Both are on
 `api.anthropic.com` by default. The plugin never logs a token or a request
 body. The status page shows no data without the management key, and it masks
-emails. History, bindings and boosts stay in files on the host. See [Privacy
+emails. History, bindings, boosts, ceilings and pauses stay in files on the
+host. See [Privacy
 and data](docs/privacy.md).
 
 ## Documentation

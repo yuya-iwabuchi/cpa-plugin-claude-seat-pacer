@@ -74,12 +74,15 @@ window's current cycle.
   whatever holds it longest: a provider's window "resets in", a ceiling or a
   pause "lifts in", the host's hold is "back in". The tint is red when Anthropic or the host
   holds it, purple when its ceiling does and slate when its pause does. "no return time
-  known" stands where nothing says, "until you end it" for a pause
-  with no end, after how long it has held ("on for 2d"), and "until you log in" where a sign-in is due. Amber, with "not
-  scored" and "may still be picked", or the age of the reading it is stuck
-  on, when the plugin cannot score it; "held at its ceiling" replaces "may
-  still be picked" when a window of that reading stands at the seat's
-  ceiling, since the scheduler then leaves the seat out.
+  known" stands where nothing says, "until you end it" for a pause with no
+  end, after how long it has held ("on for 2d"), and "until you log in"
+  where a sign-in is due ("until you log in and end the pause" on a paused
+  seat). Amber, with "not scored" and "may still be picked", or the age of
+  the reading it is stuck on, when the plugin cannot score it; "held at its
+  ceiling" replaces "may still be picked" when a window of that reading
+  stands at the seat's ceiling, since the scheduler then leaves the seat
+  out, and "held at its ceiling for Fable requests", naming the families,
+  when the ceiling holds it off only some.
 - A window with no reset to name says "no open window" where its reset would
   sit.
 - A seat still eligible for some family keeps its plain row.

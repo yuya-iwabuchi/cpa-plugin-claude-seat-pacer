@@ -4,15 +4,15 @@
 // reach its port; it is static and carries no data. The status it renders comes
 // from the plugin's page-status management route, which the host answers only
 // with the management key and, by default, only for loopback clients. Every
-// request the app makes that changes anything, a boost, a limit reset used, a
-// pace setting saved through the host's plugin-config route or a sign-in, goes
-// to a management route behind that key. model.Status carries ids and labels
-// but no credential material, and serveStatus still names each seat without its
-// account address, withholds the credential file name, keeps only the config
-// block the page reads, strips URLs, filesystem paths and network addresses out
-// of the operator warnings and bounds the binding list, so the page is safe to
-// show on a screen or in a screenshot. The management status route serves the
-// same status unreduced.
+// request the app makes that changes anything, a boost, a pause, a ceiling, a
+// limit reset used, a pace setting saved through the host's plugin-config route
+// or a sign-in, goes to a management route behind that key. model.Status
+// carries ids and labels but no credential material, and serveStatus still
+// names each seat without its account address, withholds the credential file
+// name, keeps only the config block the page reads, strips URLs, filesystem
+// paths and network addresses out of the operator warnings and bounds the
+// binding list, so the page is safe to show on a screen or in a screenshot. The
+// management status route serves the same status unreduced.
 //
 // A credential's id is published as a truncated HMAC of the real one rather
 // than masked: every table on the page correlates on the id, and masking is
@@ -196,9 +196,10 @@ type Source interface {
 // NewHandler serves the app at app-relative paths: "/index.html" for the page,
 // "/api/status" for its data, which the plugin reaches from the page-status
 // management route, "/api/boost" for its boosts, which it reaches from the
-// page-boost management route, "/api/ceiling" for its ceilings, which it
-// reaches from the page-ceiling management route, "/api/reset" for its limit resets, which it
-// reaches from the page-reset management route, and "/api/seats" for one
+// page-boost management route, "/api/pause" for its pauses, which it reaches
+// from the page-pause management route, "/api/ceiling" for its ceilings, which
+// it reaches from the page-ceiling management route, "/api/reset" for its
+// limit resets, which it reaches from the page-reset management route, and "/api/seats" for one
 // conversation's seat, which the plugin serves only on its Unix socket and
 // cmd/webdev serves for its own fixtures. A bare "/" reaches it only from cmd/webdev:
 // the host matches a resource route by exact path and refuses an empty one

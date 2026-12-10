@@ -100,9 +100,9 @@ func TestPauseRouteResolvesThePublishedID(t *testing.T) {
 	}
 }
 
-// A pause carries the end its writer expects to the Source, a moved one is
-// refused with 409, and an until that does not parse, or one beside span
-// off, is refused with 400 before the Source sees it.
+// A pause, and its Off, carry the end their writer expects to the Source, a
+// moved one is refused with 409, and an until that does not parse is refused
+// with 400 before the Source sees it.
 func TestPauseRouteTakesTheExpectedEnd(t *testing.T) {
 	t.Parallel()
 	src := &pauseSource{stubSource: stubSource{status: idStatus()}, paused: map[string]string{}}

@@ -185,9 +185,10 @@ func (p *Plugin) usageClient() *quota.Client {
 	return quota.NewClient(hostDoer{h: p.host}, cfg.Quota.UsageURL, cfg.Quota.RequestTimeout)
 }
 
-// reread reads one seat's usage into the store and, when the read succeeds,
-// takes the seat's entry from a fresh host listing and settles its cooldown
-// as releaseHold does. The caller holds pollMu.
+// reread reads one seat's usage into the store, ends each span to the next
+// reset that the reading shows reset, and, when the read succeeds, takes the
+// seat's entry from a fresh host listing and settles its cooldown as
+// releaseHold does. The caller holds pollMu.
 func (p *Plugin) reread(ctx context.Context, client *quota.Client, seat string, entry HostAuthFileEntry, auth HostAuthGetResponse) error {
 	ctx, cancel := context.WithTimeout(ctx, p.config().Quota.RequestTimeout+refreshHeadroom)
 	defer cancel()
@@ -196,6 +197,7 @@ func (p *Plugin) reread(ctx context.Context, client *quota.Client, seat string, 
 		return nil
 	}
 	p.quota.Put(snap)
+	p.endBoostsAtResets(p.now())
 	if err != nil {
 		return err
 	}

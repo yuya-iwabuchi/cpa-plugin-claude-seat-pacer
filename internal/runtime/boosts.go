@@ -41,12 +41,12 @@ type boostsFile struct {
 	Pauses []model.Pause `json:"pauses,omitempty"`
 }
 
-// ErrNoReset is the error Boost and SetCeiling return for a BoostReset span
-// on a credential whose reading names no reset to last until.
+// ErrNoReset is the error Boost, Pause and SetCeiling return for a BoostReset
+// span on a credential whose reading names no reset to last until.
 var ErrNoReset = errors.New("the seat's reading names no reset")
 
-// ErrUnknownSpan is the error Boost and SetCeiling return for a span they do
-// not name.
+// ErrUnknownSpan is the error Boost, Pause and SetCeiling return for a span
+// they do not name.
 var ErrUnknownSpan = errors.New("unknown boost span")
 
 // boostStore holds the live boosts, the ended ones, the ceilings and the
@@ -378,8 +378,8 @@ type resetAt func(authID, key string, since time.Time) (time.Time, bool)
 func (s *boostStore) endAtResets(reset resetAt, now time.Time) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	earlier := func(authID, key string, since, until time.Time) (time.Time, bool) {
-		if key == "" || since.IsZero() || until.IsZero() || !now.Before(until) {
+	earlier := func(span, authID, key string, since, until time.Time) (time.Time, bool) {
+		if span != model.BoostReset || key == "" || since.IsZero() || until.IsZero() || !now.Before(until) {
 			return time.Time{}, false
 		}
 		at, ok := reset(authID, key, since)
@@ -387,7 +387,7 @@ func (s *boostStore) endAtResets(reset resetAt, now time.Time) bool {
 	}
 	moved := false
 	for id, b := range s.boosts {
-		if at, ok := earlier(id, b.ResetWindow, b.SetAt, b.Until); ok && b.Span == model.BoostReset {
+		if at, ok := earlier(b.Span, id, b.ResetWindow, b.SetAt, b.Until); ok {
 			b.Until = at
 			s.boosts[id] = b
 			s.sweepLocked(id, now)
@@ -395,7 +395,7 @@ func (s *boostStore) endAtResets(reset resetAt, now time.Time) bool {
 		}
 	}
 	for id, pause := range s.pauses {
-		if at, ok := earlier(id, pause.ResetWindow, pause.SetAt, pause.Until); ok && pause.Span == model.BoostReset {
+		if at, ok := earlier(pause.Span, id, pause.ResetWindow, pause.SetAt, pause.Until); ok {
 			pause.Until = at
 			s.pauses[id] = pause
 			moved = true
@@ -404,7 +404,7 @@ func (s *boostStore) endAtResets(reset resetAt, now time.Time) bool {
 	for id, c := range s.ceilings {
 		var levels map[string]model.CeilingLevel
 		for key, l := range c.Levels {
-			if at, ok := earlier(id, key, l.Since, l.Until); ok && l.Span == model.BoostReset {
+			if at, ok := earlier(l.Span, id, key, l.Since, l.Until); ok {
 				if levels == nil {
 					levels = maps.Clone(c.Levels)
 				}
@@ -686,11 +686,10 @@ func (p *Plugin) Unpause(authID string, want *time.Time, now time.Time) (bool, e
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
 	ok, err := p.boosts.clearPause(authID, want, now)
-	if err != nil {
-		return false, err
+	if ok {
+		p.saveBoostsLocked(now)
 	}
-	p.saveBoostsLocked(now)
-	return ok, nil
+	return ok, err
 }
 
 // Unboost clears the boost on authID, saves the table, and reports whether
