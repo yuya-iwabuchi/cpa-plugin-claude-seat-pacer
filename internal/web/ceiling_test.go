@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -44,9 +45,12 @@ func (s *ceilingSource) SetCeiling(authID, window string, level float64, span st
 	return model.Ceiling{AuthID: authID, Levels: map[string]model.CeilingLevel{window: {Level: level, Span: span}}, SetAt: now}, nil
 }
 
-func (s *ceilingSource) ClearCeiling(authID, window string, _ time.Time) bool {
+func (s *ceilingSource) ClearCeiling(authID, window string, want *time.Time, _ time.Time) (bool, error) {
+	if want != nil && want.Equal(staleEnd) {
+		return false, model.ErrCeilingEndChanged
+	}
 	s.cleared = append(s.cleared, authID+" "+window)
-	return true
+	return true, nil
 }
 
 // The page names a seat by its published id, and the route sets the level on
@@ -82,7 +86,7 @@ func TestCeilingRouteResolvesThePublishedID(t *testing.T) {
 	}{
 		{"/api/ceiling?seat=" + seatAID + "&window=seven_day&level=90", http.StatusNotFound},
 		{"/api/ceiling?window=seven_day&level=90", http.StatusNotFound},
-		{"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day&level=9", http.StatusBadRequest},
+		{"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day&level=0", http.StatusBadRequest},
 		{"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day&level=100", http.StatusBadRequest},
 		{"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day&level=0.9", http.StatusBadRequest},
 		{"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day", http.StatusBadRequest},
@@ -114,11 +118,17 @@ func TestCeilingRouteResolvesThePublishedID(t *testing.T) {
 	}
 	for _, target := range []string{
 		"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day&level=90&until=soon",
-		"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day&level=off&until=none",
+		"/api/ceiling?seat=" + testID(seatAID) + "&window=seven_day&level=off&until=soon",
 	} {
 		if rec := post(h, target); rec.Code != http.StatusBadRequest {
 			t.Errorf("POST %s: code %d, want 400", target, rec.Code)
 		}
+	}
+	if rec := post(h, "/api/ceiling?seat="+testID(seatAID)+"&window=seven_day&level=off&until="+staleEnd.Format(time.RFC3339)); rec.Code != http.StatusConflict || len(src.cleared) != 1 {
+		t.Errorf("a clear of a level that has changed: code %d, cleared %v; want 409 and the level kept", rec.Code, src.cleared)
+	}
+	if rec := post(h, "/api/ceiling?seat="+testID(seatAID)+"&window=seven_day&level=off&until=none"); rec.Code != http.StatusOK || len(src.cleared) != 2 {
+		t.Errorf("a clear of the level as read: code %d, cleared %v", rec.Code, src.cleared)
 	}
 	end := time.Date(2026, 12, 5, 18, 0, 0, 0, time.UTC)
 	if rec := post(h, "/api/ceiling?seat="+testID(seatAID)+"&window=five_hour&level=80&until="+end.Format(time.RFC3339)); rec.Code != http.StatusOK || !src.wants[seatAID+" five_hour"].Equal(end) {
@@ -155,6 +165,23 @@ func TestPageCeilingFamilies(t *testing.T) {
 	}
 	if !slices.Equal(fams, model.Families) {
 		t.Errorf("CEIL_FAMILIES = %q, want model.Families %q", fams, model.Families)
+	}
+}
+
+// The page takes a level as the whole percents model.ValidCeilingLevel
+// takes, so a level it offers is one the route accepts.
+func TestPageCeilingBounds(t *testing.T) {
+	t.Parallel()
+	m := regexp.MustCompile(`\n  var CEIL_MIN = (\d+), CEIL_MAX = (\d+);`).FindSubmatch(indexHTML)
+	if m == nil {
+		t.Fatal("index.html has no CEIL_MIN and CEIL_MAX")
+	}
+	lo, hi := string(m[1]), string(m[2])
+	if want := fmt.Sprint(math.Round(model.CeilingMin * 100)); lo != want {
+		t.Errorf("CEIL_MIN = %s, want model.CeilingMin %s", lo, want)
+	}
+	if want := fmt.Sprint(math.Round(model.CeilingMax * 100)); hi != want {
+		t.Errorf("CEIL_MAX = %s, want model.CeilingMax %s", hi, want)
 	}
 }
 

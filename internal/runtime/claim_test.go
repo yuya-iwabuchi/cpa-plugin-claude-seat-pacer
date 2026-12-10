@@ -313,3 +313,33 @@ func TestASyncWaitsOutARecheck(t *testing.T) {
 		t.Error("the sync did not read claude-b.json")
 	}
 }
+
+// A recheck that reads a reset ends a span to the next reset at once, rather
+// than at the next poll, as it does after a limit reset is used.
+func TestARecheckEndsAResetSpanAtOnce(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	pollFixture(t, tp)
+	tp.mu.Lock()
+	tp.auths = slices.Clone(tp.host.files)
+	tp.mu.Unlock()
+	earlier := time.Date(2026, 9, 8, 6, 0, 0, 0, time.UTC)
+	tp.quota.Put(seat("claude-a.json", testNow.Add(-time.Hour),
+		model.Window{Kind: model.WindowWeekly, Utilization: 0.6, ResetsAt: earlier, Duration: model.WeeklyDuration}))
+	pause, err := tp.Pause("claude-a.json", model.BoostReset, nil, testNow.Add(-30*time.Minute))
+	if err != nil || !pause.Until.Equal(earlier) {
+		t.Fatalf("Pause = %+v, %v; want a reset span until %v", pause, err, earlier)
+	}
+	// The usage client checks a reset against the wall clock, not the
+	// plugin's, so the reading names one a few days from now.
+	body := []byte(`{"seven_day":{"utilization":2.0,"resets_at":"` + time.Now().Add(72*time.Hour).UTC().Format(time.RFC3339) + `"}}`)
+	tp.host.http = func(HostHTTPRequest) (HostHTTPResponse, error) {
+		return HostHTTPResponse{StatusCode: 200, Headers: http.Header{"Content-Type": {"application/json"}}, Body: body}, nil
+	}
+
+	if read, err := tp.RecheckSeat(context.Background(), "claude-a.json"); err != nil || !read {
+		t.Fatalf("RecheckSeat = %v, %v; want a read", read, err)
+	}
+	if p, ok := tp.boosts.paused("claude-a.json", testNow); ok {
+		t.Errorf("pause %+v still holds after the recheck read the weekly window reset", p)
+	}
+}

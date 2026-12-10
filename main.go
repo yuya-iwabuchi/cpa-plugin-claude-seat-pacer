@@ -101,6 +101,10 @@ var _ web.SpendRater = (*runtime.Plugin)(nil)
 // assertion that would otherwise fail in silence, answering every boost 501.
 var _ web.Booster = (*runtime.Plugin)(nil)
 
+// The pause route sets a pause only on a Source that takes one, through a type
+// assertion that would otherwise fail in silence, answering every pause 501.
+var _ web.Pauser = (*runtime.Plugin)(nil)
+
 // The ceiling route sets a ceiling only on a Source that takes one, through a
 // type assertion that would otherwise fail in silence, answering every
 // ceiling 501.
@@ -111,7 +115,7 @@ var _ web.Ceiler = (*runtime.Plugin)(nil)
 // 501.
 var _ web.Claimer = (*runtime.Plugin)(nil)
 
-// The boost, ceiling and reset routes find their seat through a Source that
+// The boost, pause, ceiling and reset routes find their seat through a Source that
 // lists the seat ids, through a type assertion that would otherwise fail in
 // silence, building a whole status for every write.
 var _ web.SeatLister = (*runtime.Plugin)(nil)

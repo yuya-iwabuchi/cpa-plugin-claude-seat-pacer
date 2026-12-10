@@ -88,16 +88,25 @@ cooldown from that refusal as it does after an early reset.
 
 Boost a seat from its menu on the status page's Seats chart, which the
 sliders at the end of its row open: for an hour, for four hours, until its
-reset, or until you clear it. While a boost lasts, the
+next reset, or until you clear it. While a boost lasts, the
 boosted seat takes every new conversation it is eligible for, other than a
 subagent joining its parent's seat. Two boosted seats are ranked against each
 other as usual, and setting a new boost on a seat replaces its live one.
 
-"Until its reset" means the all-models weekly reset, else the soonest of the
-seat's model-family weekly resets, else its 5-hour reset while one lies
-ahead; the menu names which, and greys the option out when the seat's reading
-names none. A weekly reset the reading names as passed counts as the next
-reset on its weekly cycle, whole weeks after it.
+"Until its next reset" follows one window: the all-models weekly window, else
+the model-family weekly window that resets soonest, else the 5-hour window
+while its reset lies ahead. The menu names which in the option's tooltip, and
+greys the option out when the seat's reading names no reset. A weekly reset
+the reading names as passed counts as the next reset on its weekly cycle,
+whole weeks after it.
+
+The span ends at that reset, or earlier when the window resets early, as when
+someone uses one of the seat's limit resets on claude.ai, in Claude Code or
+from the status page. The plugin takes the window to have reset when its
+usage reads 5% or under after a fall that a second reading confirms, within
+a poll or two of the reset. A reset that gives back only part of the window
+and leaves it above 5%, as a Fable reset can do to the all-models weekly
+window, leaves the span running.
 
 A boost moves no conversation that is already bound, and it never makes an
 ineligible seat eligible: a full or refused seat takes nothing, boosted or
@@ -106,7 +115,7 @@ on the highest `priority` in use. Boosts, live and ended, are kept in
 `boosts.state` and survive a plugin update or host restart; the status page
 warns while that file cannot be written, and while it cannot be read, when
 the plugin leaves the file as it is and saves no change.
-[Troubleshooting](troubleshooting.md#boosts-and-ceilings) covers both. A
+[Troubleshooting](troubleshooting.md#boosts-pauses-and-ceilings) covers both. A
 seat's boosts are dropped once two host listings in a row leave the seat out.
 
 ## Ceilings
@@ -115,7 +124,7 @@ A ceiling keeps a seat from being used past a level you choose, such as a
 seat whose owner wants some of its quota left for their own use. Set it from
 the seat's menu on the status page, as a level on any of the seat's windows
 (the 5-hour window, the all-models weekly window, or a model family's weekly
-window), each in whole percent from 10 to 99. Once a window bearing on a
+window), each in whole percent from 1 to 99. Once a window bearing on a
 request reaches its level, the plugin treats the seat as unusable for that
 request: a level on the Fable window holds the seat off Fable requests only.
 
@@ -136,7 +145,8 @@ an older host a ceiling holds for new conversations and bound ones but not
 when every seat has reached it.
 
 Each level lasts the span you pick for it: an hour, four hours, until that
-window resets, or until you clear it. A window holds the seat off until its
+window's next reset (early resets included, as for a [boost](#boosts)), or
+until you clear it. A window holds the seat off until its
 level ends or the window resets, whichever comes first; a window whose reset
 has passed holds nothing, whatever its last reading says, so a seat held by
 its 5-hour window comes back within hours. Ceilings are kept in
@@ -147,6 +157,31 @@ leave the seat out.
 A ceiling governs only the requests that go through the proxy. Anything else
 signed in to the same account, such as the Claude apps or Claude Code signed
 in directly, still uses the seat's quota, and the plugin cannot stop it.
+
+## Pauses
+
+A pause stops the plugin using a seat for a while, whatever its windows read,
+as when its owner wants the account to themselves. Pause a seat from its menu
+on the status page: for an hour, for four hours, until its next reset (the
+reset a boost's "until its next reset" ends at, early resets included), or
+until you end it. A new pause on a
+seat replaces its live one.
+
+The plugin holds a paused seat as it holds a seat at its
+[ceiling](#ceilings), for every request. The seat takes no new conversation,
+a subagent does not join its parent there, and a conversation already bound
+to it moves on its next request. When every seat offered is paused or at its
+ceiling, the plugin declines and tells CLIProxyAPI to leave those seats out,
+with any paused or capped seat on a lower tier, and a request pinned to a
+paused seat is declined the same way. As for a ceiling, CLIProxyAPI honours
+that exclusion from 8.0.71, and a pause holds only the requests the plugin
+picks for: not in home mode, not against a scheduler plugin the host asks
+first, and not for use of the account outside the proxy.
+
+A boost on a paused seat stays set, and acts again if it is still live when
+the pause ends. Pauses are kept in `boosts.state` beside the boosts and
+ceilings, survive a plugin update or host restart under the same warning,
+and are dropped once two host listings in a row leave the seat out.
 
 ## When a seat is ineligible
 
@@ -159,7 +194,8 @@ A seat takes no new conversation for a model when:
   response has reported its windows, or
 - its reading is older than `max-staleness` (15 minutes by default), or
 - a window covering the model's family has reached the seat's
-  [ceiling](#ceilings).
+  [ceiling](#ceilings), or
+- the seat is [paused](#pauses).
 
 A seat refused or full on a window takes no new conversation for the models
 that window caps until a later reading shows room on it.
@@ -207,15 +243,15 @@ recognised from Claude Code's agent headers or from the agent ids in
 
 **Subagents.** A subagent on the same model with no live binding of its own
 joins its parent's seat, even a full one, unless that seat has refused the
-model or is at its ceiling. Once bound, it keeps its own seat like any conversation, even after
-its parent moves.
+model, is paused or is at its ceiling. Once bound, it keeps its own seat like
+any conversation, even after its parent moves.
 
 **Once bound, a conversation:**
 
 - stays on its seat while the host still offers it, even when another seat is
   further behind or its own runs out, because the cache hit is worth more
   than the rebalance;
-- moves once its seat reaches its ceiling, whatever that costs;
+- moves once its seat is paused or reaches its ceiling, whatever that costs;
 - moves when a request on its seat fails, a refusal included, and the host
   retries it on another seat, since the retry no longer offers the failed one;
 - otherwise moves after a refusal for its model only when another seat can
@@ -244,6 +280,6 @@ gets a new pick, and those that land on another seat lose their cache once.
 
 A conversation still gets one stable seat: first one Anthropic has neither
 refused nor reported full, then the one with the fewest live conversations,
-never one at its ceiling. A request with no conversation id and no eligible
-seat is declined, and the host routes it as it would without the plugin,
-leaving out the seats at their ceiling.
+never one paused or at its ceiling. A request with no conversation id and no
+eligible seat is declined, and the host routes it as it would without the
+plugin, leaving out the seats paused or at their ceiling.

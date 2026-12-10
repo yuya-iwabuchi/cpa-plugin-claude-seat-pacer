@@ -27,20 +27,22 @@ of its own; see [Access and routes](#access-and-routes).
 **Next pick** names the seat the next new conversation lands on, for
 Standard requests and for each family with a window of its own. While no seat
 is eligible it counts down to the first seat back in the words of what holds
-it ("next seat resets in 8m" for a window, "lifts in" for a ceiling, "back
-in" for the host), or says every seat's login has expired, since no reset brings one back. It
-reads "plugin disabled · host routes every request" while the plugin is off.
+it ("next seat resets in 8m" for a window, "lifts in" for a ceiling or a
+pause, "back in" for the host), or says every seat's login has expired, since
+no reset brings one back. It reads "plugin disabled · host routes every
+request" while the plugin is off.
 A seat hidden on the page still takes conversations, so the tiers, the ranks,
 Next pick and the next seat back count it: the seats shown keep the ranks the
 plugin gives them, and Next pick names a hidden seat, marked "hidden", when it
-is first. While every seat on the tier the host offers first is at its
-ceiling and a lower tier has a seat below it, Next pick reads "host picks"
-for that family, the Seats subtitle and the Current window ranking say so,
-and that family's ranks are left off the seat headers and the ranking: the
-plugin declines, and CLIProxyAPI's own selector picks on the lower tier.
-When every seat on a family's serving tier is at its ceiling and no lower
-tier can take the request, the Current window ranking says the plugin
-declines.
+is first. While every seat on the tier the host offers first is paused or at
+its ceiling and a lower tier has a seat free of both, Next pick reads "host
+picks" for that family, with what holds the top tier ("top tier paused", "top
+tier at its ceiling", or "top tier paused or at its ceiling"), the Seats subtitle and the Current
+window ranking say so, and that family's ranks are left off the seat headers
+and the ranking: the plugin declines, and CLIProxyAPI's own selector picks on
+the lower tier. When every seat on a family's serving tier is paused or at
+its ceiling and no lower tier can take the request, the Current window
+ranking says the plugin declines.
 
 **Seats** counts the seats and how many are eligible for at least one family
 on that family's serving tier. Beside it, the age of the newest reading and
@@ -62,17 +64,25 @@ window's current cycle.
   and shows as a chevron at its end ("target past full").
 - A window holding its seat off, full or refused, is hatched red and marked
   with a pause; that seat's other windows turn grey. A window at the seat's
-  [ceiling](#ceiling-and-boost) is purple and marked with a pause.
+  [ceiling](#ceiling-pause-and-boost), short of full or refused, is purple
+  and marked with a pause. A window carrying a ceiling level shows it as a purple tick on its bar and
+  its meter, whatever holds the window, and its tooltip names the level and
+  says when the window is at it.
 - A seat eligible for no family is tinted whole, with "takes no new
-  conversations" and when it is back, in the words of whatever holds it
-  longest: a provider's window "resets in", a ceiling "lifts in", the host's
-  hold is "back in". The tint is red when Anthropic or the host holds it and
-  purple when its ceiling does. "no return time known" stands where nothing
-  says, and "until you log in" where a sign-in is due. Amber, with "not
-  scored" and "may still be picked", or the age of the reading it is stuck
-  on, when the plugin cannot score it; "held at its ceiling" replaces "may
-  still be picked" when a window of that reading stands at the seat's
-  ceiling, since the scheduler then leaves the seat out.
+  conversations", or "takes no requests" while your pause or ceiling holds
+  it off every family until it is back, and when it is back, in the words of
+  whatever holds it longest: a provider's window "resets in", a ceiling or a
+  pause "lifts in", the host's hold is "back in". The tint is red when Anthropic or the host
+  holds it, purple when its ceiling does and slate when its pause does. "no return time
+  known" stands where nothing says, "until you end it" for a pause with no
+  end, after how long it has held ("on for 2d"), and "until you log in"
+  where a sign-in is due ("until you log in and end the pause" on a paused
+  seat). Amber, with "not scored" and "may still be picked", or the age of
+  the reading it is stuck on, when the plugin cannot score it; "held at its
+  ceiling" replaces "may still be picked" when a window of that reading
+  stands at the seat's ceiling, since the scheduler then leaves the seat
+  out, and "held at its ceiling for Fable requests", naming the families,
+  when the ceiling holds it off only some.
 - A window with no reset to name says "no open window" where its reset would
   sit.
 - A seat still eligible for some family keeps its plain row.
@@ -87,8 +97,8 @@ reported full.
 When seats differ in `priority`, the page groups them by tier, marks the tier
 taking requests as **serving**, and ranks only its seats. A tier below it is
 marked **fallback**. A tier none of whose seats can take requests is skipped,
-with the reason: disabled in the host, held by host, refused by the provider,
-full, or not scored. A warning shows while the host offers the plugin a
+with the reason: disabled in the host, held by host, paused, refused by the
+provider, full, at its ceiling, or not scored. A warning shows while the host offers the plugin a
 single seat, whether the tier holds one seat or the host has lost the others,
 since the plugin then has nothing to choose between.
 
@@ -106,16 +116,19 @@ in what order, the seat takes a new conversation. They come in a fixed order:
 1. **Standing:** `fallback` on a fallback tier, then the seat's rank, `#1`
    for the seat that takes the next new conversation. Ranks that differ by
    family name it: `Standard #2`, `Fable #1`.
-2. **Holds**, each led by how it ends: `‖` lifts on its own, `✕` waits on
-   someone. A window that holds the seat names itself: `‖ 7d Standard full`,
+2. **Holds**, each led by how it ends: `‖` lifts on its own or is your
+   pause, `✕` waits on someone else. A window that holds the seat names itself: `‖ 7d Standard full`,
    `‖ 7d Fable refused`, `‖ 5h Standard at ceiling`. Its name says which
    requests it holds, so a hold on the Fable window alone keeps the seat's
-   Standard rank beside it. Other holds name their cause: `‖ held by host`,
-   `✕ host disabled`, `✕ login expired`, `✕ not read yet`.
+   Standard rank beside it. Other holds name their cause: `‖ paused`, whatever
+   the pause's end, which comes first, then
+   `‖ held by host`, `✕ host disabled`, `✕ login expired`, `✕ not read yet`.
+   A pause that has ended since the page last fetched the scores reads
+   `pause ended`, outlined, until the next refresh.
 3. **Settings:** `ceiling set` while a ceiling is set and no window stands at
    it, which becomes the window's hold chip once one does, and `boosted` or
    `boosted until 4:00 PM`. A ceiling reached only on a window that is
-   already full reads `ceiling reached`, since the seat's conversations move
+   already full or refused reads `ceiling reached`, since the seat's conversations move
    all the same. A hold whose level has ended, or whose window has reset,
    since the page last fetched the scores reads `ceiling lifted`, outlined:
    the plugin has released the seat, and the page ranks it at its next
@@ -124,63 +137,89 @@ in what order, the seat takes a new conversation. They come in a fixed order:
    the end of its life.
 
 A chip's colour says who it is about: red the provider or the host, purple
-the operator's ceiling, blue a boost, amber a login to renew. A filled chip is
-in effect now; an outlined one is set or coming, and a boost is outlined,
-with the reason in its tooltip, while it has no effect: on a seat that takes
-nothing, while the host picks, or on a seat off the serving tier.
+the operator's ceiling, slate the operator's pause, blue a boost, orange a login to renew. A
+filled chip is in effect now; an outlined one is set or coming, and a boost is outlined,
+with the reason in its tooltip, while it has no effect: on a paused seat, on
+a seat that takes nothing, while the host picks, or on a seat off the serving
+tier.
 No chip counts down: the line beside the timeline carries the countdown.
 Every chip but a rank or `fallback` has a tooltip with the levels, ends and
-families behind it, and the ceiling and boost chips also open the seat's
-menu. Chips that would leave the seat's name too little room fold into one
-`+N` chip whose tooltip names them.
+families behind it. Chips that would leave the seat's name too little room
+fold into one `+N` chip whose tooltip names them.
 
-### Ceiling and boost
+### Ceiling, pause and boost
 
 The sliders at the end of each seat's header, beside the hide control, open
-the seat's menu; its ceiling and boost chips open it too. Point at a row to
-show the sliders; on a touch screen they always show.
+the seat's menu; its ceiling, pause and boost chips open it too. Point at a
+row to show the sliders; on a touch screen they always show.
 
-**Ceiling** lists the seat's windows, each with a level picker: Off, or a
-whole percent from 99 down to 10. A window with a level gets a row of spans
-under it:
+**Ceiling** lists the seat's windows, each with a level box: a whole percent
+from 1 to 99, or empty for Off. The arrow keys step it by one and Enter
+saves; a level out of range holds Save until you fix it. A window with a
+level gets a row of spans under it, after "lasts":
 
-- for 1 hour,
-- for 4 hours,
-- to reset, until that window's own reset (greyed out where its reading names
-  none),
-- no end.
+- **1h** and **4h**,
+- **Next reset**, until that window's next reset, or an earlier one such as
+  a limit reset someone uses (greyed out where its reading names none),
+- **Until off**, which lasts until you clear the level.
 
-Beside each window's name are its latest reading and when its level ends,
-or the end a span you picked would give. Picking a timed span that is
+Beside each window's name are its latest reading, the level saved now while
+you have typed another, and when its level ends, or the end a span you
+picked would give. A choice you have made but not saved is filled: a level
+box you have typed in, and the span you pick, while the span saved now keeps
+a dashed outline until you save. Picking a timed span that is
 already in force starts it over from now. A save that would stop the seat
 taking new conversations, or move conversations off it, asks first: which
 windows stand at their new level, which requests the seat stops taking, and
-how many conversations move and lose their prompt cache. A save asks nothing
-when the seat is already held there and none of its conversations would
-newly move, and asks again if a reading since the prompt has changed the
-impact. A window with a level or an unsaved choice stays in the menu when a
-reading leaves it out, marked "not in the latest reading", and a To reset
+how many conversations move and lose their prompt cache, and, when a pause
+is saved with a level, which windows the new level still holds once the
+pause ends. A save asks nothing when the seat is already held there and none
+of its conversations would newly move, and asks again if a reading or the
+time since the prompt has changed the impact. A window with a level or an unsaved choice stays in the menu when a
+reading leaves it out, marked "not in the latest reading", and a reset span
 whose reset has passed or moved since you picked it, or is under a minute
 away, holds Save, in the menu and in its prompt, until you pick a span
 again, as does a new level on a window whose timed level ended while the
-menu was open, which would otherwise save with no end. To reset is off
+menu was open, which would otherwise save with no end. The reset span is off
 within a minute of the window's reset.
 
-**Boost** sends new conversations to the seat first: for 1 hour, 4 hours,
-until its weekly reset ("until its 5-hour reset" on a seat whose weekly
-windows name no reset; greyed out, with the reason, when neither does), or
-with no end. **Off** ends a live boost.
+**Pause** stops the plugin using the seat, whatever its windows read: for 1
+hour, 4 hours, until its next reset (**Next reset**: the window a boost's
+reset span follows, named in its tooltip), or until you end it
+(**Until off**). **Off** ends a live pause. Pausing a seat
+that takes new conversations or has conversations on it asks first, and names
+the requests no other seat is free for, since the plugin declines those. A
+reset span whose reset has moved since you picked it, or is under a minute
+away, holds Save, and the plugin refuses a pause whose reset moved between
+the reading and the write.
 
-**Save** applies each change in turn: ending a boost first, then levels that
-set or tighten, then levels that rise, then levels that clear, then setting a
-boost, so the seat is not released between two writes, nor released while
-still boosted. When one fails, the menu stays open and says which changes the
-seat took and which it did not, and the next Save sends only the rest. Each
+**Boost** sends new conversations to the seat first: for 1 hour, 4 hours,
+until its next reset (**Next reset**: the reset of its weekly window, or of
+its 5-hour window on a seat whose weekly windows name no reset; greyed out,
+with the reason, when neither does), or until you end it (**Until off**). **Off** ends a live boost.
+A reset span whose reset has moved since you picked it, or is under a minute
+away, holds Save, as the pause's does.
+
+The pause and the boost each show, at the right of their title line, when
+the span in force ends, or the end the span you picked would give.
+
+**Save** applies each change in turn: setting a pause first, then ending a
+boost, then levels that set or tighten, then levels that rise, then levels
+that clear, then setting a boost, then ending a pause, so the seat is not
+released between two writes, nor released while still boosted. When one
+fails, the menu stays open and says which changes the seat took and which it
+did not, and the next Save sends only the rest. A change that gets no reply
+may still have landed, so the menu waits for the next reading and says
+whether the seat took it, rather than offer a Save that would start a timed
+span over. Each
 level carries the end the menu shows it will have, and the plugin refuses one
 that would end elsewhere, as when its timed level ended or its window's reset
-moved between the reading and the write. A seat hidden on the page counts its
-boost in the "hidden" line, and that line's tooltip names each hidden seat's
-boost and ceiling.
+moved between the reading and the write. Each Off carries the end of the
+setting the menu shows, and the plugin refuses it when that setting has
+changed since the reading, as when another tab renewed it, so a menu left
+open never ends a setting you have not seen. A seat hidden on the page counts its
+boost and its pause in the "hidden" line, and that line's tooltip names each
+hidden seat's boost, pause and ceiling.
 
 While a save is out, **Save** turns to a spinner and "Saving…", and the
 **Seats** line reads "saving" and the seat's name, or how many seats are
@@ -190,8 +229,9 @@ that save. The page shows a change as soon as the plugin answers it, without
 waiting for the next read. A save that fails after its menu closed shows on
 the **Seats** line for 20 seconds, in place of the saving words, until the
 seat is saved again; words the line cuts short show whole in its tooltip.
-[How it picks](how-it-picks.md#boosts) says what a boost does, and
-[Ceilings](how-it-picks.md#ceilings) what a ceiling does.
+[How it picks](how-it-picks.md#boosts) says what a boost does,
+[Ceilings](how-it-picks.md#ceilings) what a ceiling does, and
+[Pauses](how-it-picks.md#pauses) what a pause does.
 
 ### Limit resets
 
@@ -344,7 +384,7 @@ show every seat's cost at that moment.
 A warning banner names anything that leaves the plugin inert or degraded,
 such as a seat alone on its tier, a seat not read yet, a failing usage poll,
 a setting out of bounds, a seat the host keeps cooled after its quota came
-back, or boosts and ceilings not saved to disk or not read from it.
+back, or boosts, pauses and ceilings not saved to disk or not read from it.
 [Troubleshooting](troubleshooting.md) covers each.
 
 <img src="login-cards.png" width="900" alt="The warnings banner with four login cards: two seats whose login expired and whose conversations moved, one whose renewal is failing and stops serving at 4:30 PM, and one whose login is 28 days old, each with a Log in button.">
@@ -418,8 +458,9 @@ The routes sit under `/v0/management/plugins/claude-seat-pacer/`:
 |---|---|
 | `GET status?model=<id>` | The full, unmasked status as JSON. |
 | `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `family=<id>` (repeatable) adds the scores for another model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. `have_history=<seat>.<tag>,…`, and `decisions_after=<instant>` with `decisions_held=<count>`, the number of its entries at that instant, name what the page already holds, which the answer then leaves out. |
-| `POST page-boost?seat=<id>&span=<span>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`. |
-| `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `10` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until`, with a level only, is the end the caller expects the level to have (an RFC 3339 instant, or `none`), and a level that would end elsewhere, by more than a minute, is refused with 409 and changes nothing. |
+| `POST page-boost?seat=<id>&span=<span>&until=<end>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until`, with `off` only, is the end the caller expects the boost in force to have (an RFC 3339 instant, or `none`), and a boost that ends elsewhere, by more than a minute, is refused with 409 and stays. |
+| `POST page-pause?seat=<id>&span=<span>&until=<end>` | Sets or clears a pause; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a span, the pause's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the pause in force, and one that ends elsewhere is refused with 409 and stays. |
+| `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `1` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a level, the level's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the level in force, and one that ends elsewhere is refused with 409 and stays. |
 | `POST page-reset?seat=<id>&grant=<grant id>&request=<request id>` | Uses one of the grant's resets and returns the endpoint's answer; the same request id gets the same answer, so a retry uses at most one reset. |
 | `POST page-reset?seat=<id>&check=1` | Reads the seat again, at most once every 15 seconds. |
 | `POST refresh` | Reads every seat now. |

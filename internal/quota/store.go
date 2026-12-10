@@ -564,6 +564,34 @@ func (s *Store) Spans(authID string, now time.Time) []model.WindowHistory {
 	return out
 }
 
+// ResetLevel is the highest level a window's new cycle can open at and still
+// read as a reset of that window. A new cycle opening higher is a partial give-back, such
+// as a Fable reset returning Fable's part of the all-models weekly window.
+const ResetLevel = 0.05
+
+// ResetSince reports the earliest instant after since at which authID's window
+// whose model.CeilingKey is key reset, on schedule or early, and whether it
+// did, as ring.resetAfter reads each recorded window under key.
+func (s *Store) ResetSince(authID, key string, since time.Time) (time.Time, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	e, ok := s.entries[authID]
+	if !ok {
+		return time.Time{}, false
+	}
+	var first time.Time
+	for wk, r := range e.history {
+		if model.CeilingKey(model.Window{Kind: wk.kind, Scope: wk.scope}) != key {
+			continue
+		}
+		if at, ok := r.resetAfter(since); ok && (first.IsZero() || at.Before(first)) {
+			first = at
+		}
+	}
+	return first, !first.IsZero()
+}
+
 // HistoryVersion counts the changes made to the recorded histories and login
 // instants so far.
 func (s *Store) HistoryVersion() uint64 {

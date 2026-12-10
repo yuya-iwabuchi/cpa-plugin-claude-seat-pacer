@@ -1441,6 +1441,35 @@ func TestApplyCeilings(t *testing.T) {
 	}
 }
 
+// A paused seat is ineligible with ReasonPaused whatever it scored, a full
+// one included, and ranks behind every eligible seat.
+func TestApplyPauses(t *testing.T) {
+	now := testNow
+	cfg := model.Defaults().Pace
+	snaps := snapshots(
+		seat("winner", now, weekly(now, 0.9, 0.95)),
+		seat("open", now, weekly(now, 0.5, 0.2)),
+		seat("spent", now, weekly(now, 0.5, 1)),
+	)
+	ids := []string{"winner", "open", "spent"}
+	scores := Rank(cfg, snaps, ids, opus, now)
+	ApplyPauses(scores, func(id string) bool { return id != "open" })
+	for id, reason := range map[string]string{"winner": model.ReasonPaused, "open": model.ReasonEligible, "spent": model.ReasonPaused} {
+		if s := scoreOf(t, scores, id); s.Reason != reason || s.Eligible != (reason == model.ReasonEligible) {
+			t.Errorf("%s: score %+v, want reason %q", id, s, reason)
+		}
+	}
+	if scores[0].AuthID != "open" {
+		t.Errorf("ranked %v, want the open seat first", rankedIDs(scores))
+	}
+
+	before := slices.Clone(scores)
+	ApplyPauses(scores, nil)
+	if !slices.EqualFunc(scores, before, func(a, b model.Score) bool { return a.AuthID == b.AuthID && a.Reason == b.Reason }) {
+		t.Errorf("a nil lookup changed the scores: %v", rankedIDs(scores))
+	}
+}
+
 // A boosted seat ranks ahead of every other eligible seat, a SessionOnly one
 // and a seat further behind its plan included, and never ahead of an eligible
 // seat while it is ineligible itself.

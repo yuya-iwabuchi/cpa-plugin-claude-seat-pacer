@@ -80,6 +80,11 @@ live boost under it, and Current window shows the rest.
 - **bad reading**: the usage endpoint reported a value that is not a number.
 - **held by host** or **host disabled**: the host has the seat in a cooldown
   that covers every model, or disabled.
+- **paused**: you paused the seat from its menu. It comes back when the pause
+  ends, or when you end it with **Off**.
+- **at ceiling**: a window bearing on the request stands at the level you set
+  for it. The seat comes back when that window resets, or when the level
+  ends or you clear it.
 
 **A seat whose quota came back early still gets no requests.** The host keeps
 the cooldown from the 429 the seat had until the reset that 429 named. When
@@ -137,22 +142,33 @@ page](status-page.md#warnings-and-logins) explains each card.
 **Every seat shows an overdue renewal at once.** The host most likely cannot
 reach Anthropic; the logins are fine and renew once it can.
 
-## Boosts and ceilings
+## Boosts, pauses and ceilings
 
-**The page warns "boosts and ceilings not saved to disk".** The plugin could
-not write `boosts.state`, in the host's data directory beside the usage
-history, as when the disk is full or the directory is read-only. Boosts and
-ceilings still apply, but a host restart before a save succeeds loses the
-changes made since the last one. The plugin tries the save again at each
-usage poll, and the warning clears once it succeeds. The warning's detail
-mark holds the write's error.
+**The page warns "boosts, pauses and ceilings not saved to disk".** The
+plugin could not write `boosts.state`, in the host's data directory beside
+the usage history, as when the disk is full or the directory is read-only.
+Boosts, pauses and ceilings still apply, but a host restart before a save
+succeeds loses the changes made since the last one. The plugin tries the save
+again at each usage poll, and the warning clears once it succeeds. The
+warning's detail mark holds the write's error.
 
-**The page warns "boosts and ceilings could not be read".** The plugin could
+**Off says the pause, boost or level "has changed since it was read".**
+Another tab or client changed that setting after the menu read it, so the
+plugin kept it. The menu now shows the setting in force, and Off again ends
+that one.
+
+**Save says a change "got no reply".** The request may have reached the
+plugin, so the menu waits for the next reading and says whether the seat
+took it. "May not have saved" means the page could not read the seat again:
+check it before saving again, since saving 1 hour or 4 hours again starts
+that span over.
+
+**The page warns "boosts, pauses and ceilings could not be read".** The plugin could
 not read `boosts.state` when it started: the file names a newer format, as
 one a newer plugin version wrote does, or reading it failed, as when its
 permissions shut the host's user out. The plugin leaves the file exactly as
-it is and starts with no boosts or ceilings, and routes as it would with
-none. Boosts and ceilings you set now apply until the plugin is updated or
+it is and starts with no boosts, pauses or ceilings, and routes as it would
+with none. Boosts, pauses and ceilings you set now apply until the plugin is updated or
 reinstalled or the host restarts, and the plugin writes none of them to the
 file. Once the file is readable again, the plugin reads it at its next
 config reload, such as saving its settings in the Management Center, keeps
@@ -165,11 +181,11 @@ detail mark holds the read's error.
 file did not parse, or named a format no current version writes. The plugin
 renamed it to the name the warning gives, `boosts.state.corrupt-<unix-ts>`
 beside it, with `-1`, `-2` and so on added when that name is taken. When
-the plugin found this as it started, it started with no boosts or ceilings,
-and the next change writes a fresh file: set the boosts and ceilings again
+the plugin found this as it started, it started with no boosts, pauses or
+ceilings, and the next change writes a fresh file: set them again
 from the status page. When it found this at a config reload after it could
-not read the file at start, as the warning then says, the file's boosts and
-ceilings are gone, and the changes made since the plugin started are kept
+not read the file at start, as the warning then says, the file's boosts,
+pauses and ceilings are gone, and the changes made since the plugin started are kept
 and saved to a fresh file: set again only what the old file held. The
 warning stays until the plugin next starts.
 

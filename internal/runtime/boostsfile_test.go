@@ -199,8 +199,8 @@ func TestAnUnreadableBoostsFileIsLeftUntouched(t *testing.T) {
 			}
 			held("after a ceiling")
 
-			tp.Unboost("seat-b", testNow)
-			tp.ClearCeiling("seat-c", "seven_day", testNow)
+			tp.Unboost("seat-b", nil, testNow)
+			tp.ClearCeiling("seat-c", "seven_day", nil, testNow)
 			tp.pruneBoosts(map[string]struct{}{}, testNow)
 			tp.pruneBoosts(map[string]struct{}{}, testNow)
 			held("after a clear to empty")
@@ -216,8 +216,9 @@ func TestAnUnreadableBoostsFileIsLeftUntouched(t *testing.T) {
 }
 
 // A configure that reads a boosts file the register could not lifts the
-// hold: the build takes the file's table, keeps the changes made while the
-// file was held on top of it, and saves them. A configure that still cannot
+// hold: the build takes the file's table, boosts, ceilings and pauses alike,
+// keeps the changes made while the file was held on top of it, and saves
+// them. A configure that still cannot
 // read it keeps those changes and logs nothing new.
 func TestAConfigureThatReadsTheBoostsFileLiftsTheHold(t *testing.T) {
 	if os.Geteuid() == 0 {
@@ -226,7 +227,8 @@ func TestAConfigureThatReadsTheBoostsFileLiftsTheHold(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, boostsFileName)
 	saved := `{"version":1,"boosts":[{"auth_id":"seat-a","span":"cleared","set_at":"2026-09-04T19:00:00Z"}],` +
-		`"ceilings":[{"auth_id":"seat-c","levels":{"five_hour":{"level":0.5}},"set_at":"2026-09-04T19:00:00Z"}]}`
+		`"ceilings":[{"auth_id":"seat-c","levels":{"five_hour":{"level":0.5}},"set_at":"2026-09-04T19:00:00Z"}],` +
+		`"pauses":[{"auth_id":"seat-a","span":"cleared","set_at":"2026-09-04T19:00:00Z"}]}`
 	if err := os.WriteFile(path, []byte(saved), 0o000); err != nil {
 		t.Fatal(err)
 	}
@@ -236,6 +238,9 @@ func TestAConfigureThatReadsTheBoostsFileLiftsTheHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	tp.ceilWindow(t, "seat-c", "seven_day", 0.8)
+	if _, err := tp.Pause("seat-b", model.BoostUntilCleared, nil, testNow); err != nil {
+		t.Fatal(err)
+	}
 
 	heldLogs := func() int {
 		n := 0
@@ -266,6 +271,9 @@ func TestAConfigureThatReadsTheBoostsFileLiftsTheHold(t *testing.T) {
 		for _, id := range []string{"seat-a", "seat-b"} {
 			if _, ok := p.boosts.active(id, testNow); !ok {
 				t.Errorf("%s: %s is not boosted, want the file's and the held change's boosts", who, id)
+			}
+			if _, ok := p.boosts.paused(id, testNow); !ok {
+				t.Errorf("%s: %s is not paused, want the file's and the held change's pauses", who, id)
 			}
 		}
 		c, _ := p.boosts.ceiling("seat-c", testNow)
@@ -374,7 +382,7 @@ func TestOverlayKeepsTheLaterBoost(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newBoostStore()
-			s.replace(tc.file, map[string][]model.BoostSpan{"seat-a": tc.fileEnded}, nil, testNow)
+			s.replace(tc.file, map[string][]model.BoostSpan{"seat-a": tc.fileEnded}, nil, nil, testNow)
 			ended := map[string][]model.BoostSpan{}
 			if tc.heldEnded != nil {
 				ended["seat-a"] = tc.heldEnded

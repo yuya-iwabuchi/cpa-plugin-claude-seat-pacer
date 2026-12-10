@@ -203,6 +203,10 @@ type Cycle struct {
 	Samples        []Sample   `json:"samples"`
 	Estimated      bool       `json:"estimated,omitempty"`
 	EstimatedUntil *time.Time `json:"estimated_until,omitempty"`
+	// ClearedAt is when the first fallen reading of the clearing that opened
+	// the cycle was taken, where the cycle opens on a later, lower reading;
+	// zero otherwise.
+	ClearedAt time.Time `json:"cleared_at,omitzero"`
 }
 
 // SampleEstimated reports whether a sample of the cycle is an estimate.
@@ -461,6 +465,9 @@ const (
 	// ceiling an operator set on it: the plugin treats the window as full
 	// although the provider would still serve it.
 	ReasonCeiling = "at-ceiling"
+	// ReasonPaused marks a credential an operator paused: the plugin sends
+	// it nothing while the pause lasts, whatever its windows read.
+	ReasonPaused = "paused"
 	// ReasonFetchFailed marks a credential whose usage read has never
 	// succeeded, so nothing is known about its caps. It is distinct from
 	// ReasonNoWindow, which says the caps were read and none of them applies.
@@ -622,11 +629,13 @@ type AuthStatus struct {
 	BoostsEnded []BoostSpan `json:"boosts_ended,omitempty"`
 	// Ceiling is the operator's ceiling on the credential; nil when none.
 	Ceiling *Ceiling `json:"ceiling,omitempty"`
+	// Pause is the operator's live pause on the credential; nil when none.
+	Pause *Pause `json:"pause,omitempty"`
 }
 
 // Ceiling bounds, as fractions of a window.
 const (
-	CeilingMin = 0.10
+	CeilingMin = 0.01
 	CeilingMax = 0.99
 )
 
@@ -656,13 +665,28 @@ type CeilingLevel struct {
 	Span string `json:"span,omitempty"`
 	// Until is when the level ends; zero for one that lasts until cleared.
 	Until time.Time `json:"until"`
+	// Since is when the level's span began. A BoostReset span set since
+	// then also ends when the window resets earlier than Until; zero for a
+	// level that predates the field, which ends at Until alone.
+	Since time.Time `json:"since,omitzero"`
 }
 
 // ErrCeilingEndChanged is the error a ceiling write that names the end it
 // expects returns when the level would end elsewhere: the level it keeps the
 // end of has ended or changed, or the window's reset has moved, since the
-// writer read it.
+// writer read it. A clear that names the end it expects returns it when the
+// level in force ends elsewhere.
 var ErrCeilingEndChanged = errors.New("the level's end has changed since it was read")
+
+// ErrPauseEndChanged is the error a pause write that names the end it expects
+// returns when the pause would end elsewhere: the reset it lasts until has
+// moved, or is no longer read, since the writer read it. A clear that names
+// the end it expects returns it when the pause in force ends elsewhere.
+var ErrPauseEndChanged = errors.New("the pause's end has changed since it was read")
+
+// ErrBoostEndChanged is the error a boost clear that names the end it
+// expects returns when the boost in force ends elsewhere.
+var ErrBoostEndChanged = errors.New("the boost's end has changed since it was read")
 
 // CeilingEndTolerance is how far a level's end may lie from the end a writer
 // expects and still count as that end: readings name a window's reset to
@@ -795,10 +819,11 @@ func (c Ceiling) Reached(windows []Window, family string, now time.Time) bool {
 const (
 	BoostHour      = "1h"
 	BoostFourHours = "4h"
-	// BoostReset lasts until the credential's reset as read when the boost
-	// is set: of the windows that name a reset, its all-models weekly
-	// window's, else its soonest model-family weekly window's, else its
-	// 5-hour window's.
+	// BoostReset lasts until the next reset of one window: the credential's
+	// all-models weekly window, else its soonest-resetting model-family
+	// weekly window, else its 5-hour window, of those that name a reset when
+	// the boost is set. It ends at the reset that reading names, or earlier
+	// when the window resets before it.
 	BoostReset = "reset"
 	// BoostUntilCleared lasts until the operator clears it.
 	BoostUntilCleared = "cleared"
@@ -813,11 +838,36 @@ type Boost struct {
 	SetAt  time.Time `json:"set_at"`
 	// Until is when the boost ends; zero for one that lasts until cleared.
 	Until time.Time `json:"until"`
+	// ResetWindow is the CeilingKey of the window a BoostReset span follows:
+	// the boost also ends when that window resets earlier than Until. Empty
+	// for any other span.
+	ResetWindow string `json:"reset_window,omitempty"`
 }
 
 // Active reports whether the boost holds at now.
 func (b Boost) Active(now time.Time) bool {
 	return b.Until.IsZero() || now.Before(b.Until)
+}
+
+// Pause is an operator's hold on one credential while it lasts: the plugin
+// starts no conversation there, moves the conversations bound to it, and
+// declines with it excluded when no other seat is left, whatever its windows
+// read. It takes the boost spans.
+type Pause struct {
+	AuthID string    `json:"auth_id"`
+	Span   string    `json:"span"`
+	SetAt  time.Time `json:"set_at"`
+	// Until is when the pause ends; zero for one that lasts until cleared.
+	Until time.Time `json:"until"`
+	// ResetWindow is the CeilingKey of the window a BoostReset span follows:
+	// the pause also ends when that window resets earlier than Until. Empty
+	// for any other span.
+	ResetWindow string `json:"reset_window,omitempty"`
+}
+
+// Active reports whether the pause holds at now.
+func (p Pause) Active(now time.Time) bool {
+	return p.Until.IsZero() || now.Before(p.Until)
 }
 
 // How a boost ended.
