@@ -38,8 +38,8 @@ func (p *Plugin) Preview(now time.Time, modelID string, draft model.PaceConfig) 
 
 // Scores is Status reduced to what ranks the seats: the config, the model,
 // and every row Status returns with the score Status gives it, the row's
-// identity and host state, its snapshot, boost and ceiling. Rows carry no
-// history, bindings, cache counters or login, and the result no decisions,
+// identity and host state, its snapshot, boost, ceiling and pause. Rows carry
+// no history, bindings, cache counters or login, and the result no decisions,
 // bindings or warnings.
 func (p *Plugin) Scores(now time.Time, modelID string) model.Status {
 	return p.status(now, modelID, nil, true)

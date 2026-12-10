@@ -65,7 +65,8 @@ the credential out. A boost that runs out on its own stays in the file as live u
 the next change, and reads as ended from when it ran out. The plugin deletes
 the file at a change that leaves no boost in it. The same file holds each
 seat's ceilings: for each window with a level, the level, its span and when
-it ends. A file that does not parse is set aside as
+it ends; and each live pause: the credential id, its span, when it was set,
+when it ends, and the window whose reset ends it. A file that does not parse is set aside as
 `boosts.state.corrupt-<unix-ts>`, with a `-N` counter added when that name
 is taken; one the plugin cannot read, or of a newer
 format, it leaves untouched and writes nothing over until it can read it.

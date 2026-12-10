@@ -49,7 +49,7 @@ func main() {
 	seats := flag.Int("seats", 6, "credential count for the many scenario")
 	legacy := flag.Bool("legacy", false, "serve the login scenarios without login state, as a plugin that does not report it")
 	latency := flag.Duration("latency", 0, "delay every status response, to see the loading state")
-	writeLatency := flag.Duration("write-latency", 0, "delay every boost and ceiling write, to see a save in progress")
+	writeLatency := flag.Duration("write-latency", 0, "delay every boost, ceiling and pause write, to see a save in progress")
 	failAfter := flag.Int("fail-after", -1,
 		"fail status requests after this many successes; 0 fails the first, -1 never fails")
 	flag.Parse()
@@ -278,7 +278,7 @@ func configSim(f *fixture, next http.Handler) http.Handler {
 func faults(h http.Handler, latency, writeLatency time.Duration, failAfter int) http.Handler {
 	var served atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if writeLatency > 0 && (r.URL.Path == "/api/boost" || r.URL.Path == "/api/ceiling") {
+		if writeLatency > 0 && (r.URL.Path == "/api/boost" || r.URL.Path == "/api/ceiling" || r.URL.Path == "/api/pause") {
 			time.Sleep(writeLatency)
 		}
 		if r.URL.Path == "/api/status" {

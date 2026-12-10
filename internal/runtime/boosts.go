@@ -17,8 +17,8 @@ import (
 )
 
 // boostsFileName is the file, beside the history file, that carries the live
-// and ended boosts, the ceilings and the pauses from one run to the next. Its name does
-// not end in .json for the reason bindingsFileName's does not.
+// and ended boosts, the ceilings and the pauses from one run to the next. Its
+// name does not end in .json for the reason bindingsFileName's does not.
 const boostsFileName = "boosts.state"
 
 // boostsFileVersion is the format of the boosts file. A file of a newer
@@ -50,11 +50,12 @@ var ErrNoReset = errors.New("the seat's reading names no reset")
 var ErrUnknownSpan = errors.New("unknown boost span")
 
 // boostStore holds the live boosts, the ended ones, the ceilings and the
-// pauses, by credential id. A boost that runs out moves to the ended ones when the store
-// next reads it. It locks internally, so a pick reads it without the plugin's
-// mutex. saveMu is held across each change and the file write that follows
-// it, and across a restore, so the file and the table never disagree once a
-// change returns unless the write failed, which unsaved records.
+// pauses, by credential id. A boost that runs out moves to the ended ones when
+// the store next reads it. It locks internally, so a pick reads it without
+// the plugin's mutex. saveMu is held across each change and the file write
+// that follows it, and across a restore, so the file and the table never
+// disagree once a change returns unless the write failed, which unsaved
+// records.
 type boostStore struct {
 	mu     sync.Mutex
 	boosts map[string]model.Boost
@@ -817,8 +818,9 @@ func (p *Plugin) endBoostsAtResets(now time.Time) {
 	}
 }
 
-// pruneBoosts drops every boost, ceiling and pause on a credential absent from keep
-// and from the listing before it, and saves the table when it dropped one.
+// pruneBoosts drops every boost, ceiling and pause on a credential absent from
+// keep and from the listing before it, and saves the table when it dropped
+// one.
 func (p *Plugin) pruneBoosts(keep map[string]struct{}, now time.Time) {
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
@@ -996,16 +998,17 @@ func readBoostsFile(path string, now time.Time) (f boostsFile, aside string, bad
 // restoreBoosts replaces the boost table, the ceilings and the pauses with
 // the boosts file's. It runs when a build registers or takes its first
 // configure; from then on the table in memory is the build's own, and each
-// change writes it to the file. A host that loads the same library again reuses the build's
-// memory and registers it again, so the build takes whatever table another
-// build has written since.
+// change writes it to the file. A host that loads the same library again
+// reuses the build's memory and registers it again, so the build takes
+// whatever table another build has written since.
 //
 // A missing file leaves the table empty. One that does not parse, or names an
 // older version, is moved aside and leaves the table empty, or the changes
 // kept under a hold, and the status view names where it went. A file that
-// cannot be read, or names a newer version, stays as it is: the table starts empty, every write and removal of
-// the file is held, the status view says so, and each reconfigure within
-// the run restores again until one reads the file. Changes made while the
+// cannot be read, or names a newer version, stays as it is: the table starts
+// empty, every write and removal of the file is held, the status view says
+// so, and each reconfigure within the run restores again until one reads the
+// file. Changes made while the
 // writes are held apply in memory, and the reconfigure that reads the file
 // lays them over the file's table and saves the result. A register starts a
 // new run: it drops the hold and the changes kept under it, and starts from

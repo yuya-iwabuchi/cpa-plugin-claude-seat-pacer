@@ -115,7 +115,7 @@ on the highest `priority` in use. Boosts, live and ended, are kept in
 `boosts.state` and survive a plugin update or host restart; the status page
 warns while that file cannot be written, and while it cannot be read, when
 the plugin leaves the file as it is and saves no change.
-[Troubleshooting](troubleshooting.md#boosts-and-ceilings) covers both. A
+[Troubleshooting](troubleshooting.md#boosts-pauses-and-ceilings) covers both. A
 seat's boosts are dropped once two host listings in a row leave the seat out.
 
 ## Ceilings

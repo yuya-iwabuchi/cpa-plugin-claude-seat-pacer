@@ -11437,7 +11437,8 @@ time[data-ts] { cursor: help; }
               took.push(wr.name);
               wr.done();
               if (!unsent.length) succeed();
-              else tell("The " + andList(unsent) + " " + (unsent.length > 1 ? "were" : "was") + " not sent; Save sends " + (unsent.length > 1 ? "them" : "it") + ".", true);
+              else tell("The " + andList(unsent) + " " + (unsent.length > 1 ? "were" : "was") + " not sent" +
+                (seatMenu === menu ? "; Save sends " + (unsent.length > 1 ? "them" : "it") : "") + ".", true);
             } else if (a) {
               tell(name + " not saved: no reply, and the seat does not show it.", true);
             } else {
