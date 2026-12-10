@@ -405,6 +405,31 @@ func TestLoadHistorySetsAnUnreadableFileAside(t *testing.T) {
 	}
 }
 
+// TestMoveAsideNeverReplacesAFile covers two files set aside in one second:
+// the second takes the next free name, and both keep their bytes.
+func TestMoveAsideNeverReplacesAFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "boosts.state")
+	base := path + ".corrupt-" + strconv.FormatInt(testNow.Unix(), 10)
+	for i, want := range []string{base, base + "-1", base + "-2"} {
+		body := "body " + strconv.Itoa(i)
+		if err := writeFile(path, body); err != nil {
+			t.Fatal(err)
+		}
+		aside, err := MoveAside(path, testNow)
+		if err != nil || aside != want {
+			t.Fatalf("MoveAside #%d = %q, %v; want %q", i, aside, err, want)
+		}
+	}
+	for i, name := range []string{base, base + "-1", base + "-2"} {
+		if kept, err := readFile(name); err != nil || kept != "body "+strconv.Itoa(i) {
+			t.Errorf("%s = %q (%v), want body %d", name, kept, err, i)
+		}
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the moved file is still in place: %v", err)
+	}
+}
+
 // TestPrunedHistorySurvivesASave covers the recovery path Prune opens: a seat
 // the listing drops keeps its history in pending, and a save taken before the
 // seat returns carries that history to disk, so a restart in between does not

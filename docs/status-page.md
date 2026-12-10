@@ -217,6 +217,15 @@ changed since the reading, as when another tab renewed it, so a menu left
 open never ends a setting you have not seen. A seat hidden on the page counts its
 boost and its pause in the "hidden" line, and that line's tooltip names each
 hidden seat's boost, pause and ceiling.
+
+While a save is out, **Save** turns to a spinner and "Saving…", and the
+**Seats** line reads "saving" and the seat's name, or how many seats are
+saving, so the save still shows after the menu closes. Saves on different
+seats run at once; a menu opened on a seat that is still saving waits for
+that save. The page shows a change as soon as the plugin answers it, without
+waiting for the next read. A save that fails after its menu closed shows on
+the **Seats** line for 20 seconds, in place of the saving words, until the
+seat is saved again; words the line cuts short show whole in its tooltip.
 [How it picks](how-it-picks.md#boosts) says what a boost does,
 [Ceilings](how-it-picks.md#ceilings) what a ceiling does, and
 [Pauses](how-it-picks.md#pauses) what a pause does.
@@ -242,7 +251,10 @@ confirm. A reset cannot be undone, and the plugin uses one only when you
 confirm it.
 
 - After the claim, the dialog reads the seat again up to four times over about
-  two minutes. It closes once the seat's usage shows the reset and the host
+  two minutes. A read the plugin skips, because a poll or another check is
+  reading or the seat was read within the last 15 seconds, goes again 15
+  seconds later without counting, which can stretch the wait by up to a
+  minute. It closes once the seat's usage shows the reset and the host
   offers the seat again; otherwise it stays open and says which of the two is
   still missing. **Continue in background** closes it at once and leaves the
   checks running while the page stays open.
@@ -369,7 +381,7 @@ show every seat's cost at that moment.
 A warning banner names anything that leaves the plugin inert or degraded,
 such as a seat alone on its tier, a seat not read yet, a failing usage poll,
 a setting out of bounds, a seat the host keeps cooled after its quota came
-back, or boosts, pauses and ceilings not saved to disk.
+back, or boosts, pauses and ceilings not saved to disk or not read from it.
 [Troubleshooting](troubleshooting.md) covers each.
 
 <img src="login-cards.png" width="900" alt="The warnings banner with four login cards: two seats whose login expired and whose conversations moved, one whose renewal is failing and stops serving at 4:30 PM, and one whose login is 28 days old, each with a Log in button.">
@@ -442,7 +454,7 @@ The routes sit under `/v0/management/plugins/claude-seat-pacer/`:
 | Route | What it does |
 |---|---|
 | `GET status?model=<id>` | The full, unmasked status as JSON. |
-| `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. |
+| `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `family=<id>` (repeatable) adds the scores for another model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. `have_history=<seat>.<tag>,…`, and `decisions_after=<instant>` with `decisions_held=<count>`, the number of its entries at that instant, name what the page already holds, which the answer then leaves out. |
 | `POST page-boost?seat=<id>&span=<span>&until=<end>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until`, with `off` only, is the end the caller expects the boost in force to have (an RFC 3339 instant, or `none`), and a boost that ends elsewhere, by more than a minute, is refused with 409 and stays. |
 | `POST page-pause?seat=<id>&span=<span>&until=<end>` | Sets or clears a pause; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a span, the pause's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the pause in force, and one that ends elsewhere is refused with 409 and stays. |
 | `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `1` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a level, the level's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the level in force, and one that ends elsewhere is refused with 409 and stays. |

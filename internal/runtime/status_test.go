@@ -530,3 +530,24 @@ func TestPreviewScoresTheDraftAndRoutesNothingByIt(t *testing.T) {
 		t.Error("the preview changed the running config")
 	}
 }
+
+// SeatIDs names exactly the seats Status gives a row: a listed seat with no
+// reading, and seats with readings the host does not list.
+func TestSeatIDsNamesEveryStatusRow(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	tp.mu.Lock()
+	tp.auths = []HostAuthFileEntry{{ID: "seat-listed", Name: "seat-listed.json", Provider: "claude"}, {Name: "seat-a"}}
+	tp.mu.Unlock()
+
+	var rows []string
+	for _, a := range tp.Status(testNow, fableModel).Auths {
+		rows = append(rows, a.AuthID)
+	}
+	ids := tp.SeatIDs()
+	slices.Sort(rows)
+	slices.Sort(ids)
+	if !slices.Equal(ids, rows) || len(ids) != 3 {
+		t.Errorf("SeatIDs = %v, status rows = %v; want the same three seats", ids, rows)
+	}
+}

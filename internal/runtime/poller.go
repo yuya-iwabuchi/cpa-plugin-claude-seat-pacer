@@ -304,7 +304,8 @@ func (p *Plugin) guard(what string, fn func()) (panicked bool) {
 }
 
 // pollAndSchedule runs one poll, drops the bindings idle past the affinity
-// TTL, and records when the next poll falls due. The wake it returns is the
+// TTL, saves the bindings file when checkpointBindings finds it due, and
+// records when the next poll falls due. The wake it returns is the
 // one the loop takes, so nextPollAt names it and the status view's "next in"
 // counts down to the poll that actually happens.
 //
@@ -326,6 +327,7 @@ func (p *Plugin) pollAndSchedule(ctx context.Context) time.Duration {
 	wait, _ := p.pollLocked(ctx)
 	now := p.now()
 	p.bindingStore().Sweep(now)
+	p.checkpointBindings(now)
 	wait = nextPollWait(p.quota.All(), now, wait)
 	p.mu.Lock()
 	p.polledAt = now

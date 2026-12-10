@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -355,5 +357,177 @@ func TestReconfigureLeavesTheTableAlone(t *testing.T) {
 	tp.register(t, MethodPluginReconfigure, testConfigYAML)
 	if tp.bindingStore().Len() != 0 {
 		t.Errorf("reconfigure restored %+v again", tp.bindingStore().All())
+	}
+}
+
+// pollAt runs the poll loop's own poll with the clock at now.
+func (tp *testPlugin) pollAt(now time.Time) {
+	tp.mu.Lock()
+	tp.now = func() time.Time { return now }
+	tp.nextPollAt = time.Time{}
+	tp.mu.Unlock()
+	tp.pollAndSchedule(context.Background())
+}
+
+// pluginAtTime registers a plugin whose history file is path, with the real
+// binding store and the clock at now.
+func pluginAtTime(t *testing.T, path, configYAML string, now time.Time) *testPlugin {
+	t.Helper()
+	tp := &testPlugin{host: newFakeHost()}
+	tp.Plugin = New(Options{Name: "claude-seat-pacer", Version: "0", Host: tp.host.call, HistoryFile: path, APISocket: shortSocketPath(t), Now: func() time.Time { return now }})
+	tp.startDelay = time.Hour
+	t.Cleanup(tp.Shutdown)
+	tp.register(t, MethodPluginRegister, configYAML)
+	tp.awaitStartupLoad(t)
+	return tp
+}
+
+// savedBindings reads the bindings file beside path's history file, and
+// reports false when there is none.
+func savedBindings(t *testing.T, path string) ([]model.Binding, bool) {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(filepath.Dir(path), bindingsFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false
+	}
+	var f bindingsFile
+	if err == nil {
+		err = json.Unmarshal(body, &f)
+	}
+	if err != nil {
+		t.Fatalf("bindings file = %s: %v", body, err)
+	}
+	return f.Bindings, true
+}
+
+// The poll loop saves the bindings while the build runs, so a host that dies
+// without stopping the plugin still hands the next build its table.
+func TestAPeriodicSaveSurvivesACrash(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	tp := pluginAt(t, path, testConfigYAML)
+	tp.bindingStore().Bind("claude", "opus", "k", "seat-a", testNow)
+	tp.pollAt(testNow.Add(bindingsSaveInterval))
+
+	next := pluginAtTime(t, path, testConfigYAML, testNow.Add(bindingsSaveInterval))
+	if got := boundSeats(next); !reflect.DeepEqual(got, map[string]string{"k": "seat-a"}) {
+		t.Errorf("restored %v after a crash, want k on seat-a", got)
+	}
+}
+
+// A conversation that only looks its binding up is saved with the fresh
+// LastSeen, so a restore past the TTL from its bind time keeps it.
+func TestALookupOnlyConversationIsSavedFresh(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	tp := pluginAt(t, path, testConfigYAML)
+	store := tp.bindingStore()
+	store.Bind("claude", "opus", "busy", "seat-a", testNow)
+	tp.pollAt(testNow.Add(bindingsSaveInterval))
+
+	seen := testNow.Add(50 * time.Minute)
+	if _, ok := store.Lookup("claude", "opus", "busy", seen); !ok {
+		t.Fatal("the binding was gone before its lookup")
+	}
+	tp.pollAt(seen)
+	saved, ok := savedBindings(t, path)
+	if !ok || len(saved) != 1 || !saved[0].LastSeen.Equal(seen) || saved[0].Hits != 1 {
+		t.Fatalf("bindings file = %+v, want busy last seen at its lookup", saved)
+	}
+
+	next := pluginAtTime(t, path, testConfigYAML, testNow.Add(90*time.Minute))
+	if got := boundSeats(next); !reflect.DeepEqual(got, map[string]string{"busy": "seat-a"}) {
+		t.Errorf("restored %v an hour and a half after the bind, want busy on seat-a", got)
+	}
+}
+
+// A periodic save waits for the interval since the last one, and writes
+// nothing while the table has not changed.
+func TestAPeriodicSaveWaitsForAChangeAndTheInterval(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	tp := pluginAt(t, path, testConfigYAML)
+
+	tp.checkpointBindings(testNow.Add(bindingsSaveInterval))
+	if _, ok := savedBindings(t, path); ok {
+		t.Error("a periodic save with no change since the restore wrote the file")
+	}
+
+	tp.bindingStore().Bind("claude", "opus", "k", "seat-a", testNow)
+	tp.checkpointBindings(testNow.Add(bindingsSaveInterval - time.Second))
+	if _, ok := savedBindings(t, path); ok {
+		t.Error("a periodic save before the interval wrote the file")
+	}
+	tp.checkpointBindings(testNow.Add(bindingsSaveInterval))
+	if saved, ok := savedBindings(t, path); !ok || len(saved) != 1 {
+		t.Fatalf("bindings file after the interval = %+v (%v), want the binding", saved, ok)
+	}
+
+	remove := func() {
+		t.Helper()
+		if err := os.Remove(filepath.Join(filepath.Dir(path), bindingsFileName)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove()
+	tp.bindingStore().Bind("claude", "opus", "k2", "seat-b", testNow.Add(bindingsSaveInterval+time.Minute))
+	tp.checkpointBindings(testNow.Add(2*bindingsSaveInterval - time.Second))
+	if _, ok := savedBindings(t, path); ok {
+		t.Error("a periodic save within the interval of the last one wrote the file")
+	}
+	tp.checkpointBindings(testNow.Add(2 * bindingsSaveInterval))
+	if saved, ok := savedBindings(t, path); !ok || len(saved) != 2 {
+		t.Fatalf("bindings file after the next interval = %+v (%v), want both bindings", saved, ok)
+	}
+
+	remove()
+	tp.checkpointBindings(testNow.Add(6 * bindingsSaveInterval))
+	if _, ok := savedBindings(t, path); ok {
+		t.Error("a periodic save with no change since the last one wrote the file")
+	}
+}
+
+// With persistence off the poll loop neither writes nor removes the bindings
+// file.
+func TestAPeriodicSaveWithPersistOffTouchesNoFile(t *testing.T) {
+	const off = testConfigYAML + "affinity:\n  persist: false\n"
+	const sentinel = `{"version":1,"bindings":[]}`
+	for name, file := range map[string]bool{"no file": false, "a file": true} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			state := filepath.Join(dir, bindingsFileName)
+			if file {
+				if err := os.WriteFile(state, []byte(sentinel), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tp := pluginAt(t, filepath.Join(dir, "history.json"), off)
+			tp.bindingStore().Bind("claude", "opus", "k", "seat-a", testNow)
+			tp.pollAt(testNow.Add(bindingsSaveInterval))
+			tp.pollAt(testNow.Add(3 * bindingsSaveInterval))
+
+			body, err := os.ReadFile(state)
+			switch {
+			case file && (err != nil || string(body) != sentinel):
+				t.Errorf("bindings file = %s (%v), want it untouched", body, err)
+			case !file && !errors.Is(err, os.ErrNotExist):
+				t.Errorf("bindings file = %s (%v), want none", body, err)
+			}
+		})
+	}
+}
+
+// A build the host has quiesced writes no periodic save: the file is the
+// replacing build's.
+func TestAHandedOverBuildMakesNoPeriodicSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	tp := pluginAt(t, path, testConfigYAML)
+	tp.callOK(t, MethodPluginQuiesce, nil, nil)
+	if err := os.Remove(filepath.Join(filepath.Dir(path), bindingsFileName)); err != nil {
+		t.Fatal(err)
+	}
+
+	tp.bindingStore().Bind("claude", "opus", "k", "seat-a", testNow)
+	tp.pollAt(testNow.Add(bindingsSaveInterval))
+	tp.checkpointBindings(testNow.Add(3 * bindingsSaveInterval))
+	if saved, ok := savedBindings(t, path); ok {
+		t.Errorf("bindings file after a handed-over build's polls = %+v, want none", saved)
 	}
 }

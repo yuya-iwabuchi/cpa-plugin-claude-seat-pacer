@@ -26,18 +26,45 @@ const defaultStatusModel = "claude-opus-5"
 // still names each seat without its account address and drops paths and URLs
 // from the warnings' text, so the page is safe to show on a screen.
 func (p *Plugin) Status(now time.Time, modelID string) model.Status {
-	return p.status(now, modelID, nil)
+	return p.status(now, modelID, nil, false)
 }
 
 // Preview is Status with every credential scored against pace in place of the
 // running pace config, which the result's Config also carries. It changes
 // nothing: the scheduler keeps scoring against the running config.
 func (p *Plugin) Preview(now time.Time, modelID string, draft model.PaceConfig) model.Status {
-	return p.status(now, modelID, &draft)
+	return p.status(now, modelID, &draft, false)
 }
 
-// status is Status, scored against draft where draft is non-nil.
-func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) model.Status {
+// Scores is Status reduced to what ranks the seats: the config, the model,
+// and every row Status returns with the score Status gives it, the row's
+// identity and host state, its snapshot, boost and ceiling. Rows carry no
+// history, bindings, cache counters or login, and the result no decisions,
+// bindings or warnings.
+func (p *Plugin) Scores(now time.Time, modelID string) model.Status {
+	return p.status(now, modelID, nil, true)
+}
+
+// SeatIDs is the credential id of every row Status returns: each credential
+// the host lists, and each one the quota store holds a reading for.
+func (p *Plugin) SeatIDs() []string {
+	p.mu.Lock()
+	ids := make([]string, 0, len(p.auths))
+	for _, entry := range p.auths {
+		ids = append(ids, authID(entry))
+	}
+	p.mu.Unlock()
+	for _, snap := range p.quota.All() {
+		if !slices.Contains(ids, snap.AuthID) {
+			ids = append(ids, snap.AuthID)
+		}
+	}
+	return ids
+}
+
+// status is Status, scored against draft where draft is non-nil, and Scores
+// where scoresOnly is set.
+func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, scoresOnly bool) model.Status {
 	p.mu.Lock()
 	cfg := p.config()
 	if draft != nil {
@@ -87,7 +114,10 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 	}
 
 	bindings := p.bindingStore()
-	counts := bindings.CountByAuth(now)
+	var counts map[string]int
+	if !scoresOnly {
+		counts = bindings.CountByAuth(now)
+	}
 	snapshots := make(map[string]model.AuthSnapshot)
 	for _, snap := range p.quota.All() {
 		snapshots[snap.AuthID] = snap
@@ -114,7 +144,10 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 	}
 	sort.Strings(ordered)
 
-	seatLogin := seatLogins(auths, logins, polls, now)
+	var seatLogin map[string]*model.Login
+	if !scoresOnly {
+		seatLogin = seatLogins(auths, logins, polls, now)
+	}
 	rows := make([]model.AuthStatus, 0, len(ordered))
 	for _, id := range ordered {
 		entry, listed := entries[id]
@@ -127,9 +160,14 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			Label:    snap.Label,
 			Snapshot: snap,
 			Score:    pace.ScoreWithStaleness(cfg, snap, hasSnap, id, modelID, now),
-			Bindings: counts[id],
-			Cache:    cache[id],
-			History:  p.quota.History(id, quota.HistoryPublishMax, now),
+		}
+		if !scoresOnly {
+			row.Bindings = counts[id]
+			row.Cache = cache[id]
+			row.History = p.quota.History(id, quota.HistoryPublishMax, now)
+			if row.History == nil {
+				row.History = []model.WindowHistory{}
+			}
 		}
 		if pause, ok := p.boosts.paused(id, now); ok {
 			row.Pause = &pause
@@ -143,9 +181,6 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 			pace.ApplyCeilings(scored, snapshots, modelID, now, func(string) (model.Ceiling, bool) { return c, true })
 			row.Score = scored[0]
 		}
-		if row.History == nil {
-			row.History = []model.WindowHistory{}
-		}
 		if listed {
 			row.Label = authLabel(entry)
 			row.Name = entry.Name
@@ -157,13 +192,23 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 				until := entry.NextRetryAfter
 				row.HostHeldUntil = &until
 			}
+			if scoresOnly && row.HostHeldUntil != nil {
+				// ApplyHostState reads only the refusal spans.
+				row.History = p.quota.Spans(id, now)
+			}
 			ApplyHostState(&row)
 			row.Login = seatLogin[id]
 			row.ReadThrottled = polls[id].throttled
 		}
+		if scoresOnly {
+			row.History = nil
+		}
 		row.Boost, row.BoostsEnded = p.boosts.seat(id, now)
 		row.Score.Boosted = row.Boost != nil
 		rows = append(rows, row)
+	}
+	if scoresOnly {
+		return model.Status{Now: now, Config: cfg, Model: modelID, Auths: rows}
 	}
 	expired := make(map[string]bool)
 	for _, row := range rows {
@@ -190,6 +235,15 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig) 
 	}
 	if err := p.boosts.unsavedErr(); err != "" {
 		warnings = append(warnings, UnsavedBoostsWarning+": "+err)
+	}
+	if err := p.boosts.heldErr(); err != "" {
+		warnings = append(warnings, HeldBoostsWarning+": "+err)
+	}
+	switch aside, kept := p.boosts.asideFile(); {
+	case aside != "" && kept:
+		warnings = append(warnings, SetAsideKeptBoostsWarning+": "+aside)
+	case aside != "":
+		warnings = append(warnings, SetAsideBoostsWarning+": "+aside)
 	}
 
 	decisions := p.decisions.newestFirst()
@@ -355,6 +409,22 @@ const ThrottleWarning = "usage endpoint throttled; seats keep their last reading
 // boosts file does not hold the boosts, pauses and ceilings in force; the
 // error of the failed write follows it after a colon.
 const UnsavedBoostsWarning = "boosts, pauses and ceilings not saved to disk; a host restart before a save succeeds loses the latest changes, and each usage poll tries again"
+
+// HeldBoostsWarning opens the warning a status view carries while the boosts
+// file could not be read and the plugin holds every write of it; the read's
+// error follows it after a colon.
+const HeldBoostsWarning = "boosts, pauses and ceilings could not be read; the boosts file is left untouched, and changes made now apply until the plugin is updated or reinstalled or the host restarts, and are not saved"
+
+// SetAsideBoostsWarning opens the warning a status view carries once the
+// boosts file did not parse, or named an older version, and was moved aside;
+// the name it was moved to follows it after a colon.
+const SetAsideBoostsWarning = "boosts file could not be read and was moved aside, so boosts, pauses and ceilings started empty"
+
+// SetAsideKeptBoostsWarning opens the warning a status view carries once a
+// reconfigure found the boosts file it could not read before now unparseable
+// and moved it aside, keeping and saving the changes made under the hold; the
+// name it was moved to follows it after a colon.
+const SetAsideKeptBoostsWarning = "boosts file could not be read and was moved aside, so its boosts, pauses and ceilings are gone; the changes made since the plugin started are kept and saved"
 
 // Warnings is the operator warning list a status view carries: the plugin
 // being off, each setting Normalize raised to fit another, a failing

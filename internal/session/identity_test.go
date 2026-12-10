@@ -57,8 +57,9 @@ func mustJSON(t *testing.T, v any) []byte {
 	return b
 }
 
-// claudeCodeBody is the shape Claude Code actually sends: the session id lives
-// in metadata.user_id and in no header.
+// claudeCodeBody is a Claude Code request body, whose metadata.user_id
+// carries the session id. Sent with no session header, it is the request of a
+// client that puts the id only in the body.
 func claudeCodeBody(t *testing.T, userID any) []byte {
 	t.Helper()
 	return mustJSON(t, tBody{

@@ -546,6 +546,24 @@ func (s *Store) History(authID string, max int, now time.Time) []model.WindowHis
 	return out
 }
 
+// Spans is History reduced to what the refusal checks read, without walking
+// the samples: each window's refusal spans exactly as History publishes them,
+// and each cycle with its reset and first sample only.
+func (s *Store) Spans(authID string, now time.Time) []model.WindowHistory {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	e, ok := s.entries[authID]
+	if !ok {
+		return nil
+	}
+	out := make([]model.WindowHistory, 0, len(e.order))
+	for _, key := range e.order {
+		out = append(out, e.history[key].exportSpans(key.kind, key.scope, now))
+	}
+	return out
+}
+
 // ResetLevel is the highest level a window's new cycle can open at and still
 // read as a reset of that window. A new cycle opening higher is a partial give-back, such
 // as a Fable reset returning Fable's part of the all-models weekly window.

@@ -184,7 +184,8 @@ func TestRecheckSeatReleasesAStaleCooldown(t *testing.T) {
 }
 
 // The status page spaces its checks of a seat at least MinSeatRecheckGap
-// apart, so none lands inside the gap and reads nothing.
+// apart, and retries a skipped one no sooner, so none lands inside the gap
+// and reads nothing.
 func TestPageRecheckGapsClearTheSeatGap(t *testing.T) {
 	t.Parallel()
 	page, err := os.ReadFile("../web/index.html")
@@ -200,6 +201,13 @@ func TestPageRecheckGapsClearTheSeatGap(t *testing.T) {
 		if err != nil || time.Duration(s)*time.Second < MinSeatRecheckGap {
 			t.Errorf("RESET_CHECK_GAPS holds %q, want whole seconds of at least %v", f, MinSeatRecheckGap)
 		}
+	}
+	skip := regexp.MustCompile(`var RESET_SKIP_S = ([0-9]+),`).FindSubmatch(page)
+	if skip == nil {
+		t.Fatal("index.html declares no RESET_SKIP_S")
+	}
+	if s, _ := strconv.Atoi(string(skip[1])); time.Duration(s)*time.Second < MinSeatRecheckGap {
+		t.Errorf("RESET_SKIP_S is %ss, want at least %v", skip[1], MinSeatRecheckGap)
 	}
 }
 

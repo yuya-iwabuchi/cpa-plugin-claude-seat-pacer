@@ -52,13 +52,19 @@ fraction of a fresh input token. Anthropic isolates caches between
 organizations, so moving a live conversation to a credential in another org
 pays full price, plus the cache write, for everything it has already sent.
 
-**2. `request.intercept_before` is the only way to learn the conversation id.**
-`scheduler.pick` receives `Headers` and `Metadata` but **not the request body**,
-and for Claude Code the session id lives in the body (`metadata.user_id`), not a
-header. `request.intercept_before` does receive the full body, and header
-mutations it returns survive into `opts.Headers`, which the host clones verbatim
-into `SchedulerOptions.Headers`. So the interceptor derives the key and injects
-a private header; the scheduler reads it back.
+**2. `request.intercept_before` is where every conversation key is derived.**
+`scheduler.pick` receives `Headers` and `Metadata` but **not the request body**.
+Claude Code sends its session and agent ids in `X-Claude-Code-*` headers on
+model requests, but other clients put the conversation id only in the body, and
+the pick cannot tell a client's own copy of a bridge header from the plugin's.
+`request.intercept_before` receives the headers and the full body: it derives
+the key for every client, from the header rules or from the body, answering
+from the headers without decoding the body when they name the conversation
+and the host's payload puts `Headers` ahead of `Body`, as it does, and it
+clears every bridge header the client sent. Header mutations it returns
+survive into `opts.Headers`, which the host clones verbatim into
+`SchedulerOptions.Headers`. So the interceptor injects the key as a private
+header; the scheduler reads it back.
 
 This header bridge is emergent behaviour, not a documented contract.
 `TestHeaderBridgeSurvivesToSchedulerPick` asserts it round-trips through a real
@@ -282,6 +288,9 @@ and unit-testable without the host.
   lifts `seatDown`, `downText` and the functions they call the same way, with
   only `STANDARD`, `CANNOT_SERVE`, `HOLD_CAUSE`, `DOWN_ENDS`, `CEIL_FAMILIES`,
   `H_HOUR`, `nowMs`, `num`, `sortedWindows` and `STAMP_MODES` defined.
+  `TestPageMergesWhatTheRouteLeftOut` lifts `heldQuery`, `mergeHeld` and
+  `familyResults` the same way, with nothing defined, and holds what they
+  merge to the route's whole answer.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.

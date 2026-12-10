@@ -113,8 +113,10 @@ ineligible seat eligible: a full or refused seat takes nothing, boosted or
 not. It also works only among the seats the host offers, which are the ones
 on the highest `priority` in use. Boosts, live and ended, are kept in
 `boosts.state` and survive a plugin update or host restart; the status page
-warns while that file cannot be written. A seat's boosts are dropped once two
-host listings in a row leave the seat out.
+warns while that file cannot be written, and while it cannot be read, when
+the plugin leaves the file as it is and saves no change.
+[Troubleshooting](troubleshooting.md#boosts-and-ceilings) covers both. A
+seat's boosts are dropped once two host listings in a row leave the seat out.
 
 ## Ceilings
 
@@ -266,11 +268,14 @@ conversation's binding alone.
 **Across updates and restarts.** With `affinity.persist` on, the default, the
 plugin saves the live bindings when the host stops it and reads them back
 when it starts, so a new plugin version or a host restart moves no
-conversation. Bindings idle past `affinity.ttl` by then are dropped. After a
-host exits without stopping the plugin, only what the last stop saved comes
-back, and a change to `affinity.ttl` or `max-sessions` while the plugin runs
-starts afresh: each open conversation gets a new pick, and those that land
-on another seat lose their cache once.
+conversation. Bindings idle past `affinity.ttl` by then are dropped. While it
+runs, the plugin also saves the bindings at a usage poll once they have
+changed and five minutes have passed since the last save. When the host
+exits without stopping the plugin, as when it crashes or is killed, the
+bindings come back as that save left them, and a conversation started after
+it gets a new pick. A change to `affinity.ttl` or
+`max-sessions` while the plugin runs starts afresh: each open conversation
+gets a new pick, and those that land on another seat lose their cache once.
 
 ## When no seat is eligible
 

@@ -60,6 +60,9 @@ type Plugin struct {
 
 	// handle dispatches one method; tests replace it to exercise the guard.
 	handle func(method string, payload []byte) ([]byte, error)
+	// seatSpans is quota.Store.Spans for the poll's cooldown checks; tests
+	// replace it to count the exports.
+	seatSpans func(authID string, now time.Time) []model.WindowHistory
 
 	mu          sync.Mutex
 	bindings    BindingStore
@@ -79,6 +82,15 @@ type Plugin struct {
 	// a host that loads a library again reuses its memory, so such a save
 	// would overwrite the live table with a stale one. A configure clears it.
 	handedOver bool
+	// bindingsGen numbers each binding table newBindingsLocked builds, from
+	// 1. bindingsSavedGen is the table the bindings file last took from this
+	// build, bindingsSavedChanges its Changes reading that write serialized,
+	// and bindingsSavedAt when the last restore or periodic save ran, whether
+	// or not its write succeeded.
+	bindingsGen          uint64
+	bindingsSavedGen     uint64
+	bindingsSavedChanges uint64
+	bindingsSavedAt      time.Time
 	// logins is each Claude seat's login as the polls saw it.
 	logins   map[string]loginTrack
 	listErr  string
@@ -186,6 +198,7 @@ func New(opts Options) *Plugin {
 	p.cfg.Store(&initial)
 	p.decisions = newDecisionLog(initial.Web.HistoryLimit)
 	p.handle = p.dispatch
+	p.seatSpans = p.quota.Spans
 	return p
 }
 
@@ -229,11 +242,7 @@ func (p *Plugin) Call(method string, payload []byte) (raw []byte, ok bool) {
 	if err != nil {
 		return Degrade(method, codePluginError, err.Error())
 	}
-	var env Envelope
-	if json.Unmarshal(raw, &env) == nil && !env.OK {
-		return raw, false
-	}
-	return raw, true
+	return raw, !isFailure(raw)
 }
 
 // Degrade is the answer for a method the plugin could not serve. It is per
@@ -312,10 +321,11 @@ func (p *Plugin) dispatch(method string, payload []byte) ([]byte, error) {
 // several times during startup, so the work here is a config swap and a
 // no-op poller start. A register, or a build's first configure, also restores
 // the saved bindings and boosts and restarts the spend ledger; any other
-// configure writes a boosts table whose last save failed. Both methods mark
-// the build live, so a quiesced build saves its bindings again at its next
-// stop once the host reconfigures it, which is how the host rolls back a
-// replacement that failed to load.
+// configure restores the boosts again while the last restore could not read
+// their file, and otherwise writes a boosts table whose last save failed.
+// Both methods mark the build live, so a quiesced build saves its bindings
+// again at its next stop once the host reconfigures it, which is how the host
+// rolls back a replacement that failed to load.
 func (p *Plugin) configure(payload []byte, register bool) ([]byte, error) {
 	var req LifecycleRequest
 	if len(payload) > 0 {
@@ -342,7 +352,7 @@ func (p *Plugin) configure(payload []byte, register bool) ([]byte, error) {
 		p.restoreBoosts(p.now())
 		p.restartSpend()
 	} else {
-		p.retryBoostSave()
+		p.resumeBoosts()
 	}
 
 	p.mu.Lock()
@@ -402,6 +412,7 @@ func (p *Plugin) applyConfig(cfg model.Config, warnings []string) {
 // and returns it. The caller holds mu.
 func (p *Plugin) newBindingsLocked(cfg model.Config) BindingStore {
 	p.bindings = p.opts.NewBindingStore(cfg.Affinity.TTL, cfg.Affinity.MaxSessions)
+	p.bindingsGen++
 	p.bindingsTTL = cfg.Affinity.TTL
 	p.bindingsMax = cfg.Affinity.MaxSessions
 	return p.bindings

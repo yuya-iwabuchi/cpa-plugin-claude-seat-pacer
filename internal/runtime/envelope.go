@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,13 +18,30 @@ const (
 	codePluginPanic   = "plugin_panic"
 )
 
-// okEnvelope wraps a result in a success envelope.
+// Envelope openings. Every success envelope begins okOpen and every failure
+// envelope failOpen, which is how Call tells them apart without decoding.
+const (
+	okOpen   = `{"ok":true,"result":`
+	failOpen = `{"ok":false`
+)
+
+// failFallback is the failure envelope errorEnvelope answers when it cannot
+// encode one.
+const failFallback = failOpen + `,"error":{"code":"internal","message":"failed to encode error"}}`
+
+// okEnvelope wraps a result in a success envelope, the bytes json.Marshal
+// gives an Envelope with OK set and the encoded result: json.Marshal's output
+// is already compact and HTML-escaped, so the outer encode would copy it
+// unchanged.
 func okEnvelope(result any) ([]byte, error) {
 	encoded, err := json.Marshal(result)
 	if err != nil {
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
-	return json.Marshal(Envelope{OK: true, Result: encoded})
+	out := make([]byte, 0, len(okOpen)+len(encoded)+1)
+	out = append(out, okOpen...)
+	out = append(out, encoded...)
+	return append(out, '}'), nil
 }
 
 // errorEnvelope encodes a failure envelope. It cannot fail: when marshalling
@@ -32,9 +50,15 @@ func okEnvelope(result any) ([]byte, error) {
 func errorEnvelope(code, message string) []byte {
 	raw, err := json.Marshal(Envelope{OK: false, Error: &EnvelopeError{Code: code, Message: message}})
 	if err != nil {
-		return []byte(`{"ok":false,"error":{"code":"internal","message":"failed to encode error"}}`)
+		return []byte(failFallback)
 	}
 	return raw
+}
+
+// isFailure reports whether an envelope okEnvelope or errorEnvelope built is
+// a failure.
+func isFailure(raw []byte) bool {
+	return bytes.HasPrefix(raw, []byte(failOpen))
 }
 
 // emptyResult is the `{}` every hook without a payload answers with.
