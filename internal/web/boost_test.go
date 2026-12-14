@@ -10,21 +10,33 @@ import (
 	"time"
 
 	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/model"
+	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/runtime"
 )
 
-// boostSource is a stubSource that takes boosts.
+// boostSource is a stubSource that takes boosts, reading their family as the
+// plugin does.
 type boostSource struct {
 	stubSource
 	boosted map[string]string
-	cleared []string
+	// families is the family each credential's last boost covers.
+	families map[string]string
+	cleared  []string
 }
 
-func (s *boostSource) Boost(authID, span string, now time.Time) (model.Boost, error) {
+func (s *boostSource) Boost(authID, span, family string, now time.Time) (model.Boost, error) {
 	if span == "bad" {
 		return model.Boost{}, errors.New("unknown boost span")
 	}
+	family, err := runtime.BoostFamily(family)
+	if err != nil {
+		return model.Boost{}, err
+	}
 	s.boosted[authID] = span
-	return model.Boost{AuthID: authID, Span: span, SetAt: now}, nil
+	if s.families == nil {
+		s.families = map[string]string{}
+	}
+	s.families[authID] = family
+	return model.Boost{AuthID: authID, Span: span, SetAt: now, Family: family}, nil
 }
 
 func (s *boostSource) Unboost(authID string, want *time.Time, _ time.Time) (bool, error) {
@@ -83,5 +95,49 @@ func TestBoostRouteResolvesThePublishedID(t *testing.T) {
 	}
 	if rec := post(testHandler(&stubSource{status: idStatus()}), "/api/boost?seat="+testID(seatAID)+"&span=1h"); rec.Code != http.StatusNotImplemented {
 		t.Errorf("a source that takes no boosts: code %d, want 501", rec.Code)
+	}
+}
+
+// The route passes &family= to the Source: absent or empty boosts the seat
+// for every model, a family the plugin names, in any case, boosts it for that
+// family alone, and any other family is refused with 400 and boosts nothing.
+func TestBoostRouteTakesAFamily(t *testing.T) {
+	t.Parallel()
+	seat := "/api/boost?seat=" + testID(seatAID) + "&span=1h"
+	for _, tc := range []struct {
+		name, query string
+		code        int
+		want        string
+	}{
+		{"absent", "", http.StatusOK, ""},
+		{"empty", "&family=", http.StatusOK, ""},
+		{"as spelled", "&family=Fable", http.StatusOK, model.FamilyFable},
+		{"case folded", "&family=fable", http.StatusOK, model.FamilyFable},
+		{"unknown", "&family=Gpt", http.StatusBadRequest, ""},
+		{"part of a name", "&family=Fab", http.StatusBadRequest, ""},
+	} {
+		src := &boostSource{stubSource: stubSource{status: idStatus()}, boosted: map[string]string{}}
+		rec := post(testHandler(src), seat+tc.query)
+		if rec.Code != tc.code {
+			t.Errorf("%s: code %d, want %d, body %s", tc.name, rec.Code, tc.code, rec.Body)
+			continue
+		}
+		if tc.code != http.StatusOK {
+			if len(src.boosted) != 0 {
+				t.Errorf("%s: boosted %v, want nothing", tc.name, src.boosted)
+			}
+			continue
+		}
+		var got struct {
+			Boost *model.Boost `json:"boost"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Boost == nil || got.Boost.Family != tc.want || src.families[seatAID] != tc.want {
+			t.Errorf("%s: response %s (%v), source family %q; want family %q", tc.name, rec.Body, err, src.families[seatAID], tc.want)
+		}
+	}
+	src := &boostSource{stubSource: stubSource{status: idStatus()}, boosted: map[string]string{}}
+	rec := post(testHandler(src), "/api/boost?seat="+testID(seatAID)+"&span=off&until=none&family=Fable")
+	if rec.Code != http.StatusBadRequest || len(src.cleared) != 0 {
+		t.Errorf("off with a family: code %d, cleared %v; want 400 and nothing cleared", rec.Code, src.cleared)
 	}
 }

@@ -46,7 +46,7 @@ round-robin by default, takes over.
 
 Among the eligible seats on the tier the host offers:
 
-1. A **boosted** seat, until its boost ends.
+1. A seat **boosted** for the requested model, until its boost ends.
 2. A seat with **no weekly cap** on the requested model.
 3. Every other seat, lowest cost first.
 
@@ -93,12 +93,18 @@ boosted seat takes every new conversation it is eligible for, other than a
 subagent joining its parent's seat. Two boosted seats are ranked against each
 other as usual, and setting a new boost on a seat replaces its live one.
 
-"Until its next reset" follows one window: the all-models weekly window, else
-the model-family weekly window that resets soonest, else the 5-hour window
-while its reset lies ahead. The menu names which in the option's tooltip, and
-greys the option out when the seat's reading names no reset. A weekly reset
-the reading names as passed counts as the next reset on its weekly cycle,
-whole weeks after it.
+A boost covers every model, or one model family's requests alone: a seat
+boosted for Fable goes first for Fable requests and keeps its usual rank for
+every other model. A seat holds one boost at a time, so a boost on another
+family replaces the live one too.
+
+"Until its next reset" follows one window: for a boost on one family, that
+family's weekly window when the reading names its reset; otherwise the
+all-models weekly window, else the model-family weekly window that resets
+soonest, else the 5-hour window while its reset lies ahead. The menu names
+which in the option's tooltip, and greys the option out when the seat's
+reading names no reset. A weekly reset the reading names as passed counts as
+the next reset on its weekly cycle, whole weeks after it.
 
 The span ends at that reset, or earlier when the window resets early, as when
 someone uses one of the seat's limit resets on claude.ai, in Claude Code or
@@ -163,9 +169,8 @@ in directly, still uses the seat's quota, and the plugin cannot stop it.
 A pause stops the plugin using a seat for a while, whatever its windows read,
 as when its owner wants the account to themselves. Pause a seat from its menu
 on the status page: for an hour, for four hours, until its next reset (the
-reset a boost's "until its next reset" ends at, early resets included), or
-until you end it. A new pause on a
-seat replaces its live one.
+reset an all-models boost's "until its next reset" ends at, early resets
+included), or until you end it. A new pause on a seat replaces its live one.
 
 The plugin holds a paused seat as it holds a seat at its
 [ceiling](#ceilings), for every request. The seat takes no new conversation,

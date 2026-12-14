@@ -25,7 +25,9 @@ no 5-hour limit reports, is paced and gated by its weekly windows alone.
 An operator's boost (`internal/runtime/boosts.go`) puts an eligible seat
 ahead of every other eligible seat for new conversations, other than a
 subagent joining its parent's seat, until it ends; it moves no bound
-conversation and never makes an ineligible seat eligible.
+conversation and never makes an ineligible seat eligible. A boost covers
+every model, or one model family's requests alone (`model.Boost.Family`),
+and a seat holds one boost at a time.
 
 An operator's ceiling (kept in the same store) is a level on any of a seat's
 windows, each lasting its own span, and makes the seat unusable for any

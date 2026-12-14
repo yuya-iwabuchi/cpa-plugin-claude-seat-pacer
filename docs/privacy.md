@@ -58,11 +58,12 @@ or `affinity.enabled` off, or a config block the plugin cannot parse, the
 plugin deletes it when the host next stops the plugin.
 
 `boosts.state` in the same directory keeps the live boosts and up to 64 ended
-ones per credential: for each, the credential id, its span, when it was set,
-when it ends or ended and how, and for a span to the next reset, the window
-whose reset ends it. The same file holds each seat's ceilings: for each
-window with a level, the level, its span, when the span began and when it
-ends; and each live pause: the credential id, its span, when it was set, when
+ones per credential: for each, the credential id, its span, the model family
+it covers when it covers one family alone, when it was set, when it ends or
+ended and how, and for a span to the next reset, the window whose reset ends
+it. The same file holds each seat's ceilings: for each window with a level,
+the level, its span, when the span began and when it ends; and each live
+pause: the credential id, its span, when it was set, when
 it ends, and the window whose reset ends it. The plugin rewrites the file at
 every boost, ceiling or pause change and when a window's early reset ends a
 span, and drops a credential's boosts, ceilings and pause once two host

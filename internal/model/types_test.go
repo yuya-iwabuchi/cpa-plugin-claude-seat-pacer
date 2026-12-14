@@ -92,6 +92,29 @@ func TestValidCeilingKey(t *testing.T) {
 	}
 }
 
+// A boost on no family covers every request, one with no family among them,
+// and a boost on one family covers that family's requests alone. Ending a
+// boost keeps its family.
+func TestBoostCovers(t *testing.T) {
+	all, fable := Boost{}, Boost{Family: FamilyFable}
+	for _, family := range []string{"", FamilyOpus, FamilyFable} {
+		if !all.Covers(family) {
+			t.Errorf("an all-models boost does not cover %q", family)
+		}
+	}
+	if !fable.Covers(FamilyFable) {
+		t.Error("a Fable boost does not cover Fable")
+	}
+	for _, family := range []string{"", FamilyOpus, FamilySonnet, "fable"} {
+		if fable.Covers(family) {
+			t.Errorf("a Fable boost covers %q", family)
+		}
+	}
+	if got := fable.Ended(time.Unix(1, 0), BoostEndCleared); got.Family != FamilyFable {
+		t.Errorf("ended Fable boost = %+v, want its family kept", got)
+	}
+}
+
 // A level holds only through its own window, and a family's level only for
 // that family.
 func TestCeilingReachedReadsEachWindowsOwnLevel(t *testing.T) {

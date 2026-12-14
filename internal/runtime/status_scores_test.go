@@ -23,7 +23,7 @@ func TestScoresMatchTheStatusScores(t *testing.T) {
 	if err := tp.refresh(context.Background()); err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
-	if _, err := tp.Boost("claude-a.json", model.BoostHour, testNow); err != nil {
+	if _, err := tp.Boost("claude-a.json", model.BoostHour, "", testNow); err != nil {
 		t.Fatalf("boost: %v", err)
 	}
 	if _, err := tp.SetCeiling("claude-b.json", "five_hour", 0.5, "", nil, testNow); err != nil {

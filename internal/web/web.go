@@ -107,8 +107,10 @@ type Syncer interface {
 // Booster is what a Source implements to take the page's boosts. A Source
 // that does not implement it answers every boost request 501.
 type Booster interface {
-	// Boost boosts the credential for span from now.
-	Boost(authID, span string, now time.Time) (model.Boost, error)
+	// Boost boosts the credential for span from now, for the requests of
+	// family, a member of model.Families matched ignoring case, or for every
+	// request when family is empty; any other family is an error.
+	Boost(authID, span, family string, now time.Time) (model.Boost, error)
 	// Unboost clears the credential's boost and reports whether it had one.
 	// A non-nil want is the end the caller expects the boost to have, zero
 	// for none; a boost that ends elsewhere is an error and stays.
@@ -576,18 +578,27 @@ func ceilingOf(src Source, authID string, now time.Time) (model.Ceiling, bool) {
 	return model.Ceiling{}, false
 }
 
+// errOffTakesNoFamily refuses a boost cleared with a family named.
+var errOffTakesNoFamily = errors.New("span off takes no family")
+
 // serveBoost sets or clears a boost on the seat the request names by its
-// published id: ?seat=<id>&span=<span>, where span off clears it, and with
-// span off &until=<RFC 3339>|none for the end the caller expects the boost in
-// force to have, refused with 409 when it ends elsewhere. It answers the
-// seat's boost with the seat named the same way, and null once cleared.
+// published id: ?seat=<id>&span=<span>, where span off clears it, with a span
+// &family=<family> for a boost on that model family's requests alone, absent
+// or empty for every request, and with span off &until=<RFC 3339>|none for
+// the end the caller expects the boost in force to have, refused with 409
+// when it ends elsewhere; span off with a family is refused with 400. It
+// answers the seat's boost with the seat named the same way, and null once
+// cleared.
 func serveBoost(w http.ResponseWriter, r *http.Request, src Source, key []byte) {
 	b, ok := src.(Booster)
 	serveSpan(w, r, src, key, "boost", ok, false, func(authID, span string, _ *time.Time, now time.Time) (any, error) {
-		boost, err := b.Boost(authID, span, now)
+		boost, err := b.Boost(authID, span, r.URL.Query().Get("family"), now)
 		boost.AuthID = r.URL.Query().Get("seat")
 		return boost, err
 	}, func(authID string, want *time.Time, now time.Time) error {
+		if r.URL.Query().Get("family") != "" {
+			return errOffTakesNoFamily
+		}
 		_, err := b.Unboost(authID, want, now)
 		return err
 	})

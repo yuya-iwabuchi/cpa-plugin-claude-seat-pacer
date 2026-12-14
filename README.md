@@ -13,7 +13,7 @@ keeps it there.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/hero-light.png">
-  <img src="docs/hero-light.png" width="900" alt="Three seats on the status page. seat-1 is the next pick, 4.5 points behind its 7d Standard plan. seat-2 is 5.1 points ahead. seat-3 is full and takes no new conversations until it resets in under 12 hours.">
+  <img src="docs/hero-light.png" width="900" alt="Three seats on the status page. seat-1 is the next pick, 4.3 points behind its 7d Standard plan. seat-2 is 5.3 points ahead. seat-3 is full and takes no new conversations until it resets in under 12 hours.">
 </picture>
 
 ## Why
@@ -42,7 +42,7 @@ on the requested model, paced on their 5-hour window instead.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/current-window-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/current-window-light.png">
-  <img src="docs/current-window-light.png" width="780" alt="The Current window chart for 7d Standard: each seat's use this week against the plan line, which reaches 100% at day 6.4 and 110% at the reset. Below, seat-1 ranks first at 4.5 points behind and on course to leave 60% unused, seat-2 is 5.1 points ahead, and seat-3 is full.">
+  <img src="docs/current-window-light.png" width="780" alt="The Current window chart for 7d Standard: each seat's use this week against the plan line, which reaches 100% at day 6.4 and 110% at the reset. Below, seat-1 ranks first at 4.3 points behind and on course to leave 60% unused, seat-2 is 5.3 points ahead, and seat-3 is full.">
 </picture>
 
 Here seat-1 is 4.5 points behind, so it gets the next conversation.

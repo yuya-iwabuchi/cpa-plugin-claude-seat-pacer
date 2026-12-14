@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -48,6 +49,26 @@ var ErrNoReset = errors.New("the seat's reading names no reset")
 // ErrUnknownSpan is the error Boost, Pause and SetCeiling return for a span
 // they do not name.
 var ErrUnknownSpan = errors.New("unknown boost span")
+
+// ErrUnknownFamily is the error Boost returns for a family BoostFamily does
+// not name.
+var ErrUnknownFamily = errors.New("unknown model family")
+
+// BoostFamily is the family a boost set for family covers, spelled as
+// model.Families spells it: "" for every request, and otherwise the member
+// of model.Families that family names whole, ignoring case. Any other family
+// is ErrUnknownFamily.
+func BoostFamily(family string) (string, error) {
+	if family == "" {
+		return "", nil
+	}
+	for _, f := range model.Families {
+		if strings.EqualFold(f, family) {
+			return f, nil
+		}
+	}
+	return "", fmt.Errorf("%w %q", ErrUnknownFamily, family)
+}
 
 // boostStore holds the live boosts, the ended ones, the ceilings and the
 // pauses, by credential id. A boost that runs out moves to the ended ones when
@@ -231,11 +252,12 @@ func (s *boostStore) active(authID string, now time.Time) (model.Boost, bool) {
 	return b, ok && b.Active(now)
 }
 
-// boosted is active as the predicate pace.ApplyBoosts takes.
-func (s *boostStore) boosted(now time.Time) func(string) bool {
+// boosted is the predicate pace.ApplyBoosts takes for a request whose model
+// model.FamilyOf folds onto family: a boost active at now that covers family.
+func (s *boostStore) boosted(now time.Time, family string) func(string) bool {
 	return func(id string) bool {
-		_, ok := s.active(id, now)
-		return ok
+		b, ok := s.active(id, now)
+		return ok && b.Covers(family)
 	}
 }
 
@@ -493,9 +515,11 @@ func (s *boostStore) prune(keep map[string]struct{}) bool {
 // replace swaps the table for boosts, ended, ceilings and pauses, moving a
 // boost that ran out by now to the ended ones, dropping a ceiling level an
 // operator cannot set or that ended by now, skipping a ceiling left with no
-// level, and skipping a pause that ended by now. It reports how many levels
-// it dropped as ones an operator cannot set.
-func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, ceilings []model.Ceiling, pauses []model.Pause, now time.Time) (invalid int) {
+// level, and skipping a pause that ended by now. A live boost's family is
+// spelled as BoostFamily spells it, and a boost on a family BoostFamily does
+// not name is dropped. It reports how many levels and how many boosts it
+// dropped as ones an operator cannot set.
+func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.BoostSpan, ceilings []model.Ceiling, pauses []model.Pause, now time.Time) (invalid, badBoosts int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.boosts = make(map[string]model.Boost, len(boosts))
@@ -532,10 +556,16 @@ func (s *boostStore) replace(boosts []model.Boost, ended map[string][]model.Boos
 		if b.AuthID == "" {
 			continue
 		}
+		family, err := BoostFamily(b.Family)
+		if err != nil {
+			badBoosts++
+			continue
+		}
+		b.Family = family
 		s.boosts[b.AuthID] = b
 		s.sweepLocked(b.AuthID, now)
 	}
-	return invalid
+	return invalid, badBoosts
 }
 
 // boostTable is the whole boost table as one read of the store holds it.
@@ -614,15 +644,20 @@ func (s *boostStore) adopt(from *boostStore) {
 	s.boosts, s.ended, s.ceilings, s.pauses = from.boosts, from.ended, from.ceilings, from.pauses
 }
 
-// Boost boosts authID for span from now and saves the table. A BoostReset
-// span ends at the reset BoostResetAt reads from the credential's latest
-// reading, or earlier when that window resets first.
-func (p *Plugin) Boost(authID, span string, now time.Time) (model.Boost, error) {
-	until, window, err := p.spanEnd(authID, span, now)
+// Boost boosts authID for span from now, for the requests of family, read by
+// BoostFamily, and saves the table, replacing any boost on authID. A
+// BoostReset span ends at the reset BoostResetAt reads for family from the
+// credential's latest reading, or earlier when that window resets first.
+func (p *Plugin) Boost(authID, span, family string, now time.Time) (model.Boost, error) {
+	family, err := BoostFamily(family)
 	if err != nil {
 		return model.Boost{}, err
 	}
-	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until, ResetWindow: window}
+	until, window, err := p.spanEnd(authID, span, family, now)
+	if err != nil {
+		return model.Boost{}, err
+	}
+	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until, ResetWindow: window, Family: family}
 	p.boosts.saveMu.Lock()
 	defer p.boosts.saveMu.Unlock()
 	p.boosts.set(b)
@@ -630,10 +665,10 @@ func (p *Plugin) Boost(authID, span string, now time.Time) (model.Boost, error) 
 	return b, nil
 }
 
-// spanEnd returns when span, set on authID at now, ends, zero for
-// model.BoostUntilCleared, and for model.BoostReset the model.CeilingKey of
-// the window whose reset that is.
-func (p *Plugin) spanEnd(authID, span string, now time.Time) (time.Time, string, error) {
+// spanEnd returns when span, set on authID at now for the requests of family,
+// "" for every request, ends, zero for model.BoostUntilCleared, and for
+// model.BoostReset the model.CeilingKey of the window whose reset that is.
+func (p *Plugin) spanEnd(authID, span, family string, now time.Time) (time.Time, string, error) {
 	switch span {
 	case model.BoostHour:
 		return now.Add(time.Hour), "", nil
@@ -643,7 +678,7 @@ func (p *Plugin) spanEnd(authID, span string, now time.Time) (time.Time, string,
 		return time.Time{}, "", nil
 	case model.BoostReset:
 		snap, _ := p.quota.Get(authID)
-		if until, window := boostReset(snap, now); !until.IsZero() {
+		if until, window := boostReset(snap, family, now); !until.IsZero() {
 			return until, window, nil
 		}
 		return time.Time{}, "", ErrNoReset
@@ -659,7 +694,7 @@ func (p *Plugin) spanEnd(authID, span string, now time.Time) (time.Time, string,
 // model.CeilingEndTolerance, or a reset span's reading names no reset any
 // more, Pause changes nothing and returns model.ErrPauseEndChanged.
 func (p *Plugin) Pause(authID, span string, want *time.Time, now time.Time) (model.Pause, error) {
-	until, window, err := p.spanEnd(authID, span, now)
+	until, window, err := p.spanEnd(authID, span, "", now)
 	if errors.Is(err, ErrNoReset) && want != nil {
 		return model.Pause{}, fmt.Errorf("%w: %w", model.ErrPauseEndChanged, err)
 	}
@@ -760,7 +795,7 @@ func (p *Plugin) SetCeiling(authID, window string, level float64, span string, w
 // reset as its latest reading names it.
 func (p *Plugin) ceilingEnd(authID, window, span string, now time.Time) (time.Time, error) {
 	if span != model.BoostReset {
-		until, _, err := p.spanEnd(authID, span, now)
+		until, _, err := p.spanEnd(authID, span, "", now)
 		return until, err
 	}
 	snap, _ := p.quota.Get(authID)
@@ -828,20 +863,23 @@ func (p *Plugin) pruneBoosts(keep map[string]struct{}, now time.Time) {
 	}
 }
 
-// BoostResetAt is the reset a BoostReset span lasts until: the all-models
-// weekly window's, else the soonest model-family weekly window's, else the
-// 5-hour window's when it lies ahead of now, skipping a window that names no
-// reset. A weekly reset at or before now has rolled over since the reading,
-// so it is carried forward by whole weeks. Zero when the reading names none.
-func BoostResetAt(snap model.AuthSnapshot, now time.Time) time.Time {
-	at, _ := boostReset(snap, now)
+// BoostResetAt is the reset a BoostReset span on the requests of family lasts
+// until: for a family other than "", that family's weekly window's, else the
+// all-models weekly window's, else the soonest model-family weekly window's,
+// else the 5-hour window's when it lies ahead of now, skipping a window that
+// names no reset. A weekly reset at or before now has rolled over since the
+// reading, so it is carried forward by whole weeks. Zero when the reading
+// names none.
+func BoostResetAt(snap model.AuthSnapshot, family string, now time.Time) time.Time {
+	at, _ := boostReset(snap, family, now)
 	return at
 }
 
 // boostReset is BoostResetAt with the model.CeilingKey of the window whose
 // reset it is.
-func boostReset(snap model.AuthSnapshot, now time.Time) (time.Time, string) {
-	var weekly, scoped, session time.Time
+func boostReset(snap model.AuthSnapshot, family string, now time.Time) (time.Time, string) {
+	familyKey := model.CeilingKey(model.Window{Kind: model.WindowWeeklyScoped, Scope: family})
+	var weekly, scoped, session, own time.Time
 	var scopedKey string
 	for _, w := range snap.Windows {
 		if w.ResetsAt.IsZero() {
@@ -851,8 +889,12 @@ func boostReset(snap model.AuthSnapshot, now time.Time) (time.Time, string) {
 		case model.WindowWeekly:
 			weekly = nextWeeklyReset(w.ResetsAt, now)
 		case model.WindowWeeklyScoped:
-			if r := nextWeeklyReset(w.ResetsAt, now); scoped.IsZero() || r.Before(scoped) {
+			r := nextWeeklyReset(w.ResetsAt, now)
+			if scoped.IsZero() || r.Before(scoped) {
 				scoped, scopedKey = r, model.CeilingKey(w)
+			}
+			if familyKey != "" && model.CeilingKey(w) == familyKey {
+				own = r
 			}
 		case model.WindowSession:
 			if w.ResetsAt.After(now) {
@@ -861,6 +903,8 @@ func boostReset(snap model.AuthSnapshot, now time.Time) (time.Time, string) {
 		}
 	}
 	switch {
+	case !own.IsZero():
+		return own, familyKey
 	case !weekly.IsZero():
 		return weekly, string(model.WindowWeekly)
 	case !scoped.IsZero():
@@ -1053,8 +1097,12 @@ func (p *Plugin) restoreBoostsLocked(now time.Time, keep bool) {
 		aside = filepath.Base(aside)
 	}
 	next := newBoostStore()
-	if n := next.replace(f.Boosts, f.Ended, f.Ceilings, f.Pauses, now); n > 0 {
+	n, nb := next.replace(f.Boosts, f.Ended, f.Ceilings, f.Pauses, now)
+	if n > 0 {
 		p.host.log("warn", fmt.Sprintf("claude-seat-pacer dropped %d ceiling levels from the boosts file that name an unknown window or a level out of range", n), map[string]any{"dropped": n})
+	}
+	if nb > 0 {
+		p.host.log("warn", fmt.Sprintf("claude-seat-pacer dropped %d boosts from the boosts file that name an unknown model family", nb), map[string]any{"dropped": nb})
 	}
 	if wasHeld != "" {
 		next.overlay(p.boosts.snapshot(now))
