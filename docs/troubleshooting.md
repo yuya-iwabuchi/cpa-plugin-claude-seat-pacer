@@ -62,11 +62,12 @@ so the page cannot warn about it.
 top `priority` tier, or the other seats on its tier, or every seat on the
 tiers above it, are unavailable to the host or refused upstream. The status
 page warns which, and names the seats when it is the tier layout. It can also
-be by design: a boosted seat ranks ahead of every other until its boost ends,
-a seat with no weekly cap on the model ranks ahead of every capped seat that
-is not boosted, and a seat with no 5-hour limit is the only one with room
-while the others wait out a full 5-hour window. The Seats chart lists every
-live boost under it, and Current window shows the rest.
+be by design: a seat boosted for the model, or for every model, ranks ahead
+of every other until its boost ends, a seat with no weekly cap on the model
+ranks ahead of every capped seat that is not boosted, and a seat with no
+5-hour limit is the only one with room while the others wait out a full
+5-hour window. The Seats chart lists every live boost under it, and Current
+window shows the rest.
 
 **A seat shows as ineligible.** The page gives the reason on its row:
 

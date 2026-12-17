@@ -288,7 +288,7 @@ func TestAFirstReconfigureTakesTheSavedTable(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "history.json")
 	old := pluginAt(t, path, testConfigYAML)
 	old.bindingStore().Bind("claude", "opus", "k", "seat-a", testNow)
-	if _, err := old.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := old.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	old.callOK(t, MethodPluginQuiesce, nil, nil)

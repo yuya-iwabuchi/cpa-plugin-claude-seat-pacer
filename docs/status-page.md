@@ -38,8 +38,8 @@ is first. While every seat on the tier the host offers first is paused or at
 its ceiling and a lower tier has a seat free of both, Next pick reads "host
 picks" for that family, with what holds the top tier ("top tier paused", "top
 tier at its ceiling", or "top tier paused or at its ceiling"), the Seats subtitle and the Current
-window ranking say so, and that family's ranks are left off the seat headers
-and the ranking: the plugin declines, and CLIProxyAPI's own selector picks on
+window ranking say so, and that family's ranks are left off the seats and
+the ranking: the plugin declines, and CLIProxyAPI's own selector picks on
 the lower tier. When every seat on a family's serving tier is paused or at
 its ceiling and no lower tier can take the request, the Current window
 ranking says the plugin declines.
@@ -113,22 +113,22 @@ names the host status.
 The chips beside a seat's name each state one present fact about whether, and
 in what order, the seat takes a new conversation. They come in a fixed order:
 
-1. **Standing:** `fallback` on a fallback tier, then the seat's rank, `#1`
-   for the seat that takes the next new conversation. Ranks that differ by
-   family name it: `Standard #2`, `Fable #1`.
+1. **Standing:** `fallback` on a fallback tier, then any rank that has no
+   lane of its own on the seat (see below), named by its family where the
+   seats are ranked in more than one: `Fable #2`.
 2. **Holds**, each led by how it ends: `‖` lifts on its own or is your
    pause, `✕` waits on someone else. A window that holds the seat names itself: `‖ 7d Standard full`,
    `‖ 7d Fable refused`, `‖ 5h Standard at ceiling`. Its name says which
    requests it holds, so a hold on the Fable window alone keeps the seat's
-   Standard rank beside it. Other holds name their cause: `‖ paused`, whatever
+   Standard rank on its lane. Other holds name their cause: `‖ paused`, whatever
    the pause's end, which comes first, then
    `‖ held by host`, `✕ host disabled`, `✕ login expired`, `✕ not read yet`.
    A pause that has ended since the page last fetched the scores reads
    `pause ended`, outlined, until the next refresh.
 3. **Settings:** `ceiling set` while a ceiling is set and no window stands at
-   it, which becomes the window's hold chip once one does, and `boosted` or
-   `boosted until 4:00 PM`. A ceiling reached only on a window that is
-   already full or refused reads `ceiling reached`, since the seat's conversations move
+   it, which becomes the window's hold chip once one does, and `boosted`,
+   or `boosted for Fable` for a boost on one family's requests. A ceiling
+   reached only on a window that is already full or refused reads `ceiling reached`, since the seat's conversations move
    all the same. A hold whose level has ended, or whose window has reset,
    since the page last fetched the scores reads `ceiling lifted`, outlined:
    the plugin has released the seat, and the page ranks it at its next
@@ -146,6 +146,13 @@ No chip counts down: the line beside the timeline carries the countdown.
 Every chip but a rank or `fallback` has a tooltip with the levels, ends and
 families behind it. Chips that would leave the seat's name too little room
 fold into one `+N` chip whose tooltip names them.
+
+A seat's rank in each family sits in a numbered disc left of that family's
+lane: the Standard rank on `7d Standard` (on `5h Standard` where the seat
+reads no 7-day window), and a family's rank on its own weekly lane, such as
+`7d Fable`. The disc is filled blue on the seat that takes that family's next
+new conversation, and outlined on the rest. A family the seat can't serve
+has no disc, since its hold chip says why.
 
 ### Ceiling, pause and boost
 
@@ -184,8 +191,8 @@ menu was open, which would otherwise save with no end. The reset span is off
 within a minute of the window's reset.
 
 **Pause** stops the plugin using the seat, whatever its windows read: for 1
-hour, 4 hours, until its next reset (**Next reset**: the window a boost's
-reset span follows, named in its tooltip), or until you end it
+hour, 4 hours, until its next reset (**Next reset**: the window an
+all-models boost's reset span follows, named in its tooltip), or until you end it
 (**Until off**). **Off** ends a live pause. Pausing a seat
 that takes new conversations or has conversations on it asks first, and names
 the requests no other seat is free for, since the plugin declines those. A
@@ -193,10 +200,19 @@ reset span whose reset has moved since you picked it, or is under a minute
 away, holds Save, and the plugin refuses a pause whose reset moved between
 the reading and the write.
 
-**Boost** sends new conversations to the seat first: for 1 hour, 4 hours,
-until its next reset (**Next reset**: the reset of its weekly window, or of
-its 5-hour window on a seat whose weekly windows name no reset; greyed out,
+**Boost** sends new conversations to the seat first, for every model or for
+one model family's requests alone, picked on the **for** row above the
+spans: **All models**, or a family the seats read a weekly cap for, such as
+**Fable only**; picking another family restarts the boost from now, and
+picking the live boost's own family again keeps it as it is. It lasts
+1 hour, 4 hours, until its next reset (**Next reset**: the reset of its
+weekly window, the family's own on a boost for one family when the reading
+names it, or of its 5-hour window on a seat whose weekly windows name no reset; greyed out,
 with the reason, when neither does), or until you end it (**Until off**). **Off** ends a live boost.
+A boost for one family counts as boosted only in that family's view. While
+no seat reads that family's cap, its requests rank with Standard, and the
+Standard ranking shows the boost only while it scores for a model of that
+family.
 A reset span whose reset has moved since you picked it, or is under a minute
 away, holds Save, as the pause's does.
 
@@ -458,7 +474,7 @@ The routes sit under `/v0/management/plugins/claude-seat-pacer/`:
 |---|---|
 | `GET status?model=<id>` | The full, unmasked status as JSON. |
 | `GET page-status` | The page's masked view, while `web.enabled` is on. `model=<id>` scores for a model, `family=<id>` (repeatable) adds the scores for another model, `sync=1` reads every seat first, and `preview=<pace block as JSON>` scores against draft pace settings, which nothing routes by. `have_history=<seat>.<tag>,…`, and `decisions_after=<instant>` with `decisions_held=<count>`, the number of its entries at that instant, name what the page already holds, which the answer then leaves out. |
-| `POST page-boost?seat=<id>&span=<span>&until=<end>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until`, with `off` only, is the end the caller expects the boost in force to have (an RFC 3339 instant, or `none`), and a boost that ends elsewhere, by more than a minute, is refused with 409 and stays. |
+| `POST page-boost?seat=<id>&span=<span>&family=<family>&until=<end>` | Sets or clears a boost; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `family`, with a span only, is a model family (`Opus`, `Sonnet`, `Fable` or `Haiku`, in any case) to boost the seat for that family's requests alone, absent or empty for every model, and any other value, or a non-empty `family` with `off`, is refused with 400; `until`, with `off` only, is the end the caller expects the boost in force to have (an RFC 3339 instant, or `none`), and a boost that ends elsewhere, by more than a minute, is refused with 409 and stays. |
 | `POST page-pause?seat=<id>&span=<span>&until=<end>` | Sets or clears a pause; `span` is `1h`, `4h`, `reset`, `cleared` or `off`; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a span, the pause's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the pause in force, and one that ends elsewhere is refused with 409 and stays. |
 | `POST page-ceiling?seat=<id>&window=<window>&level=<level>&span=<span>&until=<end>` | Sets or clears the ceiling's level on one window: `window` is `five_hour`, `seven_day` or `weekly_scoped:<family>` (`Opus`, `Sonnet`, `Fable` or `Haiku`); `level` is a whole percent from `1` to `99`, or `off`; `span`, with a level only, is `1h`, `4h`, `reset` (that window's own reset) or `cleared` (no end), and left out keeps the window's current end; `until` is the end the caller expects (an RFC 3339 instant, or `none`): with a level, the level's, and one that would end elsewhere, by more than a minute, is refused with 409 and changes nothing; with `off`, the level in force, and one that ends elsewhere is refused with 409 and stays. |
 | `POST page-reset?seat=<id>&grant=<grant id>&request=<request id>` | Uses one of the grant's resets and returns the endpoint's answer; the same request id gets the same answer, so a retry uses at most one reset. |

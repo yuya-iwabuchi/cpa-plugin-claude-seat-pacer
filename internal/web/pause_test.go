@@ -154,7 +154,9 @@ func TestBoostRouteChecksTheEndItClears(t *testing.T) {
 }
 
 // The reset the page shows a pause on its reset span ending at, and sends as its
-// expected end, is the one runtime.BoostResetAt gives the plugin's pause.
+// expected end, is the one runtime.BoostResetAt gives the plugin's pause, and
+// the one it shows a boost on one family ending at is the one BoostResetAt
+// gives for that family.
 // TestPageMath's rules for lifting page functions apply.
 func TestPageResetMatchesTheRuntime(t *testing.T) {
 	t.Parallel()
@@ -170,19 +172,28 @@ func TestPageResetMatchesTheRuntime(t *testing.T) {
 	}
 	cases := []struct {
 		name    string
+		family  string
 		windows []model.Window
 	}{
-		{"weekly ahead", []model.Window{session(now.Add(time.Hour)), weekly(now.Add(50 * time.Hour))}},
-		{"weekly passed", []model.Window{weekly(now.Add(-time.Hour))}},
-		{"weekly passed twice", []model.Window{weekly(now.Add(-8 * 24 * time.Hour))}},
-		{"scoped only, soonest", []model.Window{scoped(model.FamilyFable, now.Add(80*time.Hour)), scoped(model.FamilyOpus, now.Add(30*time.Hour))}},
-		{"weekly over scoped", []model.Window{scoped(model.FamilyFable, now.Add(10*time.Hour)), weekly(now.Add(90 * time.Hour))}},
-		{"5h only", []model.Window{session(now.Add(3 * time.Hour))}},
-		{"5h passed", []model.Window{session(now.Add(-time.Minute))}},
-		{"no reset read", []model.Window{{Kind: model.WindowWeekly}}},
-		{"none", nil},
+		{"weekly ahead", "", []model.Window{session(now.Add(time.Hour)), weekly(now.Add(50 * time.Hour))}},
+		{"weekly passed", "", []model.Window{weekly(now.Add(-time.Hour))}},
+		{"weekly passed twice", "", []model.Window{weekly(now.Add(-8 * 24 * time.Hour))}},
+		{"scoped only, soonest", "", []model.Window{scoped(model.FamilyFable, now.Add(80*time.Hour)), scoped(model.FamilyOpus, now.Add(30*time.Hour))}},
+		{"weekly over scoped", "", []model.Window{scoped(model.FamilyFable, now.Add(10*time.Hour)), weekly(now.Add(90 * time.Hour))}},
+		{"5h only", "", []model.Window{session(now.Add(3 * time.Hour))}},
+		{"5h passed", "", []model.Window{session(now.Add(-time.Minute))}},
+		{"no reset read", "", []model.Window{{Kind: model.WindowWeekly}}},
+		{"none", "", nil},
+		{"Fable window after the weekly", model.FamilyFable, []model.Window{weekly(now.Add(50 * time.Hour)), scoped(model.FamilyFable, now.Add(80*time.Hour))}},
+		{"Fable window before the weekly", model.FamilyFable, []model.Window{scoped(model.FamilyOpus, now.Add(5*time.Hour)), scoped(model.FamilyFable, now.Add(10*time.Hour)), weekly(now.Add(90 * time.Hour))}},
+		{"Fable window passed", model.FamilyFable, []model.Window{scoped(model.FamilyFable, now.Add(-time.Hour)), weekly(now.Add(30 * time.Hour))}},
+		{"no Fable window", model.FamilyFable, []model.Window{scoped(model.FamilyOpus, now.Add(20*time.Hour)), weekly(now.Add(50 * time.Hour))}},
+		{"no Fable window, scoped only", model.FamilyFable, []model.Window{scoped(model.FamilyOpus, now.Add(20*time.Hour)), session(now.Add(2 * time.Hour))}},
+		{"Fable window names no reset", model.FamilyFable, []model.Window{{Kind: model.WindowWeeklyScoped, Scope: model.FamilyFable}, weekly(now.Add(40 * time.Hour))}},
+		{"Fable, 5h only", model.FamilyFable, []model.Window{session(now.Add(3 * time.Hour))}},
 	}
 	type seat struct {
+		Family   string `json:"family"`
 		Snapshot struct {
 			Windows []model.Window `json:"windows"`
 		} `json:"snapshot"`
@@ -190,10 +201,10 @@ func TestPageResetMatchesTheRuntime(t *testing.T) {
 	var seats []seat
 	var want []string
 	for _, c := range cases {
-		var s seat
+		s := seat{Family: c.family}
 		s.Snapshot.Windows = c.windows
 		seats = append(seats, s)
-		at := runtime.BoostResetAt(model.AuthSnapshot{Windows: c.windows}, now)
+		at := runtime.BoostResetAt(model.AuthSnapshot{Windows: c.windows}, c.family, now)
 		w := ""
 		if !at.IsZero() {
 			w = at.UTC().Format(time.RFC3339)
@@ -206,7 +217,7 @@ func TestPageResetMatchesTheRuntime(t *testing.T) {
 	}
 	src := fmt.Sprintf("var H_DAY = 86400000;\nvar NOW = %d;\n", now.UnixMilli()) +
 		pageFunctions(t, "parseT", "seatReset") +
-		fmt.Sprintf("\nconsole.log(JSON.stringify(%s.map(function (a) { var r = seatReset(a, NOW); "+
+		fmt.Sprintf("\nconsole.log(JSON.stringify(%s.map(function (a) { var r = seatReset(a, NOW, a.family); "+
 			"return r ? r.at.toISOString().replace(\".000Z\", \"Z\") : \"\"; })));\n", data)
 	file := filepath.Join(t.TempDir(), "reset.js")
 	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {

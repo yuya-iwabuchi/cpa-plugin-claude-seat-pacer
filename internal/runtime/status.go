@@ -204,7 +204,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 			row.History = nil
 		}
 		row.Boost, row.BoostsEnded = p.boosts.seat(id, now)
-		row.Score.Boosted = row.Boost != nil
+		row.Score.Boosted = row.Boost != nil && row.Boost.Covers(model.FamilyOf(modelID))
 		rows = append(rows, row)
 	}
 	if scoresOnly {

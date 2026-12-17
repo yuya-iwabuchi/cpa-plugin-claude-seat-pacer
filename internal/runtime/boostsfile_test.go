@@ -37,7 +37,7 @@ func TestAMissingBoostsFileStartsEmpty(t *testing.T) {
 	if got := boostsWarnings(tp); len(got) != 0 {
 		t.Errorf("warnings with no file = %q, want none", got)
 	}
-	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(tp.boostsPath()); err != nil {
@@ -74,7 +74,7 @@ func TestAnUnparseableBoostsFileIsSetAside(t *testing.T) {
 				t.Errorf("warnings = %q, want %q", got, want)
 			}
 
-			if _, err := tp.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+			if _, err := tp.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 				t.Fatal(err)
 			}
 			next := seededPlugin(t, tp.opts.HistoryFile, testConfigYAML)
@@ -186,7 +186,7 @@ func TestAnUnreadableBoostsFileIsLeftUntouched(t *testing.T) {
 			}
 			held("at the register")
 
-			if _, err := tp.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+			if _, err := tp.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 				t.Fatal(err)
 			}
 			if _, ok := tp.boosts.active("seat-b", testNow); !ok {
@@ -234,7 +234,7 @@ func TestAConfigureThatReadsTheBoostsFileLiftsTheHold(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
 	tp := seededPlugin(t, filepath.Join(dir, "history.json"), testConfigYAML)
-	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	tp.ceilWindow(t, "seat-c", "seven_day", 0.8)
@@ -307,7 +307,7 @@ func TestARegisterDropsTheChangesKeptUnderAHold(t *testing.T) {
 				t.Fatal(err)
 			}
 			tp := seededPlugin(t, filepath.Join(dir, "history.json"), testConfigYAML)
-			if _, err := tp.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+			if _, err := tp.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 				t.Fatal(err)
 			}
 			tp.ceilWindow(t, "seat-c", "seven_day", 0.8)
@@ -382,7 +382,7 @@ func TestOverlayKeepsTheLaterBoost(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newBoostStore()
-			s.replace(tc.file, map[string][]model.BoostSpan{"seat-a": tc.fileEnded}, nil, nil, testNow)
+			_, _ = s.replace(tc.file, map[string][]model.BoostSpan{"seat-a": tc.fileEnded}, nil, nil, testNow)
 			ended := map[string][]model.BoostSpan{}
 			if tc.heldEnded != nil {
 				ended["seat-a"] = tc.heldEnded
@@ -409,7 +409,7 @@ func TestAHeldFileFoundUnparseableKeepsTheHeldChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	tp := seededPlugin(t, filepath.Join(dir, "history.json"), testConfigYAML)
-	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(`{"version":1,"boosts":[`), 0o600); err != nil {

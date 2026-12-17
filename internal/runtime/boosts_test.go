@@ -19,7 +19,7 @@ import (
 func TestColdPickPrefersABoostedSeat(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
-	if _, err := tp.Boost("seat-a", model.BoostHour, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostHour, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 
@@ -45,7 +45,7 @@ func TestBoostNeverMakesAFullSeatEligible(t *testing.T) {
 	full := seatA(t)
 	full.Windows[1].Utilization = 1
 	tp.quota.Put(full)
-	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	if resp := tp.pick(t, pickRequest(fableModel, "k", "seat-a", "seat-b")); resp.AuthID != "seat-b" {
@@ -88,7 +88,7 @@ func TestBoostSpans(t *testing.T) {
 		{"seat-unread", model.BoostReset, time.Time{}, ErrNoReset},
 		{"seat-a", "2d", time.Time{}, ErrUnknownSpan},
 	} {
-		b, err := tp.Boost(tc.auth, tc.span, testNow)
+		b, err := tp.Boost(tc.auth, tc.span, "", testNow)
 		if !errors.Is(err, tc.err) || !b.Until.Equal(tc.want) {
 			t.Errorf("Boost(%s, %s) = until %v err %v, want until %v err %v", tc.auth, tc.span, b.Until, err, tc.want, tc.err)
 		}
@@ -100,7 +100,7 @@ func TestBoostSpans(t *testing.T) {
 func TestBoostEnds(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
-	if _, err := tp.Boost("seat-a", model.BoostHour, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostHour, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	if row := statusRow(t, tp.Status(testNow, fableModel), "seat-a"); row.Boost == nil || !row.Score.Boosted || len(row.BoostsEnded) != 0 {
@@ -113,10 +113,10 @@ func TestBoostEnds(t *testing.T) {
 	}
 
 	set := testNow.Add(3 * time.Hour)
-	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, set); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", set); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tp.Boost("seat-a", model.BoostFourHours, set.Add(time.Hour)); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostFourHours, "", set.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if !didClear(tp.Unboost("seat-a", nil, set.Add(2*time.Hour))) {
@@ -141,10 +141,10 @@ func TestBoostEnds(t *testing.T) {
 func TestEndedBoostsAreBounded(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
-	if _, err := tp.Boost("seat-a", model.BoostHour, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostHour, "", testNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tp.Boost("seat-a", model.BoostFourHours, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostFourHours, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	tp.Unboost("seat-a", nil, testNow)
@@ -154,7 +154,7 @@ func TestEndedBoostsAreBounded(t *testing.T) {
 
 	at := testNow
 	for range model.BoostsEndedMax + 3 {
-		if _, err := tp.Boost("seat-a", model.BoostHour, at); err != nil {
+		if _, err := tp.Boost("seat-a", model.BoostHour, "", at); err != nil {
 			t.Fatal(err)
 		}
 		at = at.Add(2 * time.Hour)
@@ -170,10 +170,10 @@ func TestEndedBoostsAreBounded(t *testing.T) {
 func TestBoostsSurviveAReload(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
-	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tp.Boost("seat-b", model.BoostHour, testNow.Add(-2*time.Hour)); err != nil {
+	if _, err := tp.Boost("seat-b", model.BoostHour, "", testNow.Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(filepath.Dir(tp.opts.HistoryFile), boostsFileName)
@@ -221,7 +221,7 @@ func TestConfigureKeepsAnUnsavedBoostTable(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
 	for _, id := range []string{"seat-a", "seat-b"} {
-		if _, err := tp.Boost(id, model.BoostUntilCleared, testNow); err != nil {
+		if _, err := tp.Boost(id, model.BoostUntilCleared, "", testNow); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -232,7 +232,7 @@ func TestConfigureKeepsAnUnsavedBoostTable(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 
 	tp.Unboost("seat-a", nil, testNow)
-	if _, err := tp.Boost("seat-session-only", model.BoostHour, testNow); err != nil {
+	if _, err := tp.Boost("seat-session-only", model.BoostHour, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	tp.register(t, MethodPluginReconfigure, testConfigYAML)
@@ -246,7 +246,7 @@ func TestConfigureKeepsAnUnsavedBoostTable(t *testing.T) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	next := seededPlugin(t, tp.opts.HistoryFile, testConfigYAML)
@@ -267,7 +267,7 @@ func TestReusedBuildTakesANewerBoostsFile(t *testing.T) {
 	a := newTestPlugin(t, testConfigYAML)
 	a.seats(t)
 	for _, id := range []string{"seat-a", "seat-b"} {
-		if _, err := a.Boost(id, model.BoostUntilCleared, testNow); err != nil {
+		if _, err := a.Boost(id, model.BoostUntilCleared, "", testNow); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -283,7 +283,7 @@ func TestReusedBuildTakesANewerBoostsFile(t *testing.T) {
 	}
 
 	b := seededPlugin(t, a.opts.HistoryFile, testConfigYAML)
-	if _, err := b.Boost("seat-session-only", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := b.Boost("seat-session-only", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	b.Unboost("seat-b", nil, testNow)
@@ -326,7 +326,7 @@ func TestAFailedBoostSaveIsRetried(t *testing.T) {
 			tp := newTestPlugin(t, testConfigYAML)
 			tp.seats(t)
 			for _, id := range []string{"seat-a", "seat-b"} {
-				if _, err := tp.Boost(id, model.BoostUntilCleared, testNow); err != nil {
+				if _, err := tp.Boost(id, model.BoostUntilCleared, "", testNow); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -395,7 +395,7 @@ func TestStatusWarnsWhileTheBoostsAreUnsaved(t *testing.T) {
 func TestBoostOutlastsOneMissedListing(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
-	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	only := func(ids ...string) map[string]struct{} {
@@ -430,7 +430,7 @@ func TestBoostedCappedSeatBeatsASessionOnlySeat(t *testing.T) {
 	if resp := tp.pick(t, pickRequest("claude-opus-5", "k1", "seat-a", "seat-session-only")); resp.AuthID != "seat-session-only" {
 		t.Fatalf("unboosted response = %+v, want seat-session-only", resp)
 	}
-	if _, err := tp.Boost("seat-a", model.BoostHour, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostHour, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	if resp := tp.pick(t, pickRequest("claude-opus-5", "k2", "seat-a", "seat-session-only")); resp.AuthID != "seat-a" {
@@ -468,7 +468,7 @@ func TestResetSpansEndAtAnEarlyReset(t *testing.T) {
 	if err != nil || pause.ResetWindow != "seven_day" || !pause.Until.Equal(weeklyReset) {
 		t.Fatalf("Pause = %+v, %v, want a reset span on seven_day until %v", pause, err, weeklyReset)
 	}
-	if b, err := tp.Boost("seat-x", model.BoostReset, testNow); err != nil || b.ResetWindow != "seven_day" {
+	if b, err := tp.Boost("seat-x", model.BoostReset, "", testNow); err != nil || b.ResetWindow != "seven_day" {
 		t.Fatalf("Boost = %+v, %v, want a reset span on seven_day", b, err)
 	}
 	if _, err := tp.SetCeiling("seat-x", "five_hour", 0.9, model.BoostReset, nil, testNow); err != nil {
@@ -512,5 +512,223 @@ func TestResetSpansEndAtAnEarlyReset(t *testing.T) {
 	tp.endBoostsAtResets(testNow.Add(12 * time.Minute))
 	if ceilingHolds(testNow.Add(12 * time.Minute)) {
 		t.Error("the 5-hour ceiling level still holds after its window cleared")
+	}
+}
+
+// A boost on Fable ranks its seat first for Fable requests alone and says so
+// in the decision; an Opus request, and one naming no model, go to the pace
+// winner as if no boost were set.
+func TestAFamilyBoostWinsOnlyThatFamilysRequests(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	b, err := tp.Boost("seat-a", model.BoostHour, "fable", testNow)
+	if err != nil || b.Family != model.FamilyFable {
+		t.Fatalf("Boost = %+v, %v, want a boost on Fable", b, err)
+	}
+
+	if resp := tp.pick(t, pickRequest(fableModel, "k-fable", "seat-a", "seat-b")); resp.AuthID != "seat-a" {
+		t.Fatalf("Fable response = %+v, want the boosted seat-a", resp)
+	}
+	if d := tp.lastDecision(t); !strings.Contains(d.Note, "boosted seat for Fable") || !d.Scores[0].Boosted || d.Scores[0].AuthID != "seat-a" {
+		t.Errorf("Fable decision = %+v, want seat-a ranked first, boosted, and the note naming Fable", d)
+	}
+	for _, modelID := range []string{"claude-opus-5", ""} {
+		if resp := tp.pick(t, pickRequest(modelID, "k-"+modelID, "seat-a", "seat-b")); resp.AuthID != "seat-b" {
+			t.Fatalf("%q response = %+v, want the pace winner seat-b", modelID, resp)
+		}
+		d := tp.lastDecision(t)
+		if strings.Contains(d.Note, "boosted") || slices.ContainsFunc(d.Scores, func(s model.Score) bool { return s.Boosted }) {
+			t.Errorf("%q decision = %+v, want no seat boosted", modelID, d)
+		}
+	}
+
+	if _, err := tp.Boost("seat-a", model.BoostHour, "", testNow); err != nil {
+		t.Fatal(err)
+	}
+	tp.pick(t, pickRequest("claude-opus-5", "k-all", "seat-a", "seat-b"))
+	if d := tp.lastDecision(t); d.ChosenAuthID != "seat-a" || !strings.HasSuffix(d.Note, "boosted seat") {
+		t.Errorf("all-models decision = %+v, want seat-a and the note %q", d, "boosted seat")
+	}
+}
+
+// The status view publishes a seat's boost whatever the model asked about,
+// and marks the seat boosted only for a model the boost covers.
+func TestStatusMarksAFamilyBoostOnlyForItsFamily(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, model.FamilyFable, testNow); err != nil {
+		t.Fatal(err)
+	}
+	for modelID, want := range map[string]bool{fableModel: true, "claude-opus-5": false, "": false} {
+		row := statusRow(t, tp.Status(testNow, modelID), "seat-a")
+		if row.Boost == nil || row.Boost.Family != model.FamilyFable || row.Score.Boosted != want {
+			t.Errorf("status for %q: boost %+v, boosted %v; want the Fable boost published and boosted %v", modelID, row.Boost, row.Score.Boosted, want)
+		}
+	}
+}
+
+// Boost takes a family as model.Families spells it, in any case, or none for
+// every request, and refuses any other.
+func TestBoostFamilies(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	for _, tc := range []struct {
+		family, want string
+		err          error
+	}{
+		{"", "", nil},
+		{"Fable", model.FamilyFable, nil},
+		{"fable", model.FamilyFable, nil},
+		{"OPUS", model.FamilyOpus, nil},
+		{"Fab", "", ErrUnknownFamily},
+		{"Fable ", "", ErrUnknownFamily},
+		{"Gpt", "", ErrUnknownFamily},
+	} {
+		b, err := tp.Boost("seat-a", model.BoostHour, tc.family, testNow)
+		if !errors.Is(err, tc.err) || b.Family != tc.want {
+			t.Errorf("Boost(family %q) = family %q err %v, want family %q err %v", tc.family, b.Family, err, tc.want, tc.err)
+		}
+	}
+}
+
+// A boost on another family replaces the boost live on the seat, which ends
+// replaced with its own family, as a boost on a new span does.
+func TestAFamilyBoostReplacesTheLiveOne(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	set := testNow
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", set); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, model.FamilyFable, set.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", set.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	want := []model.BoostSpan{
+		{Span: model.BoostUntilCleared, SetAt: set, Ended: set.Add(time.Hour), End: model.BoostEndReplaced},
+		{Span: model.BoostUntilCleared, SetAt: set.Add(time.Hour), Ended: set.Add(2 * time.Hour), End: model.BoostEndReplaced, Family: model.FamilyFable},
+	}
+	live, ended := tp.boosts.seat("seat-a", set.Add(2*time.Hour))
+	if live == nil || live.Family != "" || !slices.Equal(ended, want) {
+		t.Fatalf("live %+v, ended %+v; want an all-models boost live and ended %+v", live, ended, want)
+	}
+}
+
+// The boosts file carries a boost's family, live or ended, to the next build,
+// and leaves the key out of an all-models boost.
+func TestBoostFamiliesSurviveAReload(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, model.FamilyFable, testNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tp.Boost("seat-b", model.BoostHour, model.FamilyFable, testNow.Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tp.Boost("seat-session-only", model.BoostUntilCleared, "", testNow); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(tp.boostsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(body), `"family":"Fable"`); n != 2 || strings.Contains(string(body), `"family":""`) {
+		t.Errorf("boosts file %s: %d Fable families, want 2 and no empty one", body, n)
+	}
+
+	next := seededPlugin(t, tp.opts.HistoryFile, testConfigYAML)
+	if b, ok := next.boosts.active("seat-a", testNow); !ok || b.Family != model.FamilyFable {
+		t.Errorf("the next build's boost on seat-a = %+v (%v), want the Fable boost", b, ok)
+	}
+	if b, ok := next.boosts.active("seat-session-only", testNow); !ok || b.Family != "" {
+		t.Errorf("the next build's boost on seat-session-only = %+v (%v), want the all-models boost", b, ok)
+	}
+	if _, ended := next.boosts.seat("seat-b", testNow); len(ended) != 1 || ended[0].Family != model.FamilyFable {
+		t.Errorf("the next build's ended boosts on seat-b = %+v, want the Fable hour", ended)
+	}
+}
+
+// A reset span on a Fable boost follows the seat's Fable window when the
+// reading names its reset, sooner or later than the all-models weekly one,
+// and otherwise the window an all-models boost follows; it ends when the
+// Fable window resets early, as a Fable-only limit reset leaves it.
+func TestAFamilyBoostFollowsItsFamilysReset(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	tp.seats(t)
+	session := model.Window{Kind: model.WindowSession, Utilization: 0.3, ResetsAt: at(t, "2026-09-05T01:00:00Z"), Duration: model.SessionDuration}
+	weekly := model.Window{Kind: model.WindowWeekly, Utilization: 0.4, ResetsAt: at(t, "2026-09-07T06:00:00Z"), Duration: model.WeeklyDuration}
+	fable := func(reset string, util float64) model.Window {
+		return model.Window{Kind: model.WindowWeeklyScoped, Scope: model.FamilyFable, Utilization: util, ResetsAt: at(t, reset), Duration: model.WeeklyDuration}
+	}
+	opus := model.Window{Kind: model.WindowWeeklyScoped, Scope: model.FamilyOpus, Utilization: 0.4, ResetsAt: at(t, "2026-09-06T06:00:00Z"), Duration: model.WeeklyDuration}
+	tp.quota.Put(seat("seat-fable-later", testNow, session, weekly, fable("2026-09-09T06:00:00Z", 0.5)))
+	tp.quota.Put(seat("seat-fable-sooner", testNow, session, weekly, fable("2026-09-05T12:00:00Z", 0.5)))
+	tp.quota.Put(seat("seat-no-fable", testNow, session, weekly, opus))
+	tp.quota.Put(seat("seat-no-fable-no-weekly", testNow, session, opus))
+	for _, tc := range []struct {
+		auth, family string
+		want         time.Time
+		window       string
+	}{
+		{"seat-fable-later", model.FamilyFable, at(t, "2026-09-09T06:00:00Z"), "weekly_scoped:Fable"},
+		{"seat-fable-later", "", at(t, "2026-09-07T06:00:00Z"), "seven_day"},
+		{"seat-fable-sooner", model.FamilyFable, at(t, "2026-09-05T12:00:00Z"), "weekly_scoped:Fable"},
+		{"seat-no-fable", model.FamilyFable, at(t, "2026-09-07T06:00:00Z"), "seven_day"},
+		{"seat-no-fable-no-weekly", model.FamilyFable, at(t, "2026-09-06T06:00:00Z"), "weekly_scoped:Opus"},
+	} {
+		b, err := tp.Boost(tc.auth, model.BoostReset, tc.family, testNow)
+		if err != nil || !b.Until.Equal(tc.want) || b.ResetWindow != tc.window {
+			t.Errorf("Boost(%s, reset, %q) = until %v window %q err %v, want until %v window %q", tc.auth, tc.family, b.Until, b.ResetWindow, err, tc.want, tc.window)
+		}
+		snap, _ := tp.quota.Get(tc.auth)
+		if got := BoostResetAt(snap, tc.family, testNow); !got.Equal(tc.want) {
+			t.Errorf("BoostResetAt(%s, %q) = %v, want %v", tc.auth, tc.family, got, tc.want)
+		}
+	}
+
+	if _, err := tp.Boost("seat-fable-later", model.BoostReset, model.FamilyFable, testNow); err != nil {
+		t.Fatal(err)
+	}
+	for i, util := range []float64{0, 0.01} {
+		after := time.Duration(i+1) * 2 * time.Minute
+		tp.quota.Put(seat("seat-fable-later", testNow.Add(after), session, weekly, fable("2026-09-09T06:00:00Z", util)))
+		tp.endBoostsAtResets(testNow.Add(after))
+	}
+	live, ended := tp.boosts.seat("seat-fable-later", testNow.Add(4*time.Minute))
+	cleared := testNow.Add(2 * time.Minute)
+	if live != nil || len(ended) == 0 || !ended[len(ended)-1].Ended.Equal(cleared) || ended[len(ended)-1].Family != model.FamilyFable {
+		t.Errorf("live %+v, ended %+v; want the Fable boost ended at the clearing, %v", live, ended, cleared)
+	}
+}
+
+// A boost the file names with a family in another case loads spelled as
+// model.Families spells it; one on a family the plugin does not name is
+// dropped with a warning.
+func TestBoostsFileFamiliesLoadAsTheRouteTakesThem(t *testing.T) {
+	dir := t.TempDir()
+	history := filepath.Join(dir, "history.json")
+	file := `{"version":1,"boosts":[` +
+		`{"auth_id":"seat-a","span":"cleared","family":"fable","set_at":"2026-09-04T19:00:00Z"},` +
+		`{"auth_id":"seat-b","span":"cleared","family":"Wombat","set_at":"2026-09-04T19:00:00Z"}]}`
+	if err := os.WriteFile(filepath.Join(dir, boostsFileName), []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tp := seededPlugin(t, history, testConfigYAML)
+	if b, ok := tp.boosts.active("seat-a", testNow); !ok || b.Family != model.FamilyFable {
+		t.Errorf("seat-a's boost = %+v (live %v), want a live %s boost", b, ok, model.FamilyFable)
+	}
+	if b, ok := tp.boosts.active("seat-b", testNow); ok {
+		t.Errorf("seat-b's boost on an unknown family loaded: %+v", b)
+	}
+	var dropped []any
+	for _, l := range tp.host.logs() {
+		if l.Level == "warn" && strings.Contains(l.Message, "unknown model family") {
+			dropped = append(dropped, l.Fields["dropped"])
+		}
+	}
+	if !slices.Equal(dropped, []any{1.0}) {
+		t.Errorf("dropped-boost warnings = %v, want one counting 1", dropped)
 	}
 }

@@ -500,10 +500,10 @@ type Score struct {
 	// down over a week, so an eligible one ranks ahead of every credential
 	// with a weekly cap that is not Boosted, whatever their costs.
 	SessionOnly bool `json:"session_only,omitempty"`
-	// Boosted marks a credential an operator boosted: eligible, it ranks
-	// ahead of every credential that is not, SessionOnly ones included,
-	// whatever their costs. A boost never makes an ineligible credential
-	// eligible.
+	// Boosted marks a credential an operator boosted for the scored model
+	// (Boost.Covers its family): eligible, it ranks ahead of every credential
+	// that is not, SessionOnly ones included, whatever their costs. A boost
+	// never makes an ineligible credential eligible.
 	Boosted  bool          `json:"boosted,omitempty"`
 	Windows  []WindowScore `json:"windows"`
 	Eligible bool          `json:"eligible"`
@@ -819,10 +819,12 @@ func (c Ceiling) Reached(windows []Window, family string, now time.Time) bool {
 const (
 	BoostHour      = "1h"
 	BoostFourHours = "4h"
-	// BoostReset lasts until the next reset of one window: the credential's
-	// all-models weekly window, else its soonest-resetting model-family
-	// weekly window, else its 5-hour window, of those that name a reset when
-	// the boost is set. It ends at the reset that reading names, or earlier
+	// BoostReset lasts until the next reset of one window: for a boost on
+	// one family, that family's weekly window when it names a reset; for
+	// every other boost, and for one whose family's window names none, the
+	// credential's all-models weekly window, else its soonest-resetting
+	// model-family weekly window, else its 5-hour window, of those that name
+	// a reset when the boost is set. It ends at the reset that reading names, or earlier
 	// when the window resets before it.
 	BoostReset = "reset"
 	// BoostUntilCleared lasts until the operator clears it.
@@ -842,11 +844,20 @@ type Boost struct {
 	// the boost also ends when that window resets earlier than Until. Empty
 	// for any other span.
 	ResetWindow string `json:"reset_window,omitempty"`
+	// Family is the model family the boost covers, spelled as Families
+	// spells it; empty for one that covers every request.
+	Family string `json:"family,omitempty"`
 }
 
 // Active reports whether the boost holds at now.
 func (b Boost) Active(now time.Time) bool {
 	return b.Until.IsZero() || now.Before(b.Until)
+}
+
+// Covers reports whether the boost bears on a request whose model FamilyOf
+// folds onto family.
+func (b Boost) Covers(family string) bool {
+	return b.Family == "" || b.Family == family
 }
 
 // Pause is an operator's hold on one credential while it lasts: the plugin
@@ -893,11 +904,14 @@ type BoostSpan struct {
 	Ended time.Time `json:"ended"`
 	// End is one of the BoostEnd values.
 	End string `json:"end"`
+	// Family is the model family the boost covered; empty for one that
+	// covered every request.
+	Family string `json:"family,omitempty"`
 }
 
 // Ended is b as ended at t for the reason end.
 func (b Boost) Ended(t time.Time, end string) BoostSpan {
-	return BoostSpan{Span: b.Span, SetAt: b.SetAt, Ended: t, End: end}
+	return BoostSpan{Span: b.Span, SetAt: b.SetAt, Ended: t, End: end, Family: b.Family}
 }
 
 // SpendRates is how much of a seat's 7-day window, and of its 5-hour window,

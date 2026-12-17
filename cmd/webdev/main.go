@@ -39,7 +39,7 @@ const failoverNote = "bound credential not offered"
 func main() {
 	port := flag.Int("port", 8377, "loopback port to serve the status app on")
 	scenario := flag.String("scenario", "full",
-		"fixture scenario: full, single, stale, degraded, throttled, many, ceilings, pauses, tiers, tiers-down, collide, session-only, no-session, "+
+		"fixture scenario: full, single, stale, degraded, throttled, many, boosts, ceilings, pauses, tiers, tiers-down, collide, session-only, no-session, "+
 			"cleared, exhausted, resets, logins, logins-all, logins-network, replay or empty")
 	historyPath := flag.String("history", "", "history file the replay scenario draws its seats from")
 	locksPath := flag.String("locks", "",
@@ -113,6 +113,11 @@ func main() {
 		// lane state the page can draw, spread across the seats.
 		src.growTo(*seats)
 		src.endedBoosts(time.Now())
+	case "boosts":
+		// Seats named after their boost: one boosted for Fable requests
+		// alone, and one whose Fable-only boost has ended, beside a seat
+		// boosted for every model.
+		src.boostSeats(time.Now())
 	case "ceilings":
 		// Seats named after their ceiling's state: one held off by its
 		// weekly window, one by its 5-hour window, one closing on the level
@@ -408,7 +413,7 @@ func (f *fixture) SetCeiling(authID, window string, level float64, span string, 
 			return model.Ceiling{}, runtime.ErrNoReset
 		}
 	case span != model.BoostUntilCleared:
-		until, err := f.spanEnd(authID, span, now)
+		until, err := f.spanEnd(authID, span, "", now)
 		if err != nil {
 			return model.Ceiling{}, err
 		}
@@ -454,9 +459,10 @@ func endsAsSeen(until time.Time, want *time.Time) bool {
 	return want == nil || (model.CeilingLevel{Until: until}).EndsAt(*want)
 }
 
-// spanEnd returns when span, set on authID at now, ends, as the plugin reads
-// it. The caller holds mu.
-func (f *fixture) spanEnd(authID, span string, now time.Time) (time.Time, error) {
+// spanEnd returns when span, set on authID at now for the requests of
+// family, "" for every request, ends, as the plugin reads it. The caller
+// holds mu.
+func (f *fixture) spanEnd(authID, span, family string, now time.Time) (time.Time, error) {
 	switch span {
 	case model.BoostHour:
 		return now.Add(time.Hour), nil
@@ -465,7 +471,7 @@ func (f *fixture) spanEnd(authID, span string, now time.Time) (time.Time, error)
 	case model.BoostUntilCleared:
 		return time.Time{}, nil
 	case model.BoostReset:
-		if until := runtime.BoostResetAt(f.snapshots[authID], now); !until.IsZero() {
+		if until := runtime.BoostResetAt(f.snapshots[authID], family, now); !until.IsZero() {
 			return until, nil
 		}
 		return time.Time{}, runtime.ErrNoReset
@@ -509,7 +515,7 @@ func (f *fixture) Pause(authID, span string, want *time.Time, now time.Time) (mo
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	now = now.Add(f.shift)
-	until, err := f.spanEnd(authID, span, now)
+	until, err := f.spanEnd(authID, span, "", now)
 	if errors.Is(err, runtime.ErrNoReset) && want != nil {
 		return model.Pause{}, fmt.Errorf("%w: %w", model.ErrPauseEndChanged, err)
 	}
@@ -541,17 +547,22 @@ func (f *fixture) Unpause(authID string, want *time.Time, now time.Time) (bool, 
 	return held, nil
 }
 
-// Boost boosts a fixture seat the way the plugin does, ending a reset span at
-// the reset runtime.BoostResetAt reads from the seat's snapshot.
-func (f *fixture) Boost(authID, span string, now time.Time) (model.Boost, error) {
+// Boost boosts a fixture seat the way the plugin does, for the family
+// runtime.BoostFamily reads, ending a reset span at the reset
+// runtime.BoostResetAt reads for that family from the seat's snapshot.
+func (f *fixture) Boost(authID, span, family string, now time.Time) (model.Boost, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	now = now.Add(f.shift)
-	until, err := f.spanEnd(authID, span, now)
+	family, err := runtime.BoostFamily(family)
 	if err != nil {
 		return model.Boost{}, err
 	}
-	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until}
+	until, err := f.spanEnd(authID, span, family, now)
+	if err != nil {
+		return model.Boost{}, err
+	}
+	b := model.Boost{AuthID: authID, Span: span, SetAt: now, Until: until, Family: family}
 	if f.boosts == nil {
 		f.boosts = make(map[string]model.Boost)
 	}
@@ -899,7 +910,7 @@ func (f *fixture) rows(now time.Time, modelID string) []model.AuthStatus {
 		f.sweepBoost(a.AuthID, now)
 		if b, boosted := f.boosts[a.AuthID]; boosted {
 			a.Boost = &b
-			a.Score.Boosted = true
+			a.Score.Boosted = b.Covers(model.FamilyOf(modelID))
 		}
 		a.BoostsEnded = slices.Clone(f.ended[a.AuthID])
 		auths = append(auths, a)
@@ -925,7 +936,7 @@ func (f *fixture) Preview(now time.Time, modelID string, draft model.PaceConfig)
 		f.applyCeiling(a, st.Model, st.Now)
 		runtime.ApplyHostState(a)
 		if a.Boost != nil {
-			a.Score.Boosted = true
+			a.Score.Boosted = a.Boost.Covers(model.FamilyOf(st.Model))
 		}
 	}
 	return st
@@ -1290,6 +1301,26 @@ func (f *fixture) sessionOnly() {
 	)
 }
 
+// boostSeats builds the boosts scenario: the first three manySeats rows, the
+// first of them boosted for every model, a seat boosted for Fable requests
+// alone for four hours, set an hour back, and a seat whose Fable-only boost
+// until cleared was cleared after six hours a day back.
+func (f *fixture) boostSeats(now time.Time) {
+	f.threeAnd(
+		manySeat{id: "claude-boost-fable.json", label: "boosted-fable-3h-left", name: "claude-boost-fable.json",
+			session: 0.20, weekly: 0.45, scoped: 0.30, elapsedDays: 3},
+		manySeat{id: "claude-boost-fable-ended.json", label: "fable-boost-ended", name: "claude-boost-fable-ended.json",
+			session: 0.35, weekly: 0.50, scoped: 0.40, elapsedDays: 4},
+	)
+	f.boosts = map[string]model.Boost{
+		manySeats[0].id:           {AuthID: manySeats[0].id, Span: model.BoostFourHours, SetAt: now.Add(-time.Hour), Until: now.Add(3 * time.Hour)},
+		"claude-boost-fable.json": {AuthID: "claude-boost-fable.json", Span: model.BoostFourHours, SetAt: now.Add(-time.Hour), Until: now.Add(3 * time.Hour), Family: model.FamilyFable},
+	}
+	f.ended = map[string][]model.BoostSpan{"claude-boost-fable-ended.json": {
+		{Span: model.BoostUntilCleared, SetAt: now.Add(-30 * time.Hour), Ended: now.Add(-24 * time.Hour), End: model.BoostEndCleared, Family: model.FamilyFable},
+	}}
+}
+
 // ceilingSeats builds the ceilings scenario: the first three manySeats rows,
 // the first of them boosted, and seven seats with ceilings: two held by a
 // level on a window every request meets, one near its level, one under a
@@ -1358,7 +1389,7 @@ func (f *fixture) pauseSeats(now time.Time) {
 			session: 0.40, weekly: 1.0, scoped: 0.60, elapsedDays: 6},
 	)
 	set := now.Add(-20 * time.Minute)
-	reset := runtime.BoostResetAt(f.snapshots["claude-paused-reset.json"], now)
+	reset := runtime.BoostResetAt(f.snapshots["claude-paused-reset.json"], "", now)
 	f.pauses = map[string]model.Pause{
 		"claude-paused-1h.json":      {AuthID: "claude-paused-1h.json", Span: model.BoostHour, SetAt: set, Until: set.Add(time.Hour)},
 		"claude-paused-reset.json":   {AuthID: "claude-paused-reset.json", Span: model.BoostReset, SetAt: set, Until: reset},

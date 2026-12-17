@@ -644,8 +644,8 @@ td .seat-mark { max-width: 22ch; }
 /* Why the reset span is off, beside it, where a keyboard reader meets it. */
 .seat-menu .sm-for .sm-off { font-size: 11px; color: var(--ink-3); }
 .seat-menu .sm-for .sm-off:empty { display: none; }
-.seat-menu .sm-for > span { margin-right: 2px; color: var(--ink-3); }
-.seat-menu .sm-for button { min-width: 0; padding: 3px 7px; }
+.seat-menu .sm-for > span, .seat-menu .sm-scope > span { margin-right: 2px; color: var(--ink-3); }
+.seat-menu .sm-for button, .seat-menu .sm-scope button { min-width: 0; padding: 3px 7px; }
 .seat-menu:focus { outline: none; }
 .seat-menu .sm-for button:disabled { opacity: .45; }
 .seat-menu [data-kind="ceilspan"] [aria-pressed="true"] {
@@ -662,6 +662,8 @@ td .seat-mark { max-width: 22ch; }
   border-style: dashed; border-color: var(--pause); color: var(--ink-1); }
 .seat-menu [data-kind="boost"] [data-saved]:not([aria-pressed="true"]) {
   border-style: dashed; border-color: var(--info); color: var(--ink-1); }
+/* The boost's scope: every model, or one family's conversations. */
+.seat-menu .sm-scope { align-items: center; margin: 0 0 5px; }
 .seat-menu .sm-why:empty, .seat-menu .sm-error:empty { display: none; }
 .seat-menu .sm-why { margin: 5px 0 0; font-size: 11px; color: var(--ink-3); }
 .seat-menu .sm-ask { margin: 8px 0 0; padding: 8px; border-radius: 6px; background: color-mix(in srgb, var(--ceil) 9%, var(--surface-1)); color: var(--ink-1); }
@@ -803,6 +805,12 @@ svg.tl g.rst-link { cursor: pointer; }
 svg.tl g.rs-gain { pointer-events: none; }
 svg.tl g.rs-gain text { font-size: 10px; font-weight: 600; fill: var(--ink-1); paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round; }
 svg.tl g.fam[aria-hidden] { pointer-events: none; }
+/* A rank on its window's lane: a numbered disc, outlined, the seat that
+   takes that family's next new conversation filled in the info hue. */
+svg.tl g.rank-disc circle { fill: transparent; stroke: var(--axis); stroke-width: 1; }
+svg.tl g.rank-disc text { fill: var(--ink-2); }
+svg.tl g.rank-disc[data-lead] circle { fill: color-mix(in srgb, var(--info) 40%, var(--surface-1)); stroke: color-mix(in srgb, var(--info) 85%, transparent); }
+svg.tl g.rank-disc[data-lead] text { fill: var(--ink-1); }
 svg.tl g.fam[data-tip] { cursor: default; }
 svg.tl g.fam:focus-visible .fam-plate { stroke: var(--focus); stroke-width: 2; }
 svg.tl text.fam-text { font-family: var(--mono); font-weight: 600; letter-spacing: .04em; }
@@ -3505,9 +3513,13 @@ time[data-ts] { cursor: help; }
     return ws && num(ws.target) ? ws.target : null;
   }
 
-  function laneAria(a, w, ws, stt) {
+  function laneAria(a, w, ws, stt, marks) {
     var now = nowMs(), curve = openWindow(w) ? curveAt(w, ws, now) : null, resets = parseT(w.resets_at);
     return seatLabel(a) + ", " + windowName(w) + ", " +
+      (marks || []).map(function (m) {
+        return rankLabel(m.fam) + " rank " + (m.label === "#?" ? "unknown" : m.label.slice(1)) +
+          (m.lead ? ", takes the next new " + rankLabel(m.fam) + " conversation" : "") + ", ";
+      }).join("") +
       (stt === "limit" && num(curve) ? curveVerdict(w, curve) + ", " : "") + STATE_META[stt].label +
       (advisory(w, stt) ? ", headroom critical" : "") +
       ", " + pct(w.utilization) + " used" +
@@ -3524,6 +3536,8 @@ time[data-ts] { cursor: help; }
      name from LANE_NAME_X, cut at LANE_NAME_W; its state glyph; its
      utilization, right-aligned at LANE_PCT_X for "100.0%". */
   var LANE_NAME_X = 40, LANE_NAME_W = 88, LANE_GLYPH_X = 132, LANE_PCT_X = 188;
+  /* A rank disc ends at RANK_RIGHT, left of the window's name. */
+  var RANK_RIGHT = 36;
   var MET_X = 198, MET_W = 80, MET_H = 7;   /* the per-lane budget meter */
   /* The gap label, right of the meter and its overflow arrow; the gutter
      leaves it GAP_W for "−400.0", a target at the highest landing target,
@@ -3636,10 +3650,10 @@ time[data-ts] { cursor: help; }
      fallback, its rank in each family it can serve on that family's serving
      tier, then each hold led by its glyph. Ranking puts every eligible seat
      first, so a #1 is the seat that takes that family's next new
-     conversation, and its chip is the one tinted. Ranks that agree across
-     every family collapse to one chip with no family named, which is also
-     every chip of a pool with one family; past that each rank names its
-     family, because a seat can lead one and not the other. A hold names the
+     conversation, and its rank is the one tinted. A rank whose family has a
+     lane on the seat (rankLane) is a mark, drawn on that lane rather than in
+     the header; one with no lane is a header chip, which names its family
+     where the pool has more than one. A hold names the
      window that holds the seat, whose name says which requests it gates, so
      it carries no family. A hold on no window names its reason, led by its
      families where it holds only some. Each hold is one chip however many
@@ -3663,12 +3677,11 @@ time[data-ts] { cursor: help; }
         else { hc.fams = [fam]; holds.push(hc); }
       });
     });
-    var agree = !holds.length && ranked.length === fams.length && ranked.every(function (p) {
-      return p.text === ranked[0].text && !!p.lead === !!ranked[0].lead;
+    var chips = ranked.map(function (p) {
+      var lane = rankLane(a, p.fam);
+      return lane ? { ok: true, lead: p.lead, mark: true, lane: lane, fam: p.fam, label: p.text }
+        : { ok: true, lead: p.lead, label: fams.length > 1 ? rankLabel(p.fam) + " " + p.text : p.text };
     });
-    var chips = !ranked.length ? []
-      : agree ? [{ ok: true, lead: ranked[0].lead, label: ranked[0].text }]
-      : ranked.map(function (p) { return { ok: true, lead: p.lead, label: rankLabel(p.fam) + " " + p.text }; });
     if (tierRole(a, ranks) === "fallback") chips.unshift({ ok: true, label: "fallback" });
     holds.forEach(function (hc) {
       var some = fams.length > 1 && hc.fams.length < fams.length;
@@ -4032,6 +4045,17 @@ time[data-ts] { cursor: help; }
     return { g: g, w: w };
   }
 
+  /* A family's rank on the lane it sits on, left of the lane's name: its
+     number in a disc, filled where the seat leads that family. It is out of
+     the reading, since the lane's label carries the rank. */
+  function rankMark(parent, m, cy) {
+    var g = svg("g", { "class": "rank-disc", "aria-hidden": "true" }, parent);
+    if (m.lead) g.setAttribute("data-lead", "true");
+    var n = m.label.slice(1), r = n.length > 1 ? 8 : 7;
+    svg("circle", { cx: RANK_RIGHT - r, cy: cy, r: r }, g);
+    svgText(g, RANK_RIGHT - r, cy + 3.3, n, "", { "font-size": 9.5, "font-weight": 700, "text-anchor": "middle" });
+  }
+
   /* Sets a header chip's plate behind its text t, with a pad around it as
      tall as a touch target, and returns the chip's width. */
   function chipPlate(g, t, y) {
@@ -4073,9 +4097,9 @@ time[data-ts] { cursor: help; }
   }
 
   /* A seat's ceiling and boost as chips beside its name, each a fixed
-     phrase with no countdown: "ceiling set" while no window holds the seat
+     phrase with no end: "ceiling set" while no window holds the seat
      at its ceiling, since a window that does is a hold chip of its own,
-     then the boost, with its end where it has one. Their tips give the
+     then the boost and what it covers. Their tips give the
      levels and ends. A ceiling reached only on a window already full or
      refused acts on the seat all the same, since its bound conversations
      move, so its chip reads "ceiling reached", filled. A boost on a seat
@@ -4090,11 +4114,13 @@ time[data-ts] { cursor: help; }
           "conversations move \u00b7 " : "") + (levels || "on no window read yet") });
     }
     if (b) {
-      var acts = anyEligible(a, fams.filter(function (f) { return !ranks.host[f] && !offTier(a, f, ranks); }));
-      var idle = acts ? "" : pauseOf(a) ? "no effect while the seat is paused" : !anyEligible(a, fams) ? "no effect while the seat is held"
-        : fams.some(function (f) { return ranks.host[f]; }) ? "no effect while the host picks"
+      var bfams = boostFams(b, fams);
+      var acts = anyEligible(a, bfams.filter(function (f) { return !ranks.host[f] && !offTier(a, f, ranks); }));
+      var idle = acts ? "" : pauseOf(a) ? "no effect while the seat is paused"
+        : !anyEligible(a, bfams) ? "no effect while the seat is held" + (bfams.length < fams.length ? " off " + andList(bfams.map(rankLabel)) : "")
+        : bfams.some(function (f) { return ranks.host[f]; }) ? "no effect while the host picks"
         : "no effect off the serving tier";
-      out.push({ kind: "boost", label: b.until ? "boosted until " + clockAt(b.until, now) : "boosted", word: "boosted", on: acts,
+      out.push({ kind: "boost", label: boostWord(b), word: boostWord(b), on: acts,
         when: (b.until ? "until " + clockAt(b.until, now) : "until you end it") + (idle ? " \u00b7 " + idle : "") });
     }
     return out;
@@ -4116,8 +4142,8 @@ time[data-ts] { cursor: help; }
   /* All of a seat's header chips in their order: its standing and holds,
      then its settings, then its notices. */
   function headerChips(a, ranks) {
-    var chips = seatChips(a, ranks);
-    return { chips: chips, ops: opChipLabels(a, chips, ranks), notes: noticeChips(a, nowMs()) };
+    var all = seatChips(a, ranks), chips = all.filter(function (c) { return !c.mark; });
+    return { chips: chips, marks: all.filter(function (c) { return c.mark; }), ops: opChipLabels(a, chips, ranks), notes: noticeChips(a, nowMs()) };
   }
 
   /* Opens the seat's menu: a pair of sliders, the same on every seat. Its
@@ -4603,6 +4629,8 @@ time[data-ts] { cursor: help; }
            rule outranks a fill attribute. */
         var nm = svgText(gRow, LANE_NAME_X, cy + 4, windowShort(w), eligible ? "t-sec" : "t-muted", { "font-size": 11.5 });
         fitText(nm, LANE_NAME_W);
+        var marks = hc.marks.filter(function (m) { return sameWindow(m.lane, w); });
+        marks.forEach(function (m) { rankMark(gRow, m, cy); });
         var glCol = ceilHeld ? "var(--ceil)" : drawn === HELD_META ? "var(--ink-3)" : meta.color;
         if (ceilHeld || meta.glyph === PAUSE_GLYPH) pauseGlyph(gRow, LANE_GLYPH_X + 4, cy, glCol, 7);
         else svgText(gRow, LANE_GLYPH_X, cy + 4, meta.glyph, "", { "font-size": 10 }).style.fill = glCol;
@@ -4616,7 +4644,7 @@ time[data-ts] { cursor: help; }
         var durMs = num(w.duration) ? w.duration / 1e6 : 0;
         /* A window that reset before the axis begins is not open on it. */
         if (!resets || durMs <= 0 || X(resets.getTime()) <= gut) {
-          g.setAttribute("aria-label", laneAria(a, w, ws, stt));
+          g.setAttribute("aria-label", laneAria(a, w, ws, stt, marks));
           setTip(g, laneTip(a, w, ws, stt, false, false));
           /* With no reset to name, the reset column says why; a reset long
              past keeps the column, and the plot says it instead. */
@@ -4635,7 +4663,7 @@ time[data-ts] { cursor: help; }
         anyCut = anyCut || cutL || cutR;
         var bx0 = Math.max(x0, gut), bx1 = Math.min(x1, gut + plotW);
         if (!cutL && !cutR) bx1 = Math.max(bx1, bx0 + 8);
-        g.setAttribute("aria-label", laneAria(a, w, ws, stt));
+        g.setAttribute("aria-label", laneAria(a, w, ws, stt, marks));
         setTip(g, laneTip(a, w, ws, stt, cutL, cutR));
 
         var barH = geo.bar, by = cy - barH / 2;
@@ -6247,8 +6275,8 @@ time[data-ts] { cursor: help; }
         when: before ? "set before this window" : spanClock(bs.set, now),
         dur: bs.end === null ? "" : durText(Math.round((bs.end - bs.set) / 1000)),
         lines: bs.end === null
-          ? [{ t: boostText(bs.live, now) }, { t: "ahead of every other eligible seat for new conversations, whatever its pace" }]
-          : [{ t: "set " + boostSpanText(bs.span) }, { t: (BOOST_ENDED[bs.how] || "ended") + " " + clockAt(new Date(bs.end), now) }] });
+          ? [{ t: boostText(bs.live, now) }, { t: "ahead of every other eligible seat for new " + (bs.family ? bs.family + " " : "") + "conversations, whatever its pace" }]
+          : [{ t: "set " + boostSpanText(bs.span) + (bs.family ? ", " + bs.family + " only" : "") }, { t: (BOOST_ENDED[bs.how] || "ended") + " " + clockAt(new Date(bs.end), now) }] });
       var x = xOf(t), y = Y(samples.length ? levelAt(samples, t, tNow, uNow) : uNow) - BOOST_LIFT;
       var clear = PT_R + PT_RING + BOOST_R + 2;
       if (Math.hypot(x - cx, y - cy) < clear) {
@@ -6814,8 +6842,8 @@ time[data-ts] { cursor: help; }
       "A mark with a pause where its dot would be is " +
       "a seat held now (refused, full, at its ceiling, paused or held by host); a mark with a cross is a seat the host has disabled. " +
       "\u21bb marks an early reset. \u2912 marks where a boost began, and the line glows above for as long as it " +
-      "lasted, to the present mark for a live one: a boosted seat takes every new conversation it is eligible for, so " +
-      "its line climbs ahead of its pace.";
+      "lasted, to the present mark for a live one: a boosted seat takes every new conversation it is eligible for, or " +
+      "every new one of the family its boost is for, so its line climbs ahead of its pace.";
   }
 
   /* One entry of a note: the term that names the topic, and the definition
@@ -6921,7 +6949,7 @@ time[data-ts] { cursor: help; }
           "requests, whatever the costs, and is paced against its " + SESSION_SHORT + " window: the gap is its whole cost."
         : "") +
       " A seat boosted from the sliders in its row on the Seats chart ranks ahead of every other eligible seat, whatever the costs, until " +
-      "the boost ends."));
+      "the boost ends: for every model, or for one family's requests when the boost is for that family."));
 
     var g = def(dl, "what makes a seat ineligible");
     g.appendChild(document.createTextNode("A seat takes no new conversation while a window that applies to the " +
@@ -11272,13 +11300,14 @@ time[data-ts] { cursor: help; }
   var BOOST_PATH = HOST_MOUNT ? "plugins/" + HOST_MOUNT[2] + "/page-boost" : "boost";
   var BOOST_SPANS = [["1h", "for 1 hour"], ["4h", "for 4 hours"], ["reset", "until its next reset"], ["cleared", "until you end it"]];
 
-  /* A seat's live boost as {span, until}, until null for one that lasts
-     until cleared, or null when the seat has none. */
+  /* A seat's live boost as {span, until, family}, until null for one that
+     lasts until cleared and family "" for one on every model, or null when
+     the seat has none. */
   function boostOf(a) {
     var b = a && a.boost;
     if (!b) return null;
     var until = parseT(b.until);
-    return until && until.getTime() <= nowMs() ? null : { span: b.span, until: until };
+    return until && until.getTime() <= nowMs() ? null : { span: b.span, until: until, family: b.family || "" };
   }
 
   /* The page-pause route under the host's management mount, or cmd/webdev's
@@ -11308,7 +11337,19 @@ time[data-ts] { cursor: help; }
   }
 
   function boostText(b, now) {
-    return b.until ? "boosted until " + clockAt(b.until, now) : "boosted until you end it";
+    return boostWord(b) + (b.until ? " until " + clockAt(b.until, now) : " until you end it");
+  }
+
+  /* What a boost covers: "boosted" on every model, "boosted for Fable" on
+     one family's requests. */
+  function boostWord(b) { return b && b.family ? "boosted for " + b.family : "boosted"; }
+
+  /* The rank views a boost acts in, of fams: every one for a boost on every
+     model, else its family's, or Standard's while no seat reads a cap for
+     its family, since that family's requests then score as Standard. */
+  function boostFams(b, fams) {
+    if (!b.family) return fams;
+    return fams.indexOf(b.family) >= 0 ? [b.family] : fams.indexOf(STANDARD) >= 0 ? [STANDARD] : [];
   }
 
   /* A boost span as the boost menu words it, or the span itself for one the
@@ -11321,18 +11362,76 @@ time[data-ts] { cursor: help; }
   /* How a boost ended, by the end the status gives it. */
   var BOOST_ENDED = { "ran-out": "ran out", cleared: "cleared", replaced: "replaced by another boost" };
 
-  /* A seat's boosts as {span, set, end, how, live}, set and end in ms,
+  /* A seat's boosts as {span, family, set, end, how, live}, set and end in ms,
      oldest first: each ended one, then the live one, whose end is null and
      live its boostOf. */
   function boostSpans(a) {
     var out = [];
     (a.boosts_ended || []).forEach(function (e) {
       var set = parseT(e.set_at), end = parseT(e.ended);
-      if (set && end) out.push({ span: e.span, set: set.getTime(), end: end.getTime(), how: e.end, live: null });
+      if (set && end) out.push({ span: e.span, family: e.family || "", set: set.getTime(), end: end.getTime(), how: e.end, live: null });
     });
     var b = boostOf(a), set = b && parseT(a.boost.set_at);
-    if (set) out.push({ span: b.span, set: set.getTime(), end: null, how: "", live: b });
+    if (set) out.push({ span: b.span, family: b.family, set: set.getTime(), end: null, how: "", live: b });
     return out;
+  }
+
+  /* The lane a family's rank sits on: Standard on the 7-day window, else
+     the 5-hour one; a family on its own weekly window; null where the seat
+     reads none of them. */
+  function rankLane(a, fam) {
+    var wins = sortedWindows((a.snapshot || {}).windows);
+    if (fam === STANDARD) return wins.filter(function (w) { return w.kind === "seven_day"; })[0] || wins.filter(function (w) { return w.kind === "five_hour"; })[0] || null;
+    return wins.filter(function (w) { return w.kind === "weekly_scoped" && w.scope === fam; })[0] || null;
+  }
+
+  /* The families a boost on seat a can be limited to: each family the
+     plugin takes (CEIL_FAMILIES) that the seats read a weekly cap for, and
+     the family of its live boost. */
+  function boostFamilies(a) {
+    var fams = scopedFamilies(state.data).filter(function (f) { return CEIL_FAMILIES.indexOf(f) >= 0; }), b = boostOf(a);
+    if (b && b.family && fams.indexOf(b.family) < 0) fams.push(b.family);
+    return fams;
+  }
+
+  /* What a boost on family fam covers, as the scope control's tip says it. */
+  function scopeTip(fam) {
+    return fam ? "only new " + fam + " conversations go to this seat first" : "every new conversation goes to this seat first";
+  }
+
+  /* The boost's scope control in the seat's menu, above the boost's span
+     row: every model, or one family the seats read a cap for; onPick takes
+     the family picked, "" for every model. Returns {btns}, or null while
+     no seat reads a family cap and the seat's boost, if any, is on every
+     model. */
+  function boostScope(el, boost, a, onPick) {
+    var fams = boostFamilies(a);
+    if (!fams.length) return null;
+    var row = h("div", "sm-row sm-scope");
+    row.setAttribute("data-kind", "boost");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", "Boost covers");
+    row.appendChild(h("span", "", "for"));
+    var btns = [""].concat(fams).map(function (f) {
+      var b = menuButton(row, f ? f + " only" : "All models", function () { onPick(f); }, "bscope:" + f);
+      b.setAttribute("data-fam", f);
+      b.title = scopeTip(f);
+      return b;
+    });
+    el.insertBefore(row, boost.row);
+    return { btns: btns };
+  }
+
+  /* Brings the scope control to the family chosen, ch.family, and marks the
+     family of the boost in force, b, as saved. */
+  function refreshBoostScope(sc, ch, b) {
+    if (!sc) return;
+    sc.btns.forEach(function (btn) {
+      var f = btn.getAttribute("data-fam");
+      btn.setAttribute("aria-pressed", f === ch.family ? "true" : "false");
+      btn.toggleAttribute("data-saved", !!b && b.family === f);
+      btn.title = [scopeTip(f), b && b.family === f ? "saved now" : ""].filter(Boolean).join("; ");
+    });
   }
 
   /* The page-ceiling route under the host's management mount, or cmd/webdev's
@@ -11533,9 +11632,10 @@ time[data-ts] { cursor: help; }
      to keep the window's end, or is null when no level changed; leveled
      says whether any level stays on; boost and pause are the boost and
      pause spans to save, each "off" to end it, or null when it is
-     unchanged, and span and pspan the boost and pause spans chosen or in
-     force. A timed span picked again counts as a change, since saving it
-     starts the span over from now. */
+     unchanged, span and pspan the boost and pause spans chosen or in
+     force, and family the boost's family chosen or in force, "" for every
+     model. A timed span picked again counts as a change, since saving it
+     starts the span over from now, and so does a boost's family. */
   function menuChanges(a) {
     var m = seatMenu, rows = {}, ceil = {}, any = false, leveled = false, b = boostOf(a), c = ceilOf(a) || {};
     m.rows.forEach(function (r) {
@@ -11550,10 +11650,11 @@ time[data-ts] { cursor: help; }
       any = true;
     });
     var bcur = b ? b.span : "off", bspan = m.dBoost === null ? bcur : m.dBoost;
-    var brenew = m.dBoost !== null && bspan !== "off" && bspan !== "cleared";
+    var fcur = b ? b.family : "", bfam = m.dScope === null ? fcur : m.dScope;
+    var brenew = m.dBoost !== null && bspan !== "off" && bspan !== "cleared" || bspan !== "off" && bfam !== fcur;
     var p = pauseOf(a), pcur = p ? p.span : "off", pspan = m.dPause === null ? pcur : m.dPause;
     var prenew = m.dPause !== null && pspan !== "off" && pspan !== "cleared";
-    return { rows: rows, ceil: any ? ceil : null, leveled: leveled, boost: bspan === bcur && !brenew ? null : bspan, span: bspan,
+    return { rows: rows, ceil: any ? ceil : null, leveled: leveled, boost: bspan === bcur && !brenew ? null : bspan, span: bspan, family: bfam,
       pause: pspan === pcur && !prenew ? null : pspan, pspan: pspan };
   }
 
@@ -11713,15 +11814,18 @@ time[data-ts] { cursor: help; }
       /* Ending a boost goes before any ceiling write, so a level that
          releases the seat never finds it boosted; setting one goes last. */
       var bw = { name: "boost", path: BOOST_PATH + "?seat=" + seat + "&span=" + encodeURIComponent(ch.boost) +
-          (ch.boost === "off" ? untilParam(boostOf(a).until) : ""),
-        done: function () { m.dBoost = null; m.dBoostAt = null; },
-        landed: function (now) { return spanLanded(boostOf(now), ch.boost, (boostOf(a) || {}).until); },
-        refused: function () { m.dBoost = null; m.dBoostAt = null; },
+          (ch.boost === "off" ? untilParam(boostOf(a).until) : ch.family ? "&family=" + encodeURIComponent(ch.family) : ""),
+        done: function () { m.dBoost = null; m.dBoostAt = null; m.dScope = null; m.dScopeSpan = false; },
+        landed: function (now) {
+          var cur = boostOf(now);
+          return spanLanded(cur, ch.boost, (boostOf(a) || {}).until) && (ch.boost === "off" || cur.family === ch.family);
+        },
+        refused: function () { m.dBoost = null; m.dBoostAt = null; m.dScope = null; m.dScopeSpan = false; },
         why: "the boost has changed since it was read",
         apply: function (r) { patchSeat(a.auth_id, { boost: r.boost || null }); },
         focus: m.bbtns.filter(function (b) { return b.getAttribute("data-span") === ch.boost; })[0] || m.bbtns[0] };
       if (ch.boost === "off") writes.unshift(bw); else writes.push(bw);
-      said.push(ch.boost === "off" ? "boost ended" : "boosted " + boostSpanText(ch.boost));
+      said.push(ch.boost === "off" ? "boost ended" : "boosted " + boostSpanText(ch.boost) + (ch.family ? ", " + ch.family + " only" : ""));
     }
     if (ch.pause !== null) {
       /* A pause goes before every other write, so the seat is held while
@@ -11909,9 +12013,33 @@ time[data-ts] { cursor: help; }
     ask.hidden = true;
 
     var boost = spanRow(el, "Boost", "go first for a set time", "boost", function (k) {
-      var r = k === "reset" && seatReset(seatMenu.a, nowMs());
+      var r = k === "reset" && seatReset(seatMenu.a, nowMs(), menuChanges(seatMenu.a).family);
       seatMenu.dBoostAt = r ? r.at.getTime() : null;
+      seatMenu.dScopeSpan = false;
       pick("dBoost", k);
+    });
+    var scope = boostScope(el, boost, a, function (fam) {
+      /* A new family starts the boost chosen over from now, as picking
+         its span again does (dScopeSpan); going back to the family in
+         force undoes that start, and keeps a span picked by hand. */
+      var ch = menuChanges(seatMenu.a), live = boostOf(seatMenu.a);
+      if (fam === ch.family) return;
+      if (live && fam === live.family) {
+        if (seatMenu.dScopeSpan) { seatMenu.dBoost = null; seatMenu.dBoostAt = null; seatMenu.dScopeSpan = false; }
+        else if (seatMenu.dBoost === "reset") {
+          var rl = seatReset(seatMenu.a, nowMs(), fam);
+          seatMenu.dBoostAt = rl ? rl.at.getTime() : null;
+        }
+        pick("dScope", null);
+        return;
+      }
+      if (ch.span !== "off") {
+        var r = ch.span === "reset" && seatReset(seatMenu.a, nowMs(), fam);
+        if (seatMenu.dBoost === null) seatMenu.dScopeSpan = true;
+        seatMenu.dBoost = ch.span;
+        seatMenu.dBoostAt = r ? r.at.getTime() : null;
+      }
+      pick("dScope", fam);
     });
     var why = el.appendChild(h("p", "sm-why"));
     why.setAttribute("aria-live", "polite");
@@ -11922,8 +12050,9 @@ time[data-ts] { cursor: help; }
     save.className = "sm-save";
     document.body.appendChild(el);
     seatMenu = { seat: a.auth_id, a: a, opener: opener, el: el, rows: rows, grid: grid, ask: ask, bcap: boost.cap, bbtns: boost.btns,
-      pcap: pause.cap, pbtns: pause.btns, prow: pause.row, why: why, error: error, save: save, dLv: {}, dSpan: {}, dTarget: {},
-      dRaw: {}, dBoost: null, dBoostAt: null, dPause: null, dPauseAt: null, was: spansOf(a) };
+      scope: scope, pcap: pause.cap, pbtns: pause.btns, prow: pause.row, why: why, error: error, save: save, dLv: {}, dSpan: {}, dTarget: {},
+      dRaw: {}, dBoost: null, dBoostAt: null, dScope: null, dScopeSpan: false, fams: boostFamilies(a).join(), dPause: null, dPauseAt: null,
+      was: spansOf(a) };
     refreshSeatMenu(a);
     if (saving[a.auth_id]) {
       seatMenu.busy = seatMenu.waitSave = true;
@@ -12015,15 +12144,24 @@ time[data-ts] { cursor: help; }
   }
 
   /* Brings the open menu to seat a as a new render has it. A menu whose
-     windows changed is built again under the same opener, keeping the
-     choices and the focus, unless a save is under way; an open prompt
-     closes, and Save asks again. Any other menu is refreshed in place. */
+     windows or boost families changed is built again under the same
+     opener, keeping the choices and the focus, unless a save is under way;
+     a boost family no longer offered drops from the choices with the boost
+     span chosen for it. An open prompt closes, and Save asks again. Any
+     other menu is refreshed in place. */
   function syncSeatMenu(a) {
     var m = seatMenu;
     m.a = a;
     var drafts = Object.keys(m.dLv).concat(Object.keys(m.dSpan), Object.keys(m.dRaw));
     var keys = menuWindows(a, drafts).map(ceilKey).join(), had = m.rows.map(function (r) { return r.key; }).join();
-    if (keys === had || m.busy) { refreshSeatMenu(a); return; }
+    var fams = boostFamilies(a);
+    if (keys === had && fams.join() === m.fams || m.busy) { refreshSeatMenu(a); return; }
+    if (m.dScope && fams.indexOf(m.dScope) < 0) {
+      m.dScope = null;
+      m.dBoost = null;
+      m.dBoostAt = null;
+      m.dScopeSpan = false;
+    }
     var focus = m.el.contains(document.activeElement) ? document.activeElement.getAttribute("data-fk") : null;
     m.sizer.disconnect();
     m.el.remove();
@@ -12037,6 +12175,8 @@ time[data-ts] { cursor: help; }
     seatMenu.was = m.was;
     seatMenu.dBoost = m.dBoost;
     seatMenu.dBoostAt = m.dBoostAt;
+    seatMenu.dScope = m.dScope;
+    seatMenu.dScopeSpan = m.dScopeSpan;
     seatMenu.dPause = m.dPause;
     seatMenu.dPauseAt = m.dPauseAt;
     refreshSeatMenu(a);
@@ -12072,9 +12212,10 @@ time[data-ts] { cursor: help; }
       if (!end || Math.abs(end.getTime() - m.dTarget[r.key]) > CEIL_END_TOLERANCE_MS) stuck("moved");
       else if (end.getTime() - now < RESET_SOON_MS) stuck("soon");
     });
-    var pr = seatReset(a, now);
-    [["the pause", m.dPause, m.dPauseAt, m.pbtns], ["the boost", m.dBoost, m.dBoostAt, m.bbtns]].forEach(function (x) {
+    var resets = { pause: seatReset(a, now), boost: seatReset(a, now, menuChanges(a).family) };
+    [["the pause", m.dPause, m.dPauseAt, m.pbtns, "pause"], ["the boost", m.dBoost, m.dBoostAt, m.bbtns, "boost"]].forEach(function (x) {
       if (x[1] !== "reset") return;
+      var pr = resets[x[4]];
       var focus = x[3].filter(function (b) { return b.getAttribute("data-span") === "reset"; })[0];
       if (!pr) out.push({ name: x[0], why: "none", focus: x[3][0] });
       else if (Math.abs(pr.at.getTime() - x[2]) > CEIL_END_TOLERANCE_MS) out.push({ name: x[0], why: "moved", focus: focus });
@@ -12118,13 +12259,14 @@ time[data-ts] { cursor: help; }
   }
 
   /* The reset a reset span on the seat ends at, as runtime.BoostResetAt
-     reads it, as {at, w}, w the window it is the reset of: the all-models
-     weekly window's reset, else the soonest family weekly reset, each
-     carried forward by whole weeks past now, else the 5-hour reset while one
-     lies ahead; null when none is read. TestPageResetMatchesTheRuntime holds it to
-     BoostResetAt. */
-  function seatReset(a, now) {
-    var weekly = null, scoped = null, session = null, ws = {};
+     reads it, as {at, w}, w the window it is the reset of: for a family
+     other than "" or absent, a boost on that family alone, that family's
+     weekly reset, else the all-models weekly window's reset, else the
+     soonest family weekly reset, each carried forward by whole weeks past
+     now, else the 5-hour reset while one lies ahead; null when none is read.
+     TestPageResetMatchesTheRuntime holds it to BoostResetAt. */
+  function seatReset(a, now, family) {
+    var weekly = null, scoped = null, session = null, own = null, ws = {};
     (a.snapshot && a.snapshot.windows || []).forEach(function (w) {
       var r = parseT(w.resets_at);
       if (!r) return;
@@ -12132,10 +12274,13 @@ time[data-ts] { cursor: help; }
       var t = r.getTime();
       while (t <= now) t += 7 * H_DAY;
       if (w.kind === "seven_day") { weekly = t; ws.weekly = w; }
-      else if (w.kind === "weekly_scoped" && (scoped === null || t < scoped)) { scoped = t; ws.scoped = w; }
+      else if (w.kind === "weekly_scoped") {
+        if (scoped === null || t < scoped) { scoped = t; ws.scoped = w; }
+        if (family && w.scope === family) { own = t; ws.own = w; }
+      }
     });
-    var at = weekly !== null ? weekly : scoped !== null ? scoped : session;
-    var w = weekly !== null ? ws.weekly : scoped !== null ? ws.scoped : ws.session;
+    var at = own !== null ? own : weekly !== null ? weekly : scoped !== null ? scoped : session;
+    var w = own !== null ? ws.own : weekly !== null ? ws.weekly : scoped !== null ? ws.scoped : ws.session;
     return at === null ? null : { at: new Date(at), w: w };
   }
 
@@ -12207,7 +12352,8 @@ time[data-ts] { cursor: help; }
     var pend = m.dPause === null ? p && p.until : m.dPause === "reset" ? m.dPauseAt && new Date(m.dPauseAt) : draftEnd(m.dPause, null, now);
     refreshSpanRow(m, m.pbtns, m.pcap, ch.pspan, p ? p.span : "off", pend, reset);
     var bend = m.dBoost === null ? b && b.until : m.dBoost === "reset" ? m.dBoostAt && new Date(m.dBoostAt) : draftEnd(m.dBoost, null, now);
-    refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, reset);
+    refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, seatReset(a, now, ch.family));
+    refreshBoostScope(m.scope, ch, b);
     var bad = m.rows.filter(function (r) { return m.dRaw[r.key] !== undefined; }).map(function (r) { return windowShort(r.w); });
     var why = bad.length ? "A level is a whole percent from " + CEIL_MIN + " to " + CEIL_MAX + ", or empty for off; " + andList(bad) + " " + (bad.length > 1 ? "are" : "is") + " not."
       : stuck.length ? stuckText(stuck) : reset ? "" : read.length ? "Next reset is off: the seat's latest reading names no reset."

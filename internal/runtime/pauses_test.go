@@ -114,7 +114,7 @@ func TestAPausedSeatIsExcludedFromEveryFallback(t *testing.T) {
 func TestStatusShowsThePause(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
-	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-b", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	tp.ceil(t, "seat-b", 0.6)
@@ -153,7 +153,7 @@ func TestAPauseToTheResetEndsAtTheBoostsReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	snap, _ := tp.quota.Get("seat-a")
-	if want := BoostResetAt(snap, testNow); want.IsZero() || !pause.Until.Equal(want) {
+	if want := BoostResetAt(snap, "", testNow); want.IsZero() || !pause.Until.Equal(want) {
 		t.Errorf("pause until %v, want the boost's reset %v", pause.Until, want)
 	}
 	if _, err := tp.Pause("seat-unread", model.BoostReset, nil, testNow); !errors.Is(err, ErrNoReset) {
@@ -217,7 +217,7 @@ func TestAPauseThatExpectsAnEndChecksIt(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)
 	snap, _ := tp.quota.Get("seat-a")
-	reset := BoostResetAt(snap, testNow)
+	reset := BoostResetAt(snap, "", testNow)
 	for _, tc := range []struct {
 		name string
 		span string
@@ -274,7 +274,7 @@ func TestAClearThatExpectsAnEndChecksIt(t *testing.T) {
 		t.Errorf("an Off on the pause as read = %v, %v", ok, err)
 	}
 
-	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, testNow); err != nil {
+	if _, err := tp.Boost("seat-a", model.BoostUntilCleared, "", testNow); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tp.Unboost("seat-a", &hour, testNow); !errors.Is(err, model.ErrBoostEndChanged) {

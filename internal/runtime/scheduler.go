@@ -290,7 +290,7 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 		c, ok := in.ceilings[id]
 		return c, ok
 	})
-	pace.ApplyBoosts(in.scores, p.boosts.boosted(now))
+	pace.ApplyBoosts(in.scores, p.boosts.boosted(now, model.FamilyOf(req.Model)))
 
 	if cfg.Affinity.Enabled && in.identity.Key != "" {
 		if resp, ok := p.pickByAffinity(in); ok {
@@ -398,6 +398,15 @@ func (p *Plugin) pickByParent(in pickInput) (SchedulerPickResponse, bool) {
 	}), true
 }
 
+// boostNote is the decision note for a pick the boost on authID won: "boosted
+// seat", and for a boost on one family "boosted seat for" that family.
+func (p *Plugin) boostNote(authID string, now time.Time) string {
+	if b, ok := p.boosts.active(authID, now); ok && b.Family != "" {
+		return "boosted seat for " + b.Family
+	}
+	return "boosted seat"
+}
+
 // pickCold applies rule 3. previous names the credential a binding is moving
 // away from, which turns the decision into a failover unless the request is
 // pinned and so moves no binding.
@@ -406,7 +415,7 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 	if best, ok := pace.Best(in.scores); ok {
 		chosen = best.AuthID
 		if best.Boosted {
-			note = joinNotes(note, "boosted seat")
+			note = joinNotes(note, p.boostNote(best.AuthID, in.now))
 		}
 	} else {
 		if in.identity.Key == "" {
