@@ -219,7 +219,7 @@ func handleLifecycle(method string, payload []byte) ([]byte, error) {
 		"raw_len":             len(payload),
 	})
 	return okEnvelope(runtime.RegisterResult{
-		SchemaVersion: runtime.SchemaVersion,
+		SchemaVersion: runtime.DeclaredSchema(req.SchemaVersion),
 		Metadata: runtime.Metadata{
 			Name:             pluginName,
 			Version:          pluginVersion,
@@ -228,16 +228,20 @@ func handleLifecycle(method string, payload []byte) ([]byte, error) {
 			ConfigFields:     []runtime.ConfigField{},
 		},
 		Capabilities: map[string]bool{
-			runtime.CapabilityRequestInterceptor: true,
-			runtime.CapabilityScheduler:          true,
-			runtime.CapabilityUsagePlugin:        true,
-			runtime.CapabilityManagementAPI:      true,
+			runtime.CapabilityRequestInterceptor:              true,
+			runtime.CapabilityRequestInterceptorOmitBodyAfter: true,
+			runtime.CapabilityScheduler:                       true,
+			runtime.CapabilityUsagePlugin:                     true,
+			runtime.CapabilityManagementAPI:                   true,
 		},
 	})
 }
 
 // ManagementPath is the probe's diagnostic route under /v0/management/.
 const ManagementPath = "/probe/report"
+
+// Markup is report text the host rewrites when it HTML-escapes the body.
+const Markup = "<probe>"
 
 func handleManagementRegister() ([]byte, error) {
 	record(map[string]any{"hook": runtime.MethodManagementRegister})
@@ -265,6 +269,7 @@ func handleManagementCall(payload []byte) ([]byte, error) {
 		"header_keys":       sortedKeys(req.Headers),
 		"query_keys":        sortedKeys(req.Query),
 		"callback_id_empty": req.HostCallbackID == "",
+		"markup":            Markup,
 	}
 
 	listRaw, err := callHostResult(runtime.MethodHostAuthList, runtime.HostAuthListRequest{HostCallbackID: req.HostCallbackID})
@@ -430,6 +435,7 @@ func handleInterceptAfter(payload []byte) ([]byte, error) {
 		"hook":        runtime.MethodRequestInterceptAfter,
 		"request_id":  req.RequestID,
 		"to_format":   req.ToFormat,
+		"body_len":    len(req.Body),
 		"header_keys": sortedKeys(req.Headers),
 		"marker":      firstValue(req.Headers, MarkerHeader),
 	})

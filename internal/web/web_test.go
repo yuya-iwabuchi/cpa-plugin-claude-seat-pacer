@@ -335,6 +335,34 @@ func TestPageUndoesHostEscaping(t *testing.T) {
 	}
 }
 
+// TestPageRestoresOnlyEscapedText runs the page's decode under node: it
+// restores the text of a body the host escaped, and leaves the text of one the
+// host sent raw, where an entity is what someone wrote.
+func TestPageRestoresOnlyEscapedText(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	entities := regexp.MustCompile(`\n  var HOST_ENTITIES = [^\n]+;`).Find(indexHTML)
+	if entities == nil {
+		t.Fatal("page has no HOST_ENTITIES")
+	}
+	src := string(entities) + "\n" + pageFunctions(t, "unescapeHost", "hostEscapes", "routeError") + `
+var fails = [];
+[[undefined, "a &lt; b", "a < b"], [1, "a &lt; b", "a < b"], [1, "&amp;lt;", "&lt;"],
+ [7, "a < b", "a < b"], [7, "&lt;", "&lt;"]].forEach(function (c) {
+  var st = { plugin: { schema_version: c[0] } }, got = routeError(new Error(c[1]), st);
+  if (got !== c[2]) fails.push("schema " + c[0] + ": " + c[1] + " reads " + got + ", want " + c[2]);
+});
+if (!hostEscapes(null)) fails.push("a page with no status read takes the text as raw");
+if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
+`
+	if out, err := exec.Command(node, "-e", src).CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
 // TestPageScriptParses compiles the page's one inline script in node as a
 // browser compiles a classic script, since nothing else here parses it and a
 // script that throws on load leaves the page blank. It skips where node is

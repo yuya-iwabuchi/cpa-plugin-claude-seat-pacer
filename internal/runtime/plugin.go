@@ -366,13 +366,14 @@ func (p *Plugin) configure(payload []byte, register bool) ([]byte, error) {
 	p.startPoller()
 	p.syncLocalAPI()
 	return okEnvelope(RegisterResult{
-		SchemaVersion: SchemaVersion,
+		SchemaVersion: DeclaredSchema(req.SchemaVersion),
 		Metadata:      p.metadata(),
 		Capabilities: map[string]bool{
-			CapabilityRequestInterceptor: true,
-			CapabilityScheduler:          true,
-			CapabilityUsagePlugin:        true,
-			CapabilityManagementAPI:      true,
+			CapabilityRequestInterceptor:              true,
+			CapabilityRequestInterceptorOmitBodyAfter: true,
+			CapabilityScheduler:                       true,
+			CapabilityUsagePlugin:                     true,
+			CapabilityManagementAPI:                   true,
 		},
 	})
 }

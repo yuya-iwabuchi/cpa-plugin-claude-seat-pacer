@@ -113,6 +113,33 @@ func TestHeaderBridgeSurvivesToSchedulerPick(t *testing.T) {
 	}
 	t.Logf("header bridge confirmed over %d pick(s); probe state:\n%s", picks, readFile(statePath))
 
+	// The before hook gets the body whatever the schema; the after hook's is
+	// left out from 7, with the injected header and the format still there.
+	var hostSchema float64
+	afters := 0
+	for _, entry := range entries {
+		bodyLen, _ := entry["body_len"].(float64)
+		switch entry["hook"] {
+		case "plugin.register", "plugin.reconfigure":
+			hostSchema, _ = entry["host_schema_version"].(float64)
+		case "request.intercept_before":
+			if entry["body_decoded"] != true {
+				t.Errorf("request.intercept_before carried no JSON body: %v", entry)
+			}
+		case "request.intercept_after":
+			afters++
+			if omitted := bodyLen == 0; omitted != (hostSchema >= 7) {
+				t.Errorf("request.intercept_after carried %v body bytes at host schema %v", bodyLen, hostSchema)
+			}
+			if entry["marker"] == "" || entry["to_format"] == "" {
+				t.Errorf("request.intercept_after lost its headers or format: %v", entry)
+			}
+		}
+	}
+	if afters == 0 {
+		t.Error("the probe never ran request.intercept_after")
+	}
+
 	// The probe mirrors both hooks through host.log, so the server log is the
 	// second, independent record of the same round trip.
 	hostLogLines := grepLines(readFile(host.logPath), "probe scheduler_pick")
@@ -141,6 +168,7 @@ func TestHeaderBridgeSurvivesToSchedulerPick(t *testing.T) {
 	t.Logf("management.handle report:\n%s", reportBody)
 
 	var observed struct {
+		Markup        string              `json:"markup"`
 		AuthList      []map[string]string `json:"auth_list"`
 		AuthListError string              `json:"auth_list_error"`
 		AuthGet       struct {
@@ -159,6 +187,15 @@ func TestHeaderBridgeSurvivesToSchedulerPick(t *testing.T) {
 	}
 	if err = json.Unmarshal(reportBody, &observed); err != nil {
 		t.Fatalf("decode probe report: %v\nbody: %s", err, reportBody)
+	}
+	// The host escapes a management body for a declared schema below 6, which
+	// the probe declares to a host below 7.
+	wantMarkup := "<probe>"
+	if hostSchema < 7 {
+		wantMarkup = "&lt;probe&gt;"
+	}
+	if observed.Markup != wantMarkup {
+		t.Errorf("management body text arrived as %q at host schema %v, want %q", observed.Markup, hostSchema, wantMarkup)
 	}
 	if observed.AuthListError != "" || len(observed.AuthList) == 0 {
 		t.Errorf("host.auth.list produced no files: %s", reportBody)

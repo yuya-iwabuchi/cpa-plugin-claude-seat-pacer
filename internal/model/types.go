@@ -582,8 +582,11 @@ type PluginInfo struct {
 	Version string `json:"version"`
 	// HostSchemaVersion is the RPC contract version the host announced at
 	// registration.
-	HostSchemaVersion uint32    `json:"host_schema_version"`
-	StartedAt         time.Time `json:"started_at"`
+	HostSchemaVersion uint32 `json:"host_schema_version"`
+	// SchemaVersion is the RPC contract version the plugin declared back. The
+	// host HTML-escapes the strings of a management JSON body below version 6.
+	SchemaVersion uint32    `json:"schema_version"`
+	StartedAt     time.Time `json:"started_at"`
 }
 
 // AuthStatus is one credential's row in the status app: the host's view of
