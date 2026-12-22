@@ -526,10 +526,10 @@ type ManagementRequest struct {
 // For a plugin declaring a schema version below 6 the host HTML-escapes every
 // string value in a body it reads as JSON — by content-type or by the body
 // merely looking like JSON — before it reaches the client
-// (internal/pluginhost/management.go:343). So a management response
-// carries data, and a consumer decodes the JSON and unescapes under such a
-// version; markup written here arrives entity-encoded there. A resource response is written through
-// untouched, which is what makes resources the route for HTML.
+// (internal/pluginhost/management.go:343). So a management response carries
+// data, and a consumer decodes the JSON and unescapes under such a version;
+// markup written here arrives entity-encoded there. A resource response is
+// written through untouched, which is what makes resources the route for HTML.
 type ManagementResponse struct {
 	StatusCode int         `json:"StatusCode"`
 	Headers    http.Header `json:"Headers,omitempty"`

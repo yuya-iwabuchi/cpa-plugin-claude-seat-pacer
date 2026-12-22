@@ -182,9 +182,9 @@ the run. Do not remove that test.
   client. For a plugin declaring a schema below 6 the host HTML-escapes every
   string in a management JSON body, and from 6 it sends the body as is; the
   page restores the text once when the payload's `plugin.schema_version` is
-  below 6. The host bans a client address, loopback included, for 30 minutes after
-  five failed key checks, a request with no key among them, so the page never
-  sends a request without a key and stops at the first refusal.
+  below 6. The host bans a client address, loopback included, for 30 minutes
+  after five failed key checks, a request with no key among them, so the page
+  never sends a request without a key and stops at the first refusal.
 - **The Log in button drives the host's own Claude sign-in.** The page calls
   `anthropic-auth-url`, `get-auth-status`, `oauth-callback` and
   `oauth-session` under the host's `/v0/management/` with the key it already
@@ -298,8 +298,8 @@ and unit-testable without the host.
   `TestPageMergesWhatTheRouteLeftOut` lifts `heldQuery`, `mergeHeld` and
   `familyResults` the same way, with nothing defined, and holds what they
   merge to the route's whole answer. `TestPageRestoresOnlyEscapedText` lifts
-  `unescapeHost`, `hostEscapes` and `routeError` the same way, with only
-  `HOST_ENTITIES` defined.
+  `unescapeHost`, `hostEscapes`, `routeError` and `fetchJSON` the same way,
+  with only `HOST_ENTITIES`, `HOST_MOUNT`, `state` and a stub `fetch` defined.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.

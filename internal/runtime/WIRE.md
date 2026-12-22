@@ -64,9 +64,8 @@ reads those.
 - `host.routing.reset_cooldown` round-trips on v8.0.13, v8.0.15, v8.0.20 and
   v8.0.35, answering with the `auth_index` it was given; v7.2.149, v7.3.10,
   v7.3.15 and v8.0.4 answer `unsupported host callback host.routing.reset_cooldown`.
-
-- `request.intercept_after` arrives with a null `Body` and its headers,
-  `ToFormat` and metadata intact on a host announcing schema 7 or more, for a
+- `request.intercept_after` arrives with an empty `Body` and its headers and
+  `ToFormat` intact on a host announcing schema 7 or more, for a
   plugin that declares 7 and `request_interceptor_omit_body_after`;
   `request.intercept_before` keeps its body. v8.0.44 is the first such host,
   and one below it ignores the key. The probe, like the plugin, declares 7 to
