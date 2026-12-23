@@ -263,8 +263,9 @@ func fail(response *C.cliproxy_buffer, method, code, message string) C.int {
 }
 
 // readsPayload reports whether the runtime reads a method's payload. It
-// answers request.intercept_after, whose payload holds the whole request
-// body, without reading it, so the shim hands it none.
+// answers request.intercept_after without reading it, so the shim hands it
+// none; a host announcing a schema below runtime.SchemaVersionOmitBody puts
+// the whole request body in that payload.
 func readsPayload(method string) bool {
 	return method != runtime.MethodRequestInterceptAfter
 }

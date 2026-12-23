@@ -11556,7 +11556,7 @@ time[data-ts] { cursor: help; }
         var endChanged = e.httpStatus === 409;
         if (endChanged) endBack = wr;
         if (endChanged && wr && wr.refused) wr.refused();
-        tell((wr ? name + " not saved: " : "Not saved: ") + (endChanged && wr.why ? wr.why : unescapeHost(e.message || String(e))) + ".", true);
+        tell((wr ? name + " not saved: " : "Not saved: ") + (endChanged && wr.why ? wr.why : routeError(e, state.data)) + ".", true);
         refresh(true);
         settle();
       });
@@ -12902,8 +12902,8 @@ time[data-ts] { cursor: help; }
         m.busy = false;
         m.maybeKind = maybe ? kind : null;
         m.error.textContent = maybe
-          ? "The reset may not have gone through: " + unescapeHost(err.message || String(err)) + ". Trying again sends the same request, so it can't use two."
-          : "Not used: " + unescapeHost(err.message || String(err)) + ".";
+          ? "The reset may not have gone through: " + routeError(err, state.data) + ". Trying again sends the same request, so it can't use two."
+          : "Not used: " + routeError(err, state.data) + ".";
         fillResetMenu(m.a, m.w);
         m.cancel.focus();
       });
@@ -13719,9 +13719,9 @@ time[data-ts] { cursor: help; }
   }
 
   /* The host escapes every string value in a management JSON body with Go's
-     html.EscapeString, for a plugin declaring a schema version below 6. The
-     page renders with textContent, never as markup, so it restores the text
-     once, exactly. Object keys are not escaped. */
+     html.EscapeString, for a plugin declaring a schema version below 6
+     (hostEscapes). The page renders with textContent, never as markup, so it
+     restores the text once, exactly. Object keys are not escaped. */
   var HOST_ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&#34;": "\"", "&#39;": "'" };
   function unescapeHost(v) {
     if (typeof v === "string") {
@@ -13735,6 +13735,18 @@ time[data-ts] { cursor: help; }
       Object.keys(v).forEach(function (k) { v[k] = unescapeHost(v[k]); });
     }
     return v;
+  }
+
+  /* Whether the host escapes this plugin's bodies: a status payload names the
+     schema version the plugin declared. */
+  function hostEscapes(st) {
+    return !(st && st.plugin && st.plugin.schema_version >= 6);
+  }
+  /* The error text of one of the plugin's own management routes, whose body
+     names no schema version: the last status read tells. */
+  function routeError(e, st) {
+    var text = e.message || String(e);
+    return hostEscapes(st) ? unescapeHost(text) : text;
   }
 
   /* A 401 or 403 from the host is a verdict on the key or the address, not a
@@ -13758,7 +13770,7 @@ time[data-ts] { cursor: help; }
           failed.status = res.status;
           throw failed;
         }
-        return res.json().then(function (data) { return HOST_MOUNT ? unescapeHost(data) : data; });
+        return res.json().then(function (data) { return HOST_MOUNT && hostEscapes(data) ? unescapeHost(data) : data; });
       });
   }
 

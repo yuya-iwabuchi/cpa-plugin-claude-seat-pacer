@@ -30,11 +30,26 @@ import (
 // Source: sdk/pluginabi/types.go:7.
 const ABIVersion uint32 = 1
 
-// SchemaVersion is the RPC contract this plugin declares at registration.
-// The host refuses a plugin whose schema version exceeds its own (4 in
-// v7.2.149), so declaring 1 keeps the plugin loadable on older hosts.
-// Source: sdk/pluginabi/types.go:14, internal/pluginhost/rpc_client.go:69.
-const SchemaVersion uint32 = 1
+// RPC contract versions this plugin declares at registration.
+// Source: sdk/pluginabi/types.go:14, internal/pluginhost/rpc_client.go:69, and
+// CLIProxyAPI v8.0.44 sdk/pluginabi/types.go:38-40 for the second.
+const (
+	// SchemaVersion is the original contract, which every host accepts.
+	SchemaVersion uint32 = 1
+	// SchemaVersionOmitBody is the first contract under which the host honors
+	// CapabilityRequestInterceptorOmitBodyAfter.
+	SchemaVersionOmitBody uint32 = 7
+)
+
+// DeclaredSchema is the contract version to declare to a host that announced
+// hostSchema. The host refuses a plugin whose version exceeds its own (4 in
+// v7.2.149).
+func DeclaredSchema(hostSchema uint32) uint32 {
+	if hostSchema >= SchemaVersionOmitBody {
+		return SchemaVersionOmitBody
+	}
+	return SchemaVersion
+}
 
 // Plugin methods the host calls on this library.
 // Source: sdk/pluginabi/types.go:24-76.
@@ -82,6 +97,12 @@ const (
 	CapabilityScheduler          = "scheduler"
 	CapabilityUsagePlugin        = "usage_plugin"
 	CapabilityManagementAPI      = "management_api"
+
+	// CapabilityRequestInterceptorOmitBodyAfter has the host leave Body out of
+	// the request.intercept_after payload; request.intercept_before keeps its
+	// own. The host reads it from v8.0.44, under SchemaVersionOmitBody.
+	// Source: CLIProxyAPI v8.0.44 internal/pluginhost/adapters_interceptors.go:388.
+	CapabilityRequestInterceptorOmitBodyAfter = "request_interceptor_omit_body_after"
 )
 
 // Keys observed in SchedulerOptions.Metadata and RequestInterceptRequest.Metadata.
@@ -233,7 +254,9 @@ type RequestInterceptRequest struct {
 	Stream bool `json:"Stream"`
 	// Headers are the current upstream request headers.
 	Headers http.Header `json:"Headers"`
-	// Body is the current request payload, base64-encoded on the wire.
+	// Body is the current request payload, base64-encoded on the wire. The
+	// after hook's is null where the host honors
+	// CapabilityRequestInterceptorOmitBodyAfter.
 	Body []byte `json:"Body"`
 	// Metadata is a best-effort context snapshot. It is read-only and its keys
 	// are host-owned; see the Metadata* constants.
@@ -500,12 +523,13 @@ type ManagementRequest struct {
 // ManagementResponse answers management.handle. StatusCode zero means 200.
 // Casing: PascalCase. Source: sdk/pluginapi/types.go:1331.
 //
-// The host HTML-escapes every string value in a body it reads as JSON — by
-// content-type or by the body merely looking like JSON — before it reaches the
-// client (internal/pluginhost/management.go:343). So a management response
-// carries data, and a consumer decodes the JSON and unescapes; markup written
-// here arrives entity-encoded. A resource response is written through
-// untouched, which is what makes resources the route for HTML.
+// For a plugin declaring a schema version below 6 the host HTML-escapes every
+// string value in a body it reads as JSON — by content-type or by the body
+// merely looking like JSON — before it reaches the client
+// (internal/pluginhost/management.go:343). So a management response carries
+// data, and a consumer decodes the JSON and unescapes under such a version;
+// markup written here arrives entity-encoded there. A resource response is
+// written through untouched, which is what makes resources the route for HTML.
 type ManagementResponse struct {
 	StatusCode int         `json:"StatusCode"`
 	Headers    http.Header `json:"Headers,omitempty"`

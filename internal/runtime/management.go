@@ -151,8 +151,9 @@ func (p *Plugin) managementPrefix(mgmtBase string) string {
 //
 // The host HTML-escapes every string value in a JSON body on the authenticated
 // routes (htmlsanitize.JSONBody, html.EscapeString) for a plugin declaring a
-// schema version below 6, so & < > " ' arrive as entities. The status page
-// decodes them once on arrival; it renders with textContent, never as markup.
+// schema version below 6, so & < > " ' arrive as entities there. The status
+// page decodes them once on arrival when the payload's plugin.schema_version is
+// below 6; it renders with textContent, never as markup.
 func (p *Plugin) managementHandle(payload []byte) ([]byte, error) {
 	var req ManagementRequest
 	if err := json.Unmarshal(payload, &req); err != nil {

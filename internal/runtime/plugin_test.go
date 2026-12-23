@@ -14,12 +14,6 @@ func TestRegisterThenReconfigureIsIdempotent(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 
 	res := tp.register(t, MethodPluginRegister, testConfigYAML)
-	// The declared value is pinned to the literal, not to the constant it is
-	// built from: a plugin that declares the host's current schema silently
-	// requires a host at least as new as its build SDK.
-	if res.SchemaVersion != 1 {
-		t.Errorf("schema_version = %d, want 1", res.SchemaVersion)
-	}
 	if ABIVersion != 1 {
 		t.Errorf("ABIVersion = %d, want 1", ABIVersion)
 	}
@@ -65,6 +59,33 @@ func TestRegisterThenReconfigureIsIdempotent(t *testing.T) {
 	}
 	if got := tp.config().Pace.Shape; got != model.ShapeLinear {
 		t.Errorf("shape = %q, want the default restored when the key is absent", got)
+	}
+}
+
+// TestDeclaresTheSchemaTheHostTakes pins the declared versions to literals: a
+// host refuses a plugin that declares more than it announced, and leaves the
+// after hook's body out only for one that declares 7 or more.
+func TestDeclaresTheSchemaTheHostTakes(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	for _, c := range []struct{ host, want uint32 }{{0, 1}, {4, 1}, {6, 1}, {7, 7}, {16, 7}} {
+		for _, method := range []string{MethodPluginRegister, MethodPluginReconfigure} {
+			payload := mustJSON(t, LifecycleRequest{ConfigYAML: []byte(testConfigYAML), SchemaVersion: c.host})
+			var res RegisterResult
+			tp.callOK(t, method, payload, &res)
+			if res.SchemaVersion != c.want {
+				t.Errorf("%s at host schema %d declares %d, want %d", method, c.host, res.SchemaVersion, c.want)
+			}
+			if !res.Capabilities["request_interceptor_omit_body_after"] {
+				t.Errorf("%s at host schema %d leaves the after hook its body", method, c.host)
+			}
+			// The conversation key is read from the before hook's body.
+			if _, ok := res.Capabilities["request_interceptor_omit_body_before"]; ok {
+				t.Errorf("%s at host schema %d names the before hook's body", method, c.host)
+			}
+		}
+		if got := tp.Status(testNow, "").Plugin.SchemaVersion; got != c.want {
+			t.Errorf("status at host schema %d names schema %d, want %d", c.host, got, c.want)
+		}
 	}
 }
 

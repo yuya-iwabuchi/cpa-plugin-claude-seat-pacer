@@ -2,9 +2,9 @@
 
 Host line references are to CLIProxyAPI v7.2.149 source (tag `v7.2.149`, commit
 `2a6b87ac`) unless they name another version. The host-driven tests pass
-against v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20 and v8.0.35. The
-deployment target is 7.2.145+, a lower bound nothing in this repository
-tests.
+against v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20, v8.0.35, v8.0.44
+and v8.1.36. The deployment target is 7.2.145+, a lower bound nothing in this
+repository tests.
 
 ## What this plugin is
 
@@ -167,19 +167,24 @@ the run. Do not remove that test.
   `request.intercept_before` still runs. No field the plugin receives names the
   mode, so the status page cannot warn about it; the symptom is a decision log
   that stays empty under live traffic.
-- **Declare `schema_version: 1`**: the host refuses a plugin whose declared
-  version exceeds its own.
+- **Declare the schema the host can take** (`DeclaredSchema`): the host
+  refuses a plugin whose declared version exceeds its own, so the plugin
+  declares 7 to a host that announces 7 or more (8.0.44+) and 1 to any other.
+  From 7 the host honors `request_interceptor_omit_body_after` and leaves the
+  request body out of `request.intercept_after`, which the plugin answers
+  unread. Never declare the `before` counterpart: the conversation key is read
+  from that body.
 - **Resource routes are served to anyone who can reach the host's port**, with
   no key and no loopback check, so the resource route carries the static page
   and nothing else. The page's data is the `page-status` management route,
   which needs the key and, unless `management.allow-remote`
   (`remote-management.allow-remote` before host 8.0) is set, a loopback
   client. For a plugin declaring a schema below 6 the host HTML-escapes every
-  string in a management JSON body, and the page restores the text once;
-  raising it to 6 or above ends the escaping, and the page's decode goes with
-  it. The host bans a client address, loopback included, for 30 minutes after
-  five failed key checks, a request with no key among them, so the page never
-  sends a request without a key and stops at the first refusal.
+  string in a management JSON body, and from 6 it sends the body as is; the
+  page restores the text once when the payload's `plugin.schema_version` is
+  below 6. The host bans a client address, loopback included, for 30 minutes
+  after five failed key checks, a request with no key among them, so the page
+  never sends a request without a key and stops at the first refusal.
 - **The Log in button drives the host's own Claude sign-in.** The page calls
   `anthropic-auth-url`, `get-auth-status`, `oauth-callback` and
   `oauth-session` under the host's `/v0/management/` with the key it already
@@ -292,7 +297,9 @@ and unit-testable without the host.
   `H_HOUR`, `nowMs`, `num`, `sortedWindows` and `STAMP_MODES` defined.
   `TestPageMergesWhatTheRouteLeftOut` lifts `heldQuery`, `mergeHeld` and
   `familyResults` the same way, with nothing defined, and holds what they
-  merge to the route's whole answer.
+  merge to the route's whole answer. `TestPageRestoresOnlyEscapedText` lifts
+  `unescapeHost`, `hostEscapes`, `routeError` and `fetchJSON` the same way,
+  with only `HOST_ENTITIES`, `HOST_MOUNT`, `state` and a stub `fetch` defined.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.

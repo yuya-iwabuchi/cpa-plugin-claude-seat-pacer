@@ -74,6 +74,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 		Name:              p.opts.Name,
 		Version:           p.opts.Version,
 		HostSchemaVersion: p.hostSchema,
+		SchemaVersion:     DeclaredSchema(p.hostSchema),
 		StartedAt:         p.startedAt,
 	}
 	auths := append([]HostAuthFileEntry(nil), p.auths...)

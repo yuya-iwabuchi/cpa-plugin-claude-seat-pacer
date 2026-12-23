@@ -315,7 +315,8 @@ func TestStatusPassesModelAndNow(t *testing.T) {
 }
 
 // TestPageUndoesHostEscaping holds the page's entity table to the escaping the
-// host applies to every string in a management JSON body, html.EscapeString:
+// host applies to every string in a management JSON body for a plugin declaring
+// a schema version below 6, html.EscapeString:
 // an entity the page does not restore would show as literal markup, and one it
 // restores that the host never produced would corrupt a name holding that text.
 func TestPageUndoesHostEscaping(t *testing.T) {
@@ -332,6 +333,48 @@ func TestPageUndoesHostEscaping(t *testing.T) {
 		if name := strings.Trim(esc, "&;"); !strings.Contains(page, "|"+name+"|") && !strings.Contains(page, "(?:"+name+"|") && !strings.Contains(page, "|"+name+");") {
 			t.Errorf("page's entity pattern does not match %s", esc)
 		}
+	}
+}
+
+// TestPageRestoresOnlyEscapedText runs the page's decode under node: it
+// restores the text of a body the host escaped, and leaves the text of one the
+// host sent raw, where an entity is what someone wrote.
+func TestPageRestoresOnlyEscapedText(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	entities := regexp.MustCompile(`\n  var HOST_ENTITIES = [^\n]+;`).Find(indexHTML)
+	if entities == nil {
+		t.Fatal("page has no HOST_ENTITIES")
+	}
+	const written = "a &lt; b"
+	body := func(schema uint32) string {
+		raw, err := json.Marshal(model.Status{Plugin: model.PluginInfo{Name: written, SchemaVersion: schema}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	src := string(entities) + "\nvar HOST_MOUNT = true, state = { key: \"k\" };\n" +
+		pageFunctions(t, "unescapeHost", "hostEscapes", "routeError", "fetchJSON") + `
+var fails = [];
+function fetch(body) { return Promise.resolve({ ok: true, status: 200, json: function () { return Promise.resolve(JSON.parse(body)); } }); }
+[[undefined, "a &lt; b", "a < b"], [1, "a &lt; b", "a < b"], [1, "&amp;lt;", "&lt;"],
+ [7, "a < b", "a < b"], [7, "&lt;", "&lt;"]].forEach(function (c) {
+  var st = { plugin: { schema_version: c[0] } }, got = routeError(new Error(c[1]), st);
+  if (got !== c[2]) fails.push("schema " + c[0] + ": " + c[1] + " reads " + got + ", want " + c[2]);
+});
+if (!hostEscapes(null)) fails.push("a page with no status read takes the text as raw");
+Promise.all([fetchJSON(` + jsString(body(1)) + `), fetchJSON(` + jsString(body(7)) + `)]).then(function (got) {
+  if (got[0].plugin.name !== "a < b") fails.push("a status escaped at schema 1 reads " + got[0].plugin.name);
+  if (got[1].plugin.name !== ` + jsString(written) + `) fails.push("a raw status at schema 7 reads " + got[1].plugin.name);
+  if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
+});
+`
+	if out, err := exec.Command(node, "-e", src).CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
 	}
 }
 
