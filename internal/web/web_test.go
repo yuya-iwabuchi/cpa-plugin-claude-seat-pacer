@@ -315,7 +315,8 @@ func TestStatusPassesModelAndNow(t *testing.T) {
 }
 
 // TestPageUndoesHostEscaping holds the page's entity table to the escaping the
-// host applies to every string in a management JSON body, html.EscapeString:
+// host applies to every string in a management JSON body for a plugin declaring
+// a schema version below 6, html.EscapeString:
 // an entity the page does not restore would show as literal markup, and one it
 // restores that the host never produced would corrupt a name holding that text.
 func TestPageUndoesHostEscaping(t *testing.T) {

@@ -64,7 +64,7 @@ func TestRegisterThenReconfigureIsIdempotent(t *testing.T) {
 
 // TestDeclaresTheSchemaTheHostTakes pins the declared versions to literals: a
 // host refuses a plugin that declares more than it announced, and leaves the
-// after hook's body out only for one that declares 7.
+// after hook's body out only for one that declares 7 or more.
 func TestDeclaresTheSchemaTheHostTakes(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	for _, c := range []struct{ host, want uint32 }{{0, 1}, {4, 1}, {6, 1}, {7, 7}, {16, 7}} {

@@ -2,9 +2,9 @@
 
 Host line references are to CLIProxyAPI v7.2.149 source (tag `v7.2.149`, commit
 `2a6b87ac`) unless they name another version. The host-driven tests pass
-against v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20 and v8.0.35. The
-deployment target is 7.2.145+, a lower bound nothing in this repository
-tests.
+against v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20, v8.0.35, v8.0.44
+and v8.1.36. The deployment target is 7.2.145+, a lower bound nothing in this
+repository tests.
 
 ## What this plugin is
 

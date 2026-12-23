@@ -5,8 +5,8 @@ source by the test.
 
 The deployment target is 7.2.145 or newer. Everything below holds at 7.2.149
 unless it names another version, and the host-driven tests also pass against
-v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20 and v8.0.35; nothing here
-establishes the lower bound.
+v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20, v8.0.35, v8.0.44 and
+v8.1.36; nothing here establishes the lower bound.
 
 ## Verdict: header bridge CONFIRMED
 
@@ -33,9 +33,11 @@ CPA_SOURCE_DIR=/path/to/CLIProxyAPI GOTOOLCHAIN=auto \
 ```
 
 `GOTOOLCHAIN=auto` lets Go fetch the toolchain the host's `go.mod` asks for.
-Adding `CPA_CAPTURE_DIR=$PWD/internal/runtime/testdata/host-payloads` rewrites
-the captured payloads from the live run. This is the command the source
-comments in `wire_test.go` and `wire_probe_test.go` point at.
+Adding `CPA_CAPTURE_DIR=/path/to/empty-dir` captures the live run's first payload
+of each method there. The probe never overwrites a file, so refreshing
+`internal/runtime/testdata/host-payloads` means copying the new captures over it.
+This is the command the source comments in `wire_test.go` and
+`wire_probe_test.go` point at.
 
 `wire_test.go` decodes every file in `testdata/host-payloads`, so a host that
 changes a field name fails the unit tests without the host build.
