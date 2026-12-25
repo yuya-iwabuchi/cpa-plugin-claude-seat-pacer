@@ -202,125 +202,103 @@ a { color: inherit; }
   border-radius: 3px;
 }
 
-/* --------------------------------------------------------------- masthead */
-/* The console that embeds this page already names the plugin in its own
-   navigation, so the masthead carries the title and nothing else: one
-   condensed line on the hairline that separates it from the live bar. Every
-   control sits in that bar, every build fact in the footer. */
-.mast {
-  border-bottom: 1px solid var(--rule);
-  background: linear-gradient(180deg, var(--surface-1), transparent);
-}
-.mast-inner {
-  padding: 26px 28px 18px;
-  max-width: 1360px; margin: 0 auto;
-}
-.brand-name {
-  font-family: var(--cond);
-  font-size: clamp(30px, 4.4vw, 46px);
-  font-weight: 700; letter-spacing: .008em; line-height: .95;
-  margin: 0; text-transform: uppercase;
-}
-/* What the page is for, once, under the title. The cap keeps both sentences on
-   one line at a desktop width without running the width of a wide window; a
-   narrow viewport wraps them. */
-.brand-line {
-  margin: 8px 0 0; max-width: 104ch;
-  font: 400 13px/1.5 var(--sans); color: var(--ink-2);
-}
-
-/* --------------------------------------------------------------- live bar */
-/* Every figure that moves between polls, in one bar that survives the scroll:
-   the picks, the pool, the age of the newest reading, the next poll and the
-   controls. The brand above it may leave the viewport; this may not. */
+/* ---------------------------------------------------------------- top bar */
+/* The page's name, the picks and whether the page is live, in one row that
+   survives the scroll. The name is set as a section heading is and the picks
+   as its subtitle, so the bar reads as one more part of the page. */
 .livebar {
   position: sticky; top: 0; z-index: 30;
   background: color-mix(in srgb, var(--plane) 92%, transparent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--rule);
 }
-/* The readouts hang from the bar's top, so a one-line value sits level with
-   the first line of a two-line one beside it; the controls centre on the
-   bar. */
+/* A size container, so the row stacks by the room its content has: a phone's
+   width, or a wider one an embedding page's controls cut into. */
 .livebar-inner {
+  position: relative; box-sizing: border-box; min-height: 46px;
   max-width: 1360px; margin: 0 auto; padding: 8px 28px;
-  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 16px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px;
+  container: topbar / inline-size;
 }
-.livebar-inner > .ctl { align-self: center; }
 /* A page embedding this one may float its own controls over the frame; the
    Management Center pins its toolbar to its window's top-right corner. The
    bar's content keeps clear of whatever clearOverlays finds over it and
-   never comes nearer an edge than the page's 28px gutter. The doubled class
-   outranks the phone layout's padding shorthand. */
-.livebar .livebar-inner {
+   never comes nearer an edge than the page's 28px gutter. */
+.livebar-inner {
   padding-left: max(28px, var(--lb-clear-l, 0px));
   padding-right: max(28px, var(--lb-clear-r, 0px));
 }
-/* One readout: its name beside its value rather than above it, because the
-   bar is on screen at every scroll depth and a row of labels of its own would
-   cost the page a section head's worth of height. */
-.lb { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-/* The key takes the value's line height, so the two share a first line. */
-.lb-key {
-  font: 600 9.5px/17.5px var(--mono); letter-spacing: .13em;
-  text-transform: uppercase; color: var(--ink-3); flex: none;
+.bar-lead { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 14px; }
+.brand-name {
+  margin: 0; flex: none; white-space: nowrap;
+  font: 700 21px/1 var(--cond); letter-spacing: .04em; text-transform: uppercase;
 }
-.lb-val { font: 500 12.5px/1.4 var(--mono); color: var(--ink-1); min-width: 0; overflow-wrap: anywhere; }
-/* Every readout carries two lines, so the second line of one group sits level
-   with the second line of the next and the bar holds one height whatever it
-   is reporting. A group with nothing for its second line leaves it empty
-   rather than collapsing, which would break that rhythm. */
-.lb-stack { display: flex; flex-direction: column; }
-.lb-stack > span:empty::before { content: "\A0"; }
-.lb-stack > span + span { color: var(--ink-2); }
-/* One pick per request family, each on a line of its own and each named, with
-   the family labels sharing a column so the seats line up under one another.
-   The block takes the room a full account address needs and no more, capped
-   so the two figure groups beside it keep a row at a laptop width; past the
-   cap the address is trimmed to the space, and the whole of it stays in the
-   DOM and in the tooltip. */
-#next-pick { display: flex; flex-direction: column; max-width: min(100%, 64ch); }
-.pick { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 0; max-width: 100%; }
-.pick .seat-mark { flex: 0 1 auto; min-width: 0; }
-.pick-fam { color: var(--ink-3); font-weight: 600; flex: none; min-width: 5.6em; }
-.pick-none { color: var(--ink-2); }
-/* The exhausted line is prose, not a seat name: it wraps rather than running
-   past the bar on a narrow viewport. */
-.pick-wrap { white-space: normal; }
-/* On a phone the bar carries the same figures in less height: a tighter gap
-   and smaller controls. The gutter is the page's at every width, so the
-   readouts stay aligned with the sections. */
-@media (max-width: 620px) {
-  .livebar-inner { padding: 6px 28px; gap: 2px 12px; }
-  .livebar-inner .spacer { display: none; }
-  .livebar-inner button { padding: 6px 9px; font-size: 11px; }
-  /* A phone has no second line to spare: each figure group runs its two
-     lines into one, so the pool, the sync and the controls share rows. */
-  .lb-stack { flex-direction: row; flex-wrap: wrap; gap: 0 8px; }
-  .lb-stack > span:empty { display: none; }
+.next { display: flex; align-items: baseline; gap: 14px; min-width: 0; font: 400 12px/1.35 var(--sans); color: var(--ink-2); }
+.next-key { flex: none; }
+/* One entry per outcome, each led by the families it holds for; a lone
+   outcome holds for every family and names none. */
+#next-pick { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; min-width: 0; }
+.pick { display: flex; align-items: baseline; gap: 7px; min-width: 0; max-width: 100%; }
+.pick-fam { flex: none; }
+/* A name too long for the row is cut before its last characters, since the
+   names of one team's seats often differ only there. */
+.pick-seat { display: flex; align-items: baseline; min-width: 0; font: 600 12.5px/1.35 var(--sans); color: var(--ink-1); white-space: nowrap; }
+.pick-seat .seat-dot { width: 8px; height: 8px; margin-right: 6px; align-self: center; }
+.pick-none { font-weight: 600; color: var(--neg-text); }
+.ctl { position: relative; flex: none; display: flex; align-items: center; margin-left: 6px; }
+@container topbar (max-width: 564px) {
+  /* The controls share the name's row where they fit, the picks take the
+     next. */
+  .bar-lead { display: contents; }
+  .brand-name { font-size: 19px; letter-spacing: .01em; }
+  .ctl { order: 1; margin-left: auto; }
+  .next { order: 2; flex: 0 0 100%; }
+  #next-pick { flex: 1 1 0; flex-direction: column; flex-wrap: nowrap; }
+  #next-pick[data-split] .pick-fam { min-width: 54px; }
 }
-.ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; }
-/* The page's controls, in groups after the sync readout and the live dot
-   that read the state they act on: the sync buttons, then the theme. The
-   buttons are shorter than the two-line readout, so a row of them never
-   sets the bar's height. */
-.btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
-/* The live dot leads the sync readout, level with its first line. */
-.lb-sync { align-items: flex-start; }
-.lb-sync .live-dot { margin-top: 6px; }
+.btn-row { display: flex; gap: 6px; }
 button {
   font: 600 11.5px/1 var(--sans);
   color: var(--ink-1); background: var(--surface-1);
   border: 1px solid var(--axis); border-radius: 6px;
   padding: 7px 11px; cursor: pointer;
 }
-/* Trimmed vertical padding keeps the row inside the two text lines beside
-   it. */
-.btn-row button { padding: 5px 11px; }
+.btn-row button { padding: 5px 11px; min-height: 26px; }
+.btn-row .icon-btn { width: 30px; padding: 0; display: grid; place-items: center; color: var(--ink-2); }
+.btn-row .icon-btn:hover:not(:disabled) { color: var(--ink-1); }
+/* The live button names the state of the page's updates and opens the menu
+   that explains it. */
+.btn-row .live-btn { display: inline-flex; align-items: center; gap: 7px; }
+.live-btn:disabled { color: var(--ink-2); }
+.live-btn .caret { width: 8px; height: 5px; flex: none; color: var(--ink-3); }
+.live-menu {
+  position: absolute; z-index: 40; right: 0; top: calc(100% + 9px);
+  box-sizing: border-box; width: min(286px, calc(100vw - 56px)); padding: 14px;
+  background: var(--surface-1); border: 1px solid var(--axis); border-radius: 10px;
+  box-shadow: 0 18px 40px -14px rgba(0,0,0,.55);
+  font: 400 12.5px/1.5 var(--sans); color: var(--ink-2);
+}
+.live-menu p { margin: 0; }
+.live-menu .lm-say { font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; }
+.live-menu dl { margin: 10px 0; padding: 10px 0; border: solid var(--rule); border-width: 1px 0; display: grid; grid-template-columns: 1fr auto; gap: 5px 14px; }
+.live-menu dd { margin: 0; font: 500 12px/1.55 var(--mono); color: var(--ink-1); text-align: right; }
+.live-menu .lm-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 12px; }
+.live-menu .lm-acts button { min-height: 32px; }
+/* In a stacked bar the menu hangs from the bar rather than the button, whose
+   place an embedding page's controls can move. */
+@container topbar (max-width: 564px) {
+  .ctl { position: static; }
+  .live-menu { right: 28px; top: calc(100% + 6px); }
+}
+@media (max-width: 620px) {
+  .btn-row button { position: relative; min-height: 28px; }
+  .btn-row .icon-btn { width: 32px; }
+  /* The touch target reaches past the drawn button. */
+  .btn-row > button::after { content: ""; position: absolute; inset: -8px -3px; }
+  .live-menu .lm-acts button { min-height: 44px; }
+}
 /* The theme control is one icon for the scheme in force: auto, light or
    dark, in the order a click cycles them. */
-.btn-row .theme-btn { padding: 3px 6px; line-height: 0; color: var(--ink-2); }
-.btn-row .theme-btn:hover { color: var(--ink-1); }
 .theme-btn g { display: none; }
 .theme-btn[data-pick="auto"] .ti-auto, .theme-btn[data-pick="light"] .ti-light, .theme-btn[data-pick="dark"] .ti-dark { display: inline; }
 button { white-space: nowrap; }
@@ -329,14 +307,13 @@ button:hover { background: var(--surface-2); }
    longer than the history is marked disabled. */
 button:is(:disabled, [aria-disabled="true"]) { color: var(--ink-3); background: var(--surface-1); cursor: default; }
 button[aria-pressed="true"] { background: var(--ink-1); color: var(--surface-1); border-color: var(--ink-1); }
-.spacer { flex: 1 1 auto; }
 .stamp { font: 500 11.5px/1 var(--mono); color: var(--ink-2); white-space: nowrap; }
 .live-dot {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--good); display: inline-block; flex: none;
 }
 .live-dot[data-live="paused"] { background: var(--ink-3); }
-.live-dot[data-live="stale"]  { background: var(--warning); }
+.live-dot:is([data-live="stale"], [data-live="behind"]) { background: var(--warning); }
 .live-dot[data-live="error"]  { background: var(--critical); }
 /* An attempt at a first reply is out. */
 .live-dot[data-live="connecting"] { background: var(--info); }
@@ -347,9 +324,7 @@ button[aria-pressed="true"] { background: var(--ink-1); color: var(--surface-1);
   0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--info) 55%, transparent); }
   70% { box-shadow: 0 0 0 5px transparent; }
 }
-/* The sync readout while a status reply is late: the figures on the page are
-   from the last reply, and the line says so in the ink a caution takes. */
-:root[data-stale="true"] #next-sync { color: var(--serious); font-weight: 600; }
+:root[data-stale="true"] #live-text { color: var(--serious); }
 
 /* --------------------------------------------------------------- banners */
 .banner {
@@ -1398,14 +1373,15 @@ th[aria-sort] button { color: var(--ink-1); }
 .win-gaps .win-none { color: var(--ink-3); }
 
 /* ---------------------------------------------------------------- footer */
-/* The build facts, in the quietest type on the page and on a rule of their
-   own: which version is running, which host contract it registered against
+/* What the page is for, then the build facts, in the quietest type on the page
+   and on a rule of their own: which version is running, which host contract it registered against
    and how long it has been up. Nothing here applies to a routing decision, so
    nothing here competes with the sections above it. */
 .foot {
   margin-top: 56px; padding: 14px 0 0;
   border-top: 1px solid var(--rule);
 }
+.foot-what { margin: 0 0 6px; max-width: 104ch; font: 400 12px/1.5 var(--sans); color: var(--ink-2); }
 .foot-facts {
   font: 500 10.5px/1.7 var(--mono);
   letter-spacing: .06em; color: var(--ink-3);
@@ -1483,10 +1459,21 @@ th[aria-sort] button { color: var(--ink-1); }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* A save's spinner sits inline before its words, sized to the line. */
 .ld-spin.save-spin { display: inline-block; width: 9px; height: 9px; margin: 0 5px 0 0; border-width: 1.5px; vertical-align: -1px; }
-#seat-eligible[data-fail] { color: var(--critical); }
+.save-line { font: 400 12px/1.35 var(--sans); color: var(--ink-2); white-space: nowrap; }
+.save-line:empty { display: none; }
+.save-line[data-fail] { color: var(--critical); }
 /* A save's words keep to one line in the bar; markClipped gives cut words
    their tooltip. */
-#seat-eligible .clip { display: inline-block; max-width: min(32ch, 36vw); vertical-align: bottom; }
+.save-line .clip { display: inline-block; max-width: min(32ch, 24vw); vertical-align: bottom; }
+/* A bar with no room to spare beside the picks hangs the words under it,
+   rather than cut a name or move the page. */
+@container topbar (max-width: 900px) {
+  .save-line {
+    position: absolute; right: 28px; top: calc(100% + 9px); padding: 6px 10px;
+    background: var(--surface-1); border: 1px solid var(--axis); border-radius: 6px;
+  }
+  .save-line .clip { max-width: calc(100vw - 100px); }
+}
 .ld-card h2 { margin: 0; font: 600 15px/1.3 var(--sans); color: var(--ink-1); }
 .ld-card p { margin: 4px 0 0; font: 400 12.5px/1.5 var(--sans); color: var(--ink-2); }
 /* The steps to a drawn page. The reply's step carries the only failure mark
@@ -1499,13 +1486,14 @@ th[aria-sort] button { color: var(--ink-1); }
 .ld-steps li.on::before { content: "● "; color: var(--info); }
 .ld-steps li.bad::before { content: "✕ "; color: var(--critical); }
 .ld-why { display: block; padding-left: 2ch; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
-/* While the stage is up the bar's figures are outlines of the same lines,
-   and the sync readout holds one width whatever its countdown reads. */
-.lb-ghost { display: none; flex-direction: column; }
-.lb-ghost > span { height: 17.5px; display: flex; align-items: center; }
-:root[data-loading] .lb-ghost { display: flex; }
-:root[data-loading] :is(#next-pick, #seat-total, #seat-eligible) { display: none; }
-:root[data-loading] .lb-sync .lb-stack { min-width: 15ch; }
+/* While the stage is up a bone stands for the picks, and the live button
+   holds one width whatever its countdown reads. */
+.next-ghost { display: none; margin: 0; }
+:root[data-loading] .next { align-self: center; align-items: center; min-height: 17px; }
+:root[data-loading] .next-ghost { display: block; }
+:root[data-loading] :is(#next-key, #next-pick) { display: none; }
+:root[data-loading] #live-text { min-width: 11ch; text-align: left; }
+@container topbar (max-width: 564px) { :root[data-loading] #live-text { min-width: 0; } }
 /* The first reply replaces the stage in one crossfade. */
 ::view-transition-old(root), ::view-transition-new(root) {
   animation-duration: .38s; animation-timing-function: cubic-bezier(.2, 0, 0, 1);
@@ -1525,7 +1513,7 @@ th[aria-sort] button { color: var(--ink-1); }
    multiplies with every token beneath and would take the very figures the cue
    qualifies under the ratio this page holds text to. */
 /* Every visible cue of a late reply — the line under the bar, the dot and
-   the sync readout — reads off this one attribute. */
+   the live button's words — reads off this one attribute. */
 :root[data-stale="true"] .livebar::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: -1px;
   height: 2px; background: var(--warning);
@@ -1637,55 +1625,45 @@ time[data-ts] { cursor: help; }
 <svg id="svg-ns" width="0" height="0" aria-hidden="true" focusable="false"
      style="position:absolute"></svg>
 
-<header class="mast">
-  <div class="mast-inner">
-    <h1 class="brand-name">Claude Seat Pacer</h1>
-    <p class="brand-line">Uses up each seat's weekly quota before it resets. Each conversation
-      stays on its first seat, so its prompt cache keeps working.</p>
-  </div>
-</header>
-
-<!-- The live state, sticky: where the next conversation lands, how big the
-     pool is, how old the newest reading is, and when the next one is due. -->
-<div class="livebar">
+<!-- Sticky: where the next conversation lands, and whether the page is
+     following the plugin. -->
+<header class="livebar">
   <div class="livebar-inner">
-    <div class="lb">
-      <span class="lb-key">Next pick</span>
-      <div class="lb-val" id="next-pick">&mdash;</div>
-      <div class="lb-val lb-ghost" aria-hidden="true"><span><span class="bone" style="width:170px"></span></span><span><span class="bone" style="width:150px"></span></span></div>
-    </div>
-    <div class="lb">
-      <span class="lb-key">Seats</span>
-      <div class="lb-val lb-stack">
-        <span id="seat-total">&mdash;</span>
-        <span id="seat-eligible"></span>
+    <div class="bar-lead">
+      <h1 class="brand-name">Claude Seat Pacer</h1>
+      <div class="next">
+        <span class="next-key" id="next-key" hidden>next pick</span>
+        <div id="next-pick"></div>
+        <span class="next-ghost bone" style="width:170px" aria-hidden="true"></span>
       </div>
-      <div class="lb-val lb-ghost" aria-hidden="true"><span><span class="bone" style="width:58px"></span></span><span><span class="bone" style="width:84px"></span></span></div>
     </div>
-    <div class="spacer"></div>
-    <!-- The sync readout sits with the controls that act on it, behind the
-         live dot that reads its state; the theme, a page preference, closes
-         the bar apart from them. -->
+    <div class="save-line" id="save-line"></div>
     <div class="ctl">
       <!-- Spoken once when a status reply runs late, and cleared when it lands. -->
       <span class="sr-only" id="stale-note" role="status" aria-live="polite"></span>
       <!-- Spoken when an attempt at a first reply fails. -->
       <span class="sr-only" id="load-note" role="status" aria-live="polite"></span>
       <span class="sr-only" id="op-note" role="status" aria-live="polite"></span>
-      <div class="lb lb-sync">
-        <span class="live-dot" id="live-dot" data-live="live" aria-hidden="true"></span>
-        <span class="sr-only">Sync</span>
-        <div class="lb-val lb-stack">
-          <span id="snapshot-age">&mdash;</span>
-          <span id="next-sync">&mdash;</span>
+      <div class="btn-row">
+        <button type="button" id="live-btn" class="live-btn" aria-expanded="false" aria-controls="live-menu">
+          <span class="live-dot" id="live-dot" data-live="live" aria-hidden="true"></span>
+          <span class="sr-only">Page status:</span>
+          <span id="live-text">&mdash;</span>
+          <svg class="caret" viewBox="0 0 8 5" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true" focusable="false"><path d="M.8.8 4 4 7.2.8"/></svg>
+        </button>
+        <div class="live-menu" id="live-menu" role="group" aria-label="Page status" hidden>
+          <p class="lm-say" id="live-say"></p>
+          <dl>
+            <dt>Latest reading</dt><dd id="live-read"></dd>
+            <dt>Next full check</dt><dd id="live-next"></dd>
+          </dl>
+          <p id="live-how"></p>
+          <div class="lm-acts">
+            <button type="button" id="sync-now">Sync all seats</button>
+            <button type="button" id="refresh-toggle">Pause page</button>
+          </div>
         </div>
-      </div>
-      <div class="btn-row">
-        <button type="button" id="sync-now">Sync now</button>
-        <button type="button" id="refresh-toggle" aria-pressed="false">Pause refresh</button>
-      </div>
-      <div class="btn-row">
-        <button type="button" id="theme-toggle" class="theme-btn" data-pick="auto" aria-label="Theme: auto" title="Theme: auto">
+        <button type="button" id="theme-toggle" class="icon-btn theme-btn" data-pick="auto" aria-label="Theme: auto" title="Theme: auto">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <g class="ti-auto"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/></g>
@@ -1696,7 +1674,7 @@ time[data-ts] { cursor: help; }
       </div>
     </div>
   </div>
-</div>
+</header>
 
 <div class="wrap">
   <!-- Everything the page can show lives inside the landmark, so a document
@@ -1966,10 +1944,12 @@ time[data-ts] { cursor: help; }
 
   </main>
 
-  <!-- The build facts, away from every figure a routing decision turns on.
+  <!-- What the page is for and the build facts, away from every figure a
+       routing decision turns on.
        It stays out of the document until it has something to say, so a page
        that has never fetched carries no empty rule. -->
   <footer class="foot" id="page-foot" hidden>
+    <p class="foot-what">Uses up each seat's weekly quota before it resets. Each conversation stays on its first seat, so its prompt cache keeps working.</p>
     <div class="foot-facts" id="plugin-facts"></div>
   </footer>
 </div>
@@ -1979,10 +1959,10 @@ time[data-ts] { cursor: help; }
   "use strict";
 
   var SVGNS = document.getElementById("svg-ns").namespaceURI;
-  var REFRESH_MS = 10000;
-  var FETCH_TIMEOUT_MS = REFRESH_MS * 1.5;
+  var REFRESH_MS = 3000;
+  var FETCH_TIMEOUT_MS = 15000;
   /* Until a first reply lands, each failed attempt waits twice as long as the
-     one before it, from one poll interval up to this. */
+     one before it, from REFRESH_MS up to this. */
   var RETRY_MAX_MS = 5 * 60 * 1000;
   /* A forced sync reads every seat's usage upstream before the response is
      built, so it is allowed longer than a fetch of what the poller already
@@ -2199,16 +2179,7 @@ time[data-ts] { cursor: help; }
     return durText(Math.max(0, Math.floor((base - d.getTime()) / 1000)));
   }
 
-  /* The next poll reads as a countdown to it. A passed instant says the read
-     is due, which is what a poll running late looks like, rather than a
-     negative number. */
-  function syncText(d, base) {
-    var ms = d.getTime() - base;
-    if (ms < 1000) return "due now";
-    return "next in " + durText(Math.floor(ms / 1000));
-  }
-
-  var STAMP_MODES = { rel: relText, reset: resetText, up: upText, sync: syncText,
+  var STAMP_MODES = { rel: relText, reset: resetText, up: upText,
     next: nextResetText, lift: liftText, back: backText, nextLift: nextLiftText, nextBack: nextBackText };
 
   /* When a hold at a seat's ceiling lets go: the reset of the window that
@@ -3248,16 +3219,20 @@ time[data-ts] { cursor: help; }
     }
   }
 
+  /* Where the pointer raised the tooltip that is up. */
+  var tipAt = { x: 0, y: 0 };
   document.addEventListener("pointerover", function (ev) {
     var t = ev.target.closest ? ev.target.closest("[data-tip]") : null;
     if (!t) return;
     tipByFocus = false;
+    tipAt = { x: ev.clientX, y: ev.clientY };
     showTip(t, ev.clientX, ev.clientY);
   });
   document.addEventListener("pointermove", function (ev) {
     if (tipEl.getAttribute("data-show") !== "true") return;
     var t = ev.target.closest ? ev.target.closest("[data-tip]") : null;
     if (!t) { hideTip(); return; }
+    tipAt = { x: ev.clientX, y: ev.clientY };
     showTip(t, ev.clientX, ev.clientY);
   });
   document.addEventListener("pointerout", function (ev) {
@@ -3313,12 +3288,20 @@ time[data-ts] { cursor: help; }
      has it; only a sighted reader needs the rest, and only while it is cut.
      Measured on every render and resize, so the tooltip appears exactly when
      the text overflows. */
+  /* Cuts a name out of its middle until it fits, keeping its last five
+     characters. */
+  function fitName(n, full) {
+    n.textContent = full;
+    for (var k = full.length - 6; k > 0 && n.scrollWidth > n.clientWidth; k--) n.textContent = full.slice(0, k) + "\u2026" + full.slice(-5);
+  }
+
   function markClipped() {
     var nodes = document.querySelectorAll(".clip");
     for (var i = 0; i < nodes.length; i++) {
-      var n = nodes[i];
-      if (n.scrollWidth > n.clientWidth) {
-        n.setAttribute("data-tip", n.textContent);
+      var n = nodes[i], full = n.getAttribute("data-full") || n.textContent;
+      if (n.hasAttribute("data-full")) fitName(n, full);
+      if (n.scrollWidth > n.clientWidth || n.textContent !== full) {
+        n.setAttribute("data-tip", full);
         n.setAttribute("data-tip-visual", "true");
         n.tabIndex = 0;
       } else {
@@ -4165,8 +4148,7 @@ time[data-ts] { cursor: help; }
 
   /* Takes one seat off this page and leaves the pool alone. The glyph is a
      struck-through eye rather than a cross, because a cross or a pause on
-     this page already means a seat a family cannot use. The way back is the
-     live bar, which is on screen wherever the reader is when the row goes. */
+     this page already means a seat a family cannot use. */
   function hideControl(parent, x, y, a) {
     var g = svg("g", { "class": "hide", tabindex: 0, role: "button" }, parent);
     var label = "hide " + seatLabel(a) + " from this page";
@@ -9647,7 +9629,6 @@ time[data-ts] { cursor: help; }
      registered against, and how long it has been up. The footer stays out of
      the document until one of the three arrives. */
   function renderHeader(st, ranks) {
-    var seats = stableAuths(st.auths);
     var p = st.plugin || {};
     var facts = $("plugin-facts");
     facts.textContent = "";
@@ -9664,50 +9645,6 @@ time[data-ts] { cursor: help; }
     }
     $("page-foot").hidden = !facts.childNodes.length;
 
-    /* Eligible for a family whose serving tier holds the seat: the count of
-       seats a new conversation of some kind can still land on, by the same
-       test as the ranks and a tier heading's count. */
-    var eligible = seats.filter(function (a) {
-      return ranks.fams.some(function (fam) { var sc = famScore(a, fam); return !offTier(a, fam, ranks) && !!(sc && sc.eligible); });
-    }).length;
-    $("seat-total").textContent = seats.length
-      ? seats.length + (seats.length === 1 ? " seat" : " seats")
-      : "—";
-    state.eligibleText = seats.length ? eligible + " eligible" : "";
-    drawSeatLine();
-
-    var newest = null;
-    seats.forEach(function (a) {
-      var obs = parseT(a.snapshot && a.snapshot.observed_at);
-      if (obs && (!newest || obs > newest)) newest = obs;
-    });
-    var age = $("snapshot-age");
-    age.textContent = "";
-    if (newest) {
-      age.appendChild(document.createTextNode("read "));
-      age.appendChild(stamp(newest, ""));
-    } else if (!seats.length) {
-      age.textContent = "—";
-    } else {
-      /* No seat carries a reading. The poll stamp then says whether the poller
-         has run at all, which is the difference between reads that are failing
-         and a poller that has not started. */
-      var polled = parseT(st.polled_at);
-      age.textContent = "no reading";
-      if (polled) {
-        age.appendChild(document.createTextNode(" · polled "));
-        age.appendChild(stamp(polled, ""));
-      }
-    }
-
-    /* The button that forces a read names the throttle the server holds it
-       to, and the poller's own cadence where the payload carries it: the
-       public status route reduces the config to the pace block, so usually
-       only the authenticated one does. */
-    var every = st.config && st.config.quota ? st.config.quota.poll_interval : 0;
-    $("sync-now").setAttribute("data-tip", "Reads every seat's usage now (at most once per 10s" +
-      (num(every) && every > 0 ? "; the poller reads every " + durText(Math.round(every / 1e9)) : "") + ").");
-
     renderPicks(st, ranks);
 
     renderSeatsSub(st, ranks);
@@ -9720,7 +9657,7 @@ time[data-ts] { cursor: help; }
      at its ceiling, naming the families it picks for where those are not
      every family, or, while no seat can take a Standard request, that state
      and the first seat back, as the top bar counts it. A family
-     whose return differs has its own line in the top bar, so the subtitle
+     whose return differs has its own entry in the top bar, so the subtitle
      then names the family it speaks for. Scoring is per request family, so
      with a family cap in the pool each seat carries one rank per family. */
   function renderSeatsSub(st, ranks) {
@@ -9925,49 +9862,73 @@ time[data-ts] { cursor: help; }
   var DISABLED_TIP = "plugins.configs.claude-seat-pacer.enabled is false, or that block does not parse. " +
     "The host routes every request without this plugin, which binds nothing; this page still ranks the seats.";
 
-  /* Where the next new conversation lands, one line per request family and
-     every line named: scoring differs by family, so an unlabelled seat would
-     leave the reader to work out which ranking it won. A family whose ranking
-     is unknown this refresh reads as unknown, never as the last answer. With
-     no seat left to take the family the line says so, and counts down to the
-     first seat back; where the requests go meanwhile, another credential or
-     the seat with the fewest live conversations, is the ranking's and the
+  /* Where the next new conversation lands. Scoring differs by family, so the
+     families that share an outcome share an entry that names them, and one
+     outcome for all of them needs no name. A family whose ranking is unknown
+     this refresh reads as unknown, never as the last answer. With no seat
+     left to take the family the entry says so, and counts down to the first
+     seat back; where the requests go meanwhile, another credential or the
+     seat with the fewest live conversations, is the ranking's and the
      routing log's to say. Every seat's login expired is the one cause that
-     no countdown ends, so the line names it instead. A seat hidden on this
+     no countdown ends, so the entry names it instead. A seat hidden on this
      page that takes the family's next conversation is named all the same,
      marked hidden. While every seat on the tier the host offers first is at
-     its ceiling, the line says the host picks, since the plugin declines. */
+     its ceiling, the entry says the host picks, since the plugin declines. */
   function renderPicks(st, ranks) {
-    var next = $("next-pick");
-    next.textContent = "";
-    var byID = Object.create(null);
+    var next = $("next-pick"), byID = Object.create(null), picks = [];
     (st.auths || []).forEach(function (a) { byID[a.auth_id] = a; });
-    var seats = stableAuths(st.auths).length;
-    var off = !!(st.config && st.config.enabled === false);
     ranks.fams.forEach(function (fam) {
-      var span = h("span", "pick");
-      span.appendChild(h("span", "pick-fam", rankLabel(fam)));
-      var known = ranks.known[fam];
-      if (off) span.appendChild(tipOnly(h("span", "pick-none pick-wrap", DISABLED_TEXT), DISABLED_TIP));
-      else if (!known && seats) span.appendChild(h("span", "pick-none", "unknown"));
-      else if (ranks.host[fam]) span.appendChild(tipOnly(h("span", "pick-none pick-wrap", hostPickText(ranks, fam)), HOST_PICK_TIP));
-      else if (ranks.lead[fam]) {
-        var lead = byID[ranks.lead[fam]];
-        span.appendChild(seatMark(lead));
-        if (seatHidden(lead)) span.appendChild(h("span", "pick-none", "hidden"));
-      }
-      else if (!seats) span.appendChild(h("span", "pick-none pick-wrap", "—"));
-      else {
-        var none = h("span", "pick-none pick-wrap", "no seat eligible"), back = firstBack(st, fam, ranks);
-        if (loginFacts(st).all) none.appendChild(document.createTextNode(" · every login expired"));
-        else if (back) {
-          none.appendChild(document.createTextNode(" · "));
-          none.appendChild(stamp(back.at, "", nextMode(back.cause)));
-        }
-        span.appendChild(none);
-      }
-      next.appendChild(span);
+      var o = pickOutcome(st, fam, ranks), same = picks.filter(function (p) { return p.key === o.key; })[0];
+      if (same) same.fams.push(fam);
+      else { o.fams = [fam]; picks.push(o); }
     });
+    var split = picks.length > 1, led = picks.some(function (p) { return p.seat; });
+    $("next-key").hidden = !led;
+    next.toggleAttribute("data-split", split);
+    next.textContent = "";
+    picks.forEach(function (p) {
+      var e = h("span", "pick");
+      if (split) e.appendChild(h("span", "pick-fam", p.fams.map(rankLabel).join(" + ")));
+      if (p.seat) {
+        e.appendChild(pickSeat(byID[p.seat]));
+        if (seatHidden(byID[p.seat])) e.appendChild(h("span", "", "hidden"));
+      } else if (p.none) {
+        var why = h("span", "");
+        why.appendChild(h("span", "pick-none", "no seat eligible"));
+        if (p.back || p.text) why.appendChild(document.createTextNode(" \u00b7 "));
+        if (p.back) why.appendChild(stamp(p.back.at, "", led ? DOWN_ENDS[p.back.cause] : nextMode(p.back.cause)));
+        else if (p.text) why.appendChild(document.createTextNode(p.text));
+        e.appendChild(why);
+      } else {
+        e.appendChild(p.tip ? tipOnly(h("span", "", p.text), p.tip) : h("span", "", p.text));
+      }
+      next.appendChild(e);
+    });
+  }
+
+  /* What a family's next conversation meets: the seat that takes it, no seat
+     with the first one back, or words. Outcomes with one key read the same. */
+  function pickOutcome(st, fam, ranks) {
+    if (st.config && st.config.enabled === false) return { key: "off", text: DISABLED_TEXT, tip: DISABLED_TIP };
+    var seated = stableAuths(st.auths).length > 0;
+    if (!ranks.known[fam] && seated) return { key: "unknown", text: "unknown" };
+    if (ranks.host[fam]) return { key: "host:" + ranks.host[fam], text: hostPickText(ranks, fam), tip: HOST_PICK_TIP };
+    if (ranks.lead[fam]) return { key: "seat:" + ranks.lead[fam], seat: ranks.lead[fam] };
+    if (!seated) return { key: "empty", text: "\u2014" };
+    if (loginFacts(st).all) return { key: "logins", none: true, text: "every login expired" };
+    var back = firstBack(st, fam, ranks);
+    return { key: "none:" + (back ? back.cause + back.at.getTime() : ""), none: true, back: back };
+  }
+
+  /* A seat's dot and name; fitName cuts a long name. */
+  function pickSeat(a) {
+    var e = h("span", "pick-seat"), dot = h("span", "seat-dot"), name = h("span", "clip", seatLabel(a));
+    dot.style.background = seatColor(a);
+    dot.setAttribute("aria-hidden", "true");
+    name.setAttribute("data-full", seatLabel(a));
+    e.appendChild(dot);
+    e.appendChild(name);
+    return e;
   }
 
   /* ------------------------------------------------ logins */
@@ -11468,10 +11429,10 @@ time[data-ts] { cursor: help; }
     setMenuBusy(menu, true);
     saving[seat] = label;
     if (saveFail && saveFail.seat === seat) saveFail = null;
-    drawSeatLine();
+    drawSaveLine();
     var took = [], endBack = null, had = document.activeElement;
-    /* A menu closed while its save was out leaves a failure on the seats
-       line, where the save showed, and in a menu open on the seat since. */
+    /* A menu closed while its save was out leaves a failure in the top
+       bar, where the save showed, and in a menu open on the seat since. */
     var tell = function (text, failed) {
       text = (took.length ? "Saved " + andList(took) + ". " : "") + text;
       if (seatMenu === menu) menu.error.textContent = text;
@@ -11487,7 +11448,7 @@ time[data-ts] { cursor: help; }
     };
     var settle = function () {
       delete saving[seat];
-      drawSeatLine();
+      drawSaveLine();
       menu.busy = false;
       setMenuBusy(menu, false);
       /* A menu opened on the same seat while this save was out waited for
@@ -11597,13 +11558,12 @@ time[data-ts] { cursor: help; }
 
   /* The seats whose settings are being saved, as their names by seat, and
      the failure of a save whose menu had closed, as {seat, text, until},
-     shown on the seats line in place of the eligible count, the failure
-     first, each cut to one line. A new save on the failed seat clears its
-     failure. */
+     shown in the top bar, the failure first, each cut to one line. A new
+     save on the failed seat clears its failure. */
   var saving = Object.create(null), saveFail = null;
   var SAVE_FAIL_MS = 20000;
-  function drawSeatLine() {
-    var el = $("seat-eligible"), names = Object.keys(saving).map(function (k) { return saving[k]; });
+  function drawSaveLine() {
+    var el = $("save-line"), names = Object.keys(saving).map(function (k) { return saving[k]; });
     if (saveFail && saveFail.until <= Date.now()) saveFail = null;
     el.textContent = "";
     el.removeAttribute("data-fail");
@@ -11613,8 +11573,6 @@ time[data-ts] { cursor: help; }
     } else if (names.length) {
       el.appendChild(h("span", "ld-spin save-spin")).setAttribute("aria-hidden", "true");
       el.appendChild(h("span", "clip", "saving " + (names.length === 1 ? names[0] : names.length + " seats") + "\u2026"));
-    } else {
-      el.textContent = state.eligibleText || "";
     }
     markClipped();
   }
@@ -13503,15 +13461,26 @@ time[data-ts] { cursor: help; }
     return stableAuths(st.auths).map(function (a) { return a.auth_id + "\u0000" + seatLabel(a) + "\u0000" + seatColor(a); });
   }
 
-  /* Focus survives a rebuild by key rather than by node: every generated stop
-     carries the same data-fk across renders. */
+  /* Focus survives a rebuild by key rather than by node: a generated control
+     carries the same data-fk across renders, and a stop that only shows a
+     tooltip is found again by its place among its section's stops. */
   function captureFocus() {
     var el = document.activeElement;
-    return el && el.getAttribute ? el.getAttribute("data-fk") : null;
+    if (!el || !el.getAttribute || el === document.body) return null;
+    return el.getAttribute("data-fk") || (el.id ? null : focusPlace(el));
   }
-
+  var STOPS = "[tabindex='0']";
+  function focusPlace(el) {
+    var box = el.closest("[id]"), i = box ? Array.prototype.indexOf.call(box.querySelectorAll(STOPS), el) : -1;
+    return i < 0 ? null : { box: box.id, i: i, cls: el.getAttribute("class") };
+  }
   function restoreFocus(key) {
     if (!key || document.activeElement !== document.body) return;
+    if (key.box) {
+      var box = $(key.box), stop = box && box.querySelectorAll(STOPS)[key.i];
+      if (stop && stop.getAttribute("class") === key.cls) stop.focus({ preventScroll: true });
+      return;
+    }
     var nodes = document.querySelectorAll("[data-fk]");
     for (var i = 0; i < nodes.length; i++) {
       if (nodes[i].getAttribute("data-fk") !== key) continue;
@@ -13574,6 +13543,7 @@ time[data-ts] { cursor: help; }
     var seats = stableAuths(st.auths);
     var ranks = rankSeats(st);
     var focused = captureFocus();
+    var hovered = tipFor && !tipByFocus ? tipAt : null;
     hideTip();
 
     $("loading").hidden = true;
@@ -13618,12 +13588,16 @@ time[data-ts] { cursor: help; }
        tip the render took down comes back to it. */
     var active = document.activeElement;
     if (focusReveals && active && active.getAttribute && active.getAttribute("data-tip")) { focusTip(active); tipByFocus = true; }
+    /* A pointer at rest over a tip keeps it: the element drawn in the old
+       one's place gets the event that raises it. */
+    var under = hovered && document.elementFromPoint(hovered.x, hovered.y);
+    if (under) under.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientX: hovered.x, clientY: hovered.y }));
   }
 
   /* The loading stage, while no reply has landed. Its card stays as it is;
      the reply's step says whether an attempt is out, and the line under it
-     says which one, or when the next goes and why the last failed. The sync
-     readout says the same in the bar. Until a first attempt fails there is
+     says which one, or when the next goes and why the last failed. The live
+     button says the same in the bar. Until a first attempt fails there is
      nothing for the sync and pause buttons to act on. */
   var loadNoted = 0;
   function renderLoading() {
@@ -13631,8 +13605,7 @@ time[data-ts] { cursor: help; }
     if (on) document.documentElement.setAttribute("data-loading", "");
     else document.documentElement.removeAttribute("data-loading");
     var hold = on && !state.data && state.inFlight && !state.failures;
-    $("refresh-toggle").disabled = hold;
-    $("sync-now").disabled = hold || syncing;
+    $("live-btn").disabled = hold;
     if (!on && loadNoted) { loadNoted = 0; $("load-note").textContent = ""; }
     if (!on || state.data) return;
     var n = state.failures, out = state.inFlight;
@@ -13641,9 +13614,7 @@ time[data-ts] { cursor: help; }
     var why = out ? (n ? "Retrying × " + n + " · " + took : "First attempt · " + took)
       : left ? "Retry × " + n + " in " + left : "Retry × " + n + " paused";
     if (n && state.error) why = "Last attempt: " + state.error + " · " + why;
-    $("live-dot").setAttribute("data-live", out ? "connecting" : "error");
-    $("snapshot-age").textContent = "connecting…";
-    $("next-sync").textContent = out ? "waiting " + took : left ? "retry in " + left : "retry paused";
+    drawLive(out ? "connecting" : "error", out ? "Connecting…" : left ? "Retry in " + left : "Retry paused", why);
     $("load-reply").className = out ? "on" : "bad";
     $("load-why").textContent = why;
     if (n !== loadNoted) {
@@ -13667,47 +13638,92 @@ time[data-ts] { cursor: help; }
     strip.appendChild(p);
   }
 
-  /* The dot carries whether the page is polling; the countdown carries when
-     the plugin next reads upstream. With nothing fetched yet there is no
-     reading to age, so the freshness readout says so instead. */
+  /* The newest reading any routed seat carries, hidden ones included, or
+     null. */
+  function newestReading(st) {
+    var newest = null;
+    routingAuths(st).forEach(function (a) {
+      var obs = parseT(a.snapshot && a.snapshot.observed_at);
+      if (obs && (!newest || obs > newest)) newest = obs;
+    });
+    return newest;
+  }
+
+  /* The plugin's read cadence in milliseconds, or 0 where the payload names
+     none. */
+  function pollEvery(st) {
+    var every = st && st.config && st.config.quota ? st.config.quota.poll_interval : 0;
+    return num(every) && every > 0 ? every / 1e6 : 0;
+  }
+
+  /* The live button's dot and words, and its menu: say explains the state
+     the words name. */
+  function drawLive(tone, text, say) {
+    var st = state.data || {}, now = nowMs(), newest = newestReading(st), next = parseT(st.next_poll_at), every = pollEvery(st);
+    $("live-dot").setAttribute("data-live", tone);
+    put("live-text", text);
+    put("live-say", say);
+    put("live-read", newest ? relText(newest, now) : "none yet");
+    put("live-next", !next ? "\u2014" : next - now < 1000 ? "due now" : "in " + durText(Math.floor((next - now) / 1000)));
+    put("live-how", every ? "Usage updates after each reply. The server checks all seats with the provider every " + everyText(every) + "." : "Usage updates after each reply. The server checks all seats with the provider at regular intervals.");
+    put("refresh-toggle", state.paused ? "Resume page" : "Pause page");
+    drawSync();
+  }
+  /* The read cadence in words: "2 minutes", or "90 seconds" where it is no
+     whole number of minutes. */
+  function everyText(ms) {
+    var s = Math.round(ms / 1000);
+    return s % 60 ? plural(s, "second", "seconds") : plural(s / 60, "minute", "minutes");
+  }
+  function put(id, text) { if ($(id).textContent !== text) $(id).textContent = text; }
+
+  /* Live means the page is following the plugin and the plugin is reading:
+     with two poll intervals and no reading from any seat, the button says the
+     figures are stale. */
   function setLive() {
-    /* While the loading stage is up it owns the bar's sync readout, and a
-       reply waiting on its view transition leaves the stage as it was. */
+    /* While the loading stage is up it owns the live button, and a reply
+       waiting on its view transition leaves the stage as it was. */
     if (!$("loading").hidden) { renderLoading(); return; }
-    var dot = $("live-dot");
-    var stale = document.documentElement.getAttribute("data-stale") === "true";
-    dot.setAttribute("data-live", state.error ? "error" : awaitingKey() ? "paused" : stale ? "stale" : state.paused ? "paused" : "live");
-    if (!state.data) $("snapshot-age").textContent = state.inFlight ? "loading…" : "never";
-    renderSync();
+    var st = state.data;
+    if (awaitingKey()) drawLive("paused", "Key required", "Enter the management key below to see seat usage.");
+    else if (st) {
+      var newest = newestReading(st), every = pollEvery(st), age = newest ? nowMs() - newest : 0;
+      if (state.paused) drawLive("paused", "Paused", "You paused this page at " + clockText(state.pausedAt) + ", but seats still work and usage is tracked.");
+      else if (state.error) drawLive("error", "Failed", "The last page refresh failed.");
+      else if (document.documentElement.getAttribute("data-stale") === "true") drawLive("stale", "Slow", "This page has been waiting over " + STALE_CUE_MS / 1000 + " seconds for an update.");
+      else if (!newest && routingAuths(st).length) drawLive("behind", "No readings", "No seat has a usage reading yet.");
+      else if (newest && every && age > 2 * every) drawLive("behind", "Stale", "The newest usage reading is " + durText(Math.floor(age / 1000)) + " old.");
+      else drawLive("live", "Live", "This page checks the server for updates about every " + REFRESH_MS / 1000 + " seconds.");
+    }
     renderLoading();
   }
 
-  /* The late reply, in words as well as in the amber line: the sync readout
-     says the figures are the last reply's, and the note is spoken once. */
-  var STALE_TEXT = "reply late · showing last reply";
+  var liveBtn = $("live-btn"), liveMenu = $("live-menu");
+  function openLiveMenu(on) {
+    liveMenu.hidden = !on;
+    liveBtn.setAttribute("aria-expanded", on ? "true" : "false");
+  }
+  liveBtn.addEventListener("click", function () { openLiveMenu(liveMenu.hidden); });
+  document.addEventListener("mousedown", function (ev) {
+    if (!liveMenu.contains(ev.target) && !liveBtn.contains(ev.target)) openLiveMenu(false);
+  });
+  liveMenu.parentNode.addEventListener("focusout", function (ev) {
+    if (ev.relatedTarget && ev.relatedTarget !== liveBtn && !liveMenu.contains(ev.relatedTarget)) openLiveMenu(false);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape" || liveMenu.hidden) return;
+    if (liveMenu.contains(document.activeElement)) liveBtn.focus();
+    openLiveMenu(false);
+  });
+
+  /* The late reply, in words as well as in the amber line: the live button
+     says so, and the note is spoken once. */
   function setStale(on) {
     var was = document.documentElement.getAttribute("data-stale") === "true";
     if (on) document.documentElement.setAttribute("data-stale", "true");
     else document.documentElement.removeAttribute("data-stale");
     if (on !== was) $("stale-note").textContent = on ? "Status reply late; showing the last reply." : "";
     setLive();
-  }
-
-  /* The next upstream read, counted down locally: the stamp loop ticks it
-     every second rather than the page asking the server for the time. Both
-     poll stamps are absent until the first poll returns, which is a state of
-     its own and not a countdown to zero. The cadence the poller keeps sits on
-     the button that overrides it. */
-  function renderSync() {
-    var host = $("next-sync");
-    var st = state.data;
-    var next = parseT(st && st.next_poll_at);
-    host.textContent = "";
-    if (awaitingKey()) { host.textContent = "waiting for key"; return; }
-    if (document.documentElement.getAttribute("data-stale") === "true") { host.textContent = STALE_TEXT; return; }
-    if (state.paused) { host.textContent = "paused"; return; }
-    if (!next) { host.textContent = st ? "first sync pending" : "—"; return; }
-    host.appendChild(stamp(next, "", "sync"));
   }
 
   /* The status route's URL for fam's representative model, the family the
@@ -13886,15 +13902,20 @@ time[data-ts] { cursor: help; }
     due.forEach(function (w) { w.fn(read); });
   }
 
-  /* The forced-read button while its fetch is out. The server answers a call
-     it throttles from the state it already holds, so this clears on the round
-     trip either way and never waits on a read that was refused. */
-  var syncing = false;
+  /* The forced-read button, held while its fetch is out or queued and for as
+     long after one goes out as the server refuses another. It stays focusable, so a
+     keyboard keeps its place in the menu. */
+  var SYNC_GAP_MS = 10000;
+  var syncing = false, syncedAt = 0;
+  function syncWait() { return Math.max(0, Math.ceil((syncedAt + SYNC_GAP_MS - Date.now()) / 1000)); }
+  function drawSync() {
+    var left = syncWait(), busy = syncing || !!(state.queued && state.queued.forceSync);
+    put("sync-now", busy ? "Syncing\u2026" : left ? "Sync in " + left + "s" : "Sync all seats");
+    $("sync-now").setAttribute("aria-disabled", busy || left ? "true" : "false");
+  }
   function setSyncing(on) {
-    var b = $("sync-now");
     syncing = on;
-    b.disabled = on;
-    b.textContent = on ? "Syncing…" : "Sync now";
+    drawSync();
   }
 
   var retryTimer = null;
@@ -13942,7 +13963,7 @@ time[data-ts] { cursor: help; }
 
   /* Every request is bounded and cancellable. A request that never settles
      would otherwise hold the in-flight flag for good, freezing the page —
-     including the Pause button's own refresh — behind a live green dot.
+     including the live button's own refresh — behind a live green dot.
      A user-initiated refresh supersedes whatever is running; the superseded
      handlers see a stale generation and leave the state alone.
 
@@ -13984,7 +14005,7 @@ time[data-ts] { cursor: help; }
     inFlightCtl = ctl;
     state.inFlight = true;
     state.attemptAt = Date.now();
-    if (forceSync) setSyncing(true);
+    if (forceSync) { syncedAt = Date.now(); setSyncing(true); }
     if (state.data) {
       staleTimer = window.setTimeout(function () { setStale(true); }, STALE_CUE_MS);
     } else {
@@ -14103,13 +14124,12 @@ time[data-ts] { cursor: help; }
   }
 
   function showKeyGate(message) {
-    setLive();
     if (message) gateMsg.textContent = message;
     if (!state.data) {
       $("loading").hidden = true;
       $("app").removeAttribute("aria-busy");
-      renderLoading();
     }
+    setLive();
     if (!gate.hidden) return;
     gate.hidden = false;
     keyInput.focus();
@@ -14165,8 +14185,11 @@ time[data-ts] { cursor: help; }
 
   /* --------------------------------------------------------------- wiring */
 
-  var syncBtn = $("sync-now");
-  syncBtn.addEventListener("click", function () { refresh(true, true); });
+  $("sync-now").addEventListener("click", function () {
+    if ($("sync-now").getAttribute("aria-disabled") === "true") return;
+    refresh(true, true);
+    drawSync();
+  });
 
   /* The card's button is hidden with the card, so focus goes to the seats it
      brought back. */
@@ -14175,17 +14198,14 @@ time[data-ts] { cursor: help; }
     $("sec-seats").focus({ preventScroll: true });
   });
 
-  var toggle = $("refresh-toggle");
-  toggle.addEventListener("click", function () {
+  $("refresh-toggle").addEventListener("click", function () {
     state.paused = !state.paused;
-    toggle.setAttribute("aria-pressed", state.paused ? "true" : "false");
-    toggle.textContent = state.paused ? "Resume refresh" : "Pause refresh";
+    state.pausedAt = Date.now();
     setLive();
-    renderSync();
     if (!state.paused) refresh(true);
   });
 
-  /* What the embedding page paints over the live bar, as the padding each
+  /* What the embedding page paints over the top bar, as the padding each
      side of its content needs to clear it. The frame is always same-origin
      (frame-ancestors 'self'), so the parent can be hit-tested, in rows 12px
      apart from the bar's top and columns 24px apart, over the band the bar
@@ -14304,7 +14324,7 @@ time[data-ts] { cursor: help; }
      so the bar's clearance is measured again on every tick. */
   window.setInterval(function () {
     tickStamps(); setLive(); clearKey = ""; scheduleClear();
-    if (saveFail && saveFail.until <= Date.now()) drawSeatLine();
+    if (saveFail && saveFail.until <= Date.now()) drawSaveLine();
   }, 1000);
 
   refresh(false);

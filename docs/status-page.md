@@ -24,33 +24,73 @@ of its own; see [Access and routes](#access-and-routes).
 
 ## The top bar
 
-**Next pick** names the seat the next new conversation lands on, for
-Standard requests and for each family with a window of its own. While no seat
-is eligible it counts down to the first seat back in the words of what holds
-it ("next seat resets in 8m" for a window, "lifts in" for a ceiling or a
-pause, "back in" for the host), or says every seat's login has expired, since
-no reset brings one back. It reads "plugin disabled · host routes every
-request" while the plugin is off.
-A seat hidden on the page still takes conversations, so the tiers, the ranks,
-Next pick and the next seat back count it: the seats shown keep the ranks the
-plugin gives them, and Next pick names a hidden seat, marked "hidden", when it
-is first. While every seat on the tier the host offers first is paused or at
-its ceiling and a lower tier has a seat free of both, Next pick reads "host
-picks" for that family, with what holds the top tier ("top tier paused", "top
-tier at its ceiling", or "top tier paused or at its ceiling"), the Seats subtitle and the Current
-window ranking say so, and that family's ranks are left off the seats and
-the ranking: the plugin declines, and CLIProxyAPI's own selector picks on
-the lower tier. When every seat on a family's serving tier is paused or at
-its ceiling and no lower tier can take the request, the Current window
-ranking says the plugin declines.
+**Next pick** names the seat that takes the next new conversation, for
+Standard requests and for each family with a window of its own. A coloured
+dot appears beside each seat name. Families that share a seat share one
+entry, such as "Standard + Fable". When every family goes to the same seat,
+only the seat name and dot appear.
 
-**Seats** counts the seats and how many are eligible for at least one family
-on that family's serving tier. Beside it, the age of the newest reading and
-the time of the next one, then:
+When a family has no eligible seat, "no seat eligible" appears in red,
+followed by a countdown to the first seat back. The wording tells you
+what holds that seat:
 
-- **Sync now** reads every seat at once, at most once every 10 seconds; the
-  next scheduled read is timed from it.
-- **Pause refresh** stops the page's own refresh until you resume it.
+- "resets in 8m" means its usage window resets in 8 minutes.
+- "lifts in 8m" means a ceiling or pause you set lifts in 8 minutes.
+- "back in 8m" means the host releases its hold in 8 minutes.
+
+When no family has an eligible seat, the Next pick label disappears and
+the bar reads, for example, "no seat eligible · next seat resets in 8m".
+If every seat's login has expired, the bar says so, since no reset brings
+a seat back. While the plugin is off, it reads "plugin disabled · host
+routes every request".
+
+A hidden seat still takes conversations. The tiers, ranks, Next pick and
+the countdown to the next seat all include it. Visible seats keep the
+ranks the plugin gives them. When a hidden seat is first, Next pick names
+it and marks it "hidden".
+
+When every seat on the tier the host offers first is paused or at its
+ceiling and a lower tier has a seat free of both, the plugin declines the
+request and CLIProxyAPI's own selector picks a seat on the lower tier.
+Next pick reads "host picks" for that family and gives the reason:
+"top tier paused", "top tier at its ceiling" or "top tier paused or at
+its ceiling". The Seats subtitle and the Current window ranking also
+show that the host picks. That family's ranks disappear from both the
+seats and the ranking.
+
+When every seat on a family's serving tier is paused or at its ceiling
+and no lower tier can take the request, the Current window ranking says
+the plugin declines.
+
+While a seat's boost, ceiling or pause is being saved, the bar shows
+"saving team-data…" beside the Live button. If the save fails, the reason
+appears there for 20 seconds.
+
+At the right of the bar:
+
+- **Live** opens a menu with the page's update status, the age of the
+  latest usage reading and the time until the next full check. The page
+  asks the plugin for new figures about every 3 seconds while its tab is
+  visible. These requests never reach Anthropic. A seat in use updates
+  after each reply it serves. The plugin also checks every seat with
+  Anthropic at the interval set by `poll-interval` (2 minutes by default).
+
+  The button reads "Paused" when you pause the page, "Slow" when the page
+  waits over 5 seconds for an update and "Failed" when the last refresh
+  fails. It reads "Stale" when no seat has had a reading for two poll
+  intervals, "No readings" when seats exist but none has a reading yet,
+  and "Key required" while the page waits for the management key.
+
+  The menu has two controls:
+
+  - **Sync all seats** checks every seat with Anthropic at once, at most
+    once every 10 seconds. The next scheduled check is timed from this
+    sync. The button reads "Syncing…" during the check, then counts down
+    until you can sync again, for example "Sync in 8s".
+  - **Pause page** stops the page from refreshing. Seats still serve
+    requests and the plugin still tracks usage. **Resume page** starts
+    refreshing again.
+
 - The theme switch cycles auto, light and dark. `?theme=dark` on the page's
   address pins one, for a screenshot or a link.
 
