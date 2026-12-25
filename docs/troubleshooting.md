@@ -76,7 +76,8 @@ window shows the rest.
   later reading shows room.
 - **not read yet**, **usage read failing** or **reading too old**: the plugin
   has no reading for the seat, or none newer than `max-staleness`. Check the
-  poll warning for why, then wait one `poll-interval` or press Sync now.
+  poll warning for why, then wait one `poll-interval` or press Sync all
+  seats in the Live menu.
 - **no window applies**: the seat's windows cap other model families only.
 - **bad reading**: the usage endpoint reported a value that is not a number.
 - **held by host** or **host disabled**: the host has the seat in a cooldown
@@ -108,8 +109,8 @@ in a row as this throttle and stops the sweep there; a refusal on a seat
 whose access token has run out, or whose login the host lists revoked, does
 not count. Each seat keeps its last reading, and routes on it until it is
 older than `max-staleness`; the next poll reads again. A `poll-interval`
-shorter than the default, or Sync now pressed repeatedly, makes this more
-likely.
+shorter than the default, or Sync all seats pressed repeatedly, makes this
+more likely.
 
 **The page warns that a quota poll is failing.** The warning names the seat
 and a category:

@@ -92,7 +92,7 @@ const pollBudget = 2 * time.Minute
 
 // MinForcedPollGap floors how often the page's status route may force a usage
 // read. Every open page can ask for one, and without a floor a few tabs clicking
-// Sync now could drive the usage endpoint fast enough to earn the pool a
+// Sync all seats could drive the usage endpoint fast enough to earn the pool a
 // throttle. A forced read is otherwise the same work the loop does on its own.
 const MinForcedPollGap = 10 * time.Second
 

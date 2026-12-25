@@ -24,33 +24,78 @@ of its own; see [Access and routes](#access-and-routes).
 
 ## The top bar
 
-**Next pick** names the seat the next new conversation lands on, for
-Standard requests and for each family with a window of its own. While no seat
-is eligible it counts down to the first seat back in the words of what holds
-it ("next seat resets in 8m" for a window, "lifts in" for a ceiling or a
-pause, "back in" for the host), or says every seat's login has expired, since
-no reset brings one back. It reads "plugin disabled · host routes every
-request" while the plugin is off.
-A seat hidden on the page still takes conversations, so the tiers, the ranks,
-Next pick and the next seat back count it: the seats shown keep the ranks the
-plugin gives them, and Next pick names a hidden seat, marked "hidden", when it
-is first. While every seat on the tier the host offers first is paused or at
-its ceiling and a lower tier has a seat free of both, Next pick reads "host
-picks" for that family, with what holds the top tier ("top tier paused", "top
-tier at its ceiling", or "top tier paused or at its ceiling"), the Seats subtitle and the Current
-window ranking say so, and that family's ranks are left off the seats and
-the ranking: the plugin declines, and CLIProxyAPI's own selector picks on
-the lower tier. When every seat on a family's serving tier is paused or at
-its ceiling and no lower tier can take the request, the Current window
-ranking says the plugin declines.
+**Next pick** names the seat that takes the next new conversation, for
+Standard requests and for each family with a window of its own. A coloured
+dot appears beside each seat name. Families that share a seat share one
+entry, such as "Standard + Fable". When every family goes to the same seat,
+only the seat name and dot appear.
 
-**Seats** counts the seats and how many are eligible for at least one family
-on that family's serving tier. Beside it, the age of the newest reading and
-the time of the next one, then:
+When a family has no eligible seat, "no seat eligible" appears in red,
+followed by a countdown to the first seat back. The wording tells you
+what holds that seat:
 
-- **Sync now** reads every seat at once, at most once every 10 seconds; the
-  next scheduled read is timed from it.
-- **Pause refresh** stops the page's own refresh until you resume it.
+- "resets in 8m" means its usage window resets in 8 minutes.
+- "lifts in 8m" means a ceiling or pause you set lifts in 8 minutes.
+- "back in 8m" means the host releases its hold in 8 minutes.
+
+When no family has an eligible seat, the Next pick label disappears and
+the bar names the first seat back, for example, "no seat eligible · Seat B
+resets in 8m". When only one family has no eligible seat, its entry shows
+when the first seat is back and, if there's room, the seat's name.
+If every seat's login has expired, the bar says so, since no reset brings
+a seat back. While the plugin is off, it reads "plugin disabled · host
+routes every request".
+
+A hidden seat still takes conversations. The tiers, ranks, Next pick and
+the countdown to the next seat all include it. Visible seats keep the
+ranks the plugin gives them. When a hidden seat is first, Next pick names
+it and marks it "hidden".
+
+When every seat on the tier the host offers first is paused or at its
+ceiling and a lower tier has a seat free of both, the plugin declines the
+request and CLIProxyAPI's own selector picks a seat on the lower tier.
+Next pick reads "host picks" for that family and gives the reason:
+"top tier paused", "top tier at its ceiling" or "top tier paused or at
+its ceiling". The Seats subtitle and the Current window ranking also
+show that the host picks. That family's ranks disappear from both the
+seats and the ranking.
+
+When every seat on a family's serving tier is paused or at its ceiling
+and no lower tier can take the request, the Current window ranking says
+the plugin declines.
+
+If a save fails after the seat menu closes, the reason appears beside the
+Live button for 20 seconds or until you save the seat again.
+
+At the right of the bar:
+
+- **Live** opens a menu with the page's update status, the age of the
+  latest usage reading and the time until the next full check. The page
+  asks the plugin for new figures about every 3 seconds while its tab is
+  visible. These requests never reach Anthropic. A seat in use updates
+  after each reply it serves. The plugin also checks every seat with
+  Anthropic at the interval set by `poll-interval` (2 minutes by default).
+
+  The button reads "Paused" when you pause the page, "Slow" when the page
+  waits over 5 seconds for an update and "Failed" when the last refresh
+  fails. It reads "Stale" when no seat has had a reading for two poll
+  intervals, "No readings" when seats exist but none has a reading yet,
+  and "Key required" while the page waits for the management key. When the
+  page is otherwise live and the warnings box at the top scrolls out of
+  view, the button reads, for example, "2 warnings".
+
+  The menu has these controls:
+
+  - **View warnings** returns you to the warnings box. It appears only while
+    the box is out of view.
+  - **Sync all seats** checks every seat with Anthropic at once, at most
+    once every 10 seconds. The next scheduled check is timed from this
+    sync. The button reads "Syncing…" during the check, then counts down
+    until you can sync again, for example "Sync in 8s".
+  - **Pause page** stops the page from refreshing. Seats still serve
+    requests and the plugin still tracks usage. **Resume page** starts
+    refreshing again.
+
 - The theme switch cycles auto, light and dark. `?theme=dark` on the page's
   address pins one, for a screenshot or a link.
 
@@ -87,10 +132,12 @@ window's current cycle.
   sit.
 - A seat still eligible for some family keeps its plain row.
 
-While no seat can take a Standard request, the section's subtitle says so and
-names the first seat back. The scheduler can still send a new conversation to
-a seat the host offers then, preferring one Anthropic has not refused or
-reported full.
+The section's subtitle gives the seat order and says that #1 is the next
+pick, or each family's next pick. When no family has an eligible seat, the subtitle shows only the
+seat order and any remaining limit resets, since the top bar says no seat
+is eligible. While no seat can take a Standard request, the scheduler can
+still send a new conversation to a seat the host offers, preferring one
+Anthropic has not refused or reported full.
 
 ### Priority tiers
 
@@ -237,14 +284,14 @@ open never ends a setting you have not seen. A seat hidden on the page counts it
 boost and its pause in the "hidden" line, and that line's tooltip names each
 hidden seat's boost, pause and ceiling.
 
-While a save is out, **Save** turns to a spinner and "Saving…", and the
-**Seats** line reads "saving" and the seat's name, or how many seats are
-saving, so the save still shows after the menu closes. Saves on different
-seats run at once; a menu opened on a seat that is still saving waits for
-that save. The page shows a change as soon as the plugin answers it, without
-waiting for the next read. A save that fails after its menu closed shows on
-the **Seats** line for 20 seconds, in place of the saving words, until the
-seat is saved again; words the line cuts short show whole in its tooltip.
+While a save is in progress, the seat menu's **Save** button shows a
+spinner and "Saving…". Saves on different seats run at once. If you open
+the menu for a seat that's still saving, the menu waits for that save.
+The page shows a change as soon as the plugin answers it, without waiting
+for the next read. If a save fails after the menu closes, the reason
+appears beside the Live button in the top bar for 20 seconds or until you
+save that seat again. If the bar is narrow, the reason appears just below
+it. A tooltip shows the full text if the bar cuts it short.
 [How it picks](how-it-picks.md#boosts) says what a boost does,
 [Ceilings](how-it-picks.md#ceilings) what a ceiling does, and
 [Pauses](how-it-picks.md#pauses) what a pause does.

@@ -213,7 +213,7 @@ The plugin sends no probe requests. A seat's reading comes from two sources:
   window, the all-models weekly window and each model family's weekly window,
   plus any limit resets the seat holds. The plugin reads it for every seat
   each `poll-interval` (two minutes by default), again a few seconds after
-  each reset, and when you press Sync now on the status page.
+  each reset, and when you press Sync all seats on the status page.
 - **Response headers.** The rate-limit headers on every response your own
   requests get update the 5-hour, weekly and Fable weekly windows and record
   any refusal. The seat taking new conversations closes its gap as it works,
