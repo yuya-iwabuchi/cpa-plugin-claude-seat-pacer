@@ -39,7 +39,9 @@ what holds that seat:
 - "back in 8m" means the host releases its hold in 8 minutes.
 
 When no family has an eligible seat, the Next pick label disappears and
-the bar reads, for example, "no seat eligible · next seat resets in 8m".
+the bar names the first seat back, for example, "no seat eligible · Seat B
+resets in 8m". When only one family has no eligible seat, its entry shows
+when the first seat is back and, if there's room, the seat's name.
 If every seat's login has expired, the bar says so, since no reset brings
 a seat back. While the plugin is off, it reads "plugin disabled · host
 routes every request".
@@ -62,9 +64,8 @@ When every seat on a family's serving tier is paused or at its ceiling
 and no lower tier can take the request, the Current window ranking says
 the plugin declines.
 
-While a seat's boost, ceiling or pause is being saved, the bar shows
-"saving team-data…" beside the Live button. If the save fails, the reason
-appears there for 20 seconds.
+If a save fails after the seat menu closes, the reason appears beside the
+Live button for 20 seconds or until you save the seat again.
 
 At the right of the bar:
 
@@ -79,10 +80,14 @@ At the right of the bar:
   waits over 5 seconds for an update and "Failed" when the last refresh
   fails. It reads "Stale" when no seat has had a reading for two poll
   intervals, "No readings" when seats exist but none has a reading yet,
-  and "Key required" while the page waits for the management key.
+  and "Key required" while the page waits for the management key. When the
+  page is otherwise live and the warnings box at the top scrolls out of
+  view, the button reads, for example, "2 warnings".
 
-  The menu has two controls:
+  The menu has these controls:
 
+  - **View warnings** returns you to the warnings box. It appears only while
+    the box is out of view.
   - **Sync all seats** checks every seat with Anthropic at once, at most
     once every 10 seconds. The next scheduled check is timed from this
     sync. The button reads "Syncing…" during the check, then counts down
@@ -127,10 +132,12 @@ window's current cycle.
   sit.
 - A seat still eligible for some family keeps its plain row.
 
-While no seat can take a Standard request, the section's subtitle says so and
-names the first seat back. The scheduler can still send a new conversation to
-a seat the host offers then, preferring one Anthropic has not refused or
-reported full.
+The section's subtitle gives the seat order and says that #1 is the next
+pick, or each family's next pick. When no family has an eligible seat, the subtitle shows only the
+seat order and any remaining limit resets, since the top bar says no seat
+is eligible. While no seat can take a Standard request, the scheduler can
+still send a new conversation to a seat the host offers, preferring one
+Anthropic has not refused or reported full.
 
 ### Priority tiers
 
@@ -277,14 +284,14 @@ open never ends a setting you have not seen. A seat hidden on the page counts it
 boost and its pause in the "hidden" line, and that line's tooltip names each
 hidden seat's boost, pause and ceiling.
 
-While a save is out, **Save** turns to a spinner and "Saving…", and the
-**Seats** line reads "saving" and the seat's name, or how many seats are
-saving, so the save still shows after the menu closes. Saves on different
-seats run at once; a menu opened on a seat that is still saving waits for
-that save. The page shows a change as soon as the plugin answers it, without
-waiting for the next read. A save that fails after its menu closed shows on
-the **Seats** line for 20 seconds, in place of the saving words, until the
-seat is saved again; words the line cuts short show whole in its tooltip.
+While a save is in progress, the seat menu's **Save** button shows a
+spinner and "Saving…". Saves on different seats run at once. If you open
+the menu for a seat that's still saving, the menu waits for that save.
+The page shows a change as soon as the plugin answers it, without waiting
+for the next read. If a save fails after the menu closes, the reason
+appears beside the Live button in the top bar for 20 seconds or until you
+save that seat again. If the bar is narrow, the reason appears just below
+it. A tooltip shows the full text if the bar cuts it short.
 [How it picks](how-it-picks.md#boosts) says what a boost does,
 [Ceilings](how-it-picks.md#ceilings) what a ceiling does, and
 [Pauses](how-it-picks.md#pauses) what a pause does.

@@ -245,6 +245,11 @@ a { color: inherit; }
 .pick-seat { display: flex; align-items: baseline; min-width: 0; font: 600 12.5px/1.35 var(--sans); color: var(--ink-1); white-space: nowrap; }
 .pick-seat .seat-dot { width: 8px; height: 8px; margin-right: 6px; align-self: center; }
 .pick-none { font-weight: 600; color: var(--neg-text); }
+/* Beside a red "no seat eligible", the first seat back and when: its name is
+   the part that gives way. */
+.pick-out { display: flex; min-width: 0; white-space: pre; }
+.pick-out > * { flex: none; }
+.pick-out > .clip { flex: 0 1 auto; min-width: 5ch; margin-right: .35em; }
 .ctl { position: relative; flex: none; display: flex; align-items: center; margin-left: 6px; }
 @container topbar (max-width: 564px) {
   /* The controls share the name's row where they fit, the picks take the
@@ -255,6 +260,10 @@ a { color: inherit; }
   .next { order: 2; flex: 0 0 100%; }
   #next-pick { flex: 1 1 0; flex-direction: column; flex-wrap: nowrap; }
   #next-pick[data-split] .pick-fam { min-width: 54px; }
+  /* A family's own line has no room for the name, which its row shows
+     unless the seat is hidden. */
+  #next-pick[data-split] .pick-out { flex-wrap: wrap; }
+  #next-pick[data-split] .pick-out > .clip:not([data-hidden]) { display: none; }
 }
 .btn-row { display: flex; gap: 6px; }
 button {
@@ -284,6 +293,7 @@ button {
 .live-menu dd { margin: 0; font: 500 12px/1.55 var(--mono); color: var(--ink-1); text-align: right; }
 .live-menu .lm-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 12px; }
 .live-menu .lm-acts button { min-height: 32px; }
+#view-warnings { grid-column: 1 / -1; }
 /* In a stacked bar the menu hangs from the bar rather than the button, whose
    place an embedding page's controls can move. */
 @container topbar (max-width: 564px) {
@@ -452,7 +462,6 @@ svg.tl rect.row-down[data-down="pause"] { fill: var(--down-pause); }
 svg.tl text.down-note { font-size: 11.5px; }
 svg.tl text.down-note .dn-what { font-weight: 600; fill: var(--ink-1); }
 svg.tl text.down-note .dn-when { fill: var(--ink-2); }
-#seats-sub .sub-none { font-weight: 600; color: var(--neg-text); }
 #seats-sub .sub-host { color: var(--ink-1); }
 .sec-line { flex: 1 1 40px; height: 1px; background: var(--rule); }
 .sec-tools { display: flex; gap: 8px; align-items: center; margin-left: auto; }
@@ -1459,10 +1468,9 @@ th[aria-sort] button { color: var(--ink-1); }
 @keyframes spin { to { transform: rotate(360deg); } }
 /* A save's spinner sits inline before its words, sized to the line. */
 .ld-spin.save-spin { display: inline-block; width: 9px; height: 9px; margin: 0 5px 0 0; border-width: 1.5px; vertical-align: -1px; }
-.save-line { font: 400 12px/1.35 var(--sans); color: var(--ink-2); white-space: nowrap; }
+.save-line { font: 400 12px/1.35 var(--sans); color: var(--critical); white-space: nowrap; }
 .save-line:empty { display: none; }
-.save-line[data-fail] { color: var(--critical); }
-/* A save's words keep to one line in the bar; markClipped gives cut words
+/* A failed save's words keep to one line in the bar; markClipped gives cut words
    their tooltip. */
 .save-line .clip { display: inline-block; max-width: min(32ch, 24vw); vertical-align: bottom; }
 /* A bar with no room to spare beside the picks hangs the words under it,
@@ -1659,6 +1667,7 @@ time[data-ts] { cursor: help; }
           </dl>
           <p id="live-how"></p>
           <div class="lm-acts">
+            <button type="button" id="view-warnings" hidden>View warnings</button>
             <button type="button" id="sync-now">Sync all seats</button>
             <button type="button" id="refresh-toggle">Pause page</button>
           </div>
@@ -1802,7 +1811,7 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#sec-pace">skip to next section</a>
         <span class="sec-idx"></span>
         <h2>Seats</h2>
-        <span class="sec-sub" id="seats-sub">seats by name &middot; #1 takes the next new conversation</span>
+        <span class="sec-sub" id="seats-sub">seats by name &middot; #1 is the next pick</span>
         <span class="sec-line"></span>
       </div>
       <div class="card tl-card">
@@ -2180,7 +2189,7 @@ time[data-ts] { cursor: help; }
   }
 
   var STAMP_MODES = { rel: relText, reset: resetText, up: upText,
-    next: nextResetText, lift: liftText, back: backText, nextLift: nextLiftText, nextBack: nextBackText };
+    lift: liftText, back: backText };
 
   /* When a hold at a seat's ceiling lets go: the reset of the window that
      holds it, or the end of the level there where that comes first. */
@@ -2188,18 +2197,6 @@ time[data-ts] { cursor: help; }
     var s = Math.floor((d.getTime() - base) / 1000);
     return s < 10 ? "lifts at the next reading" : "lifts in " + durText(s);
   }
-
-  /* When the pool next has a seat back, overdue once it passes, as any
-     reset is. */
-  function nextResetText(d, base) {
-    return "next seat " + resetText(d, base);
-  }
-  function nextLiftText(d, base) { return "next seat " + liftText(d, base); }
-  function nextBackText(d, base) { return "next seat " + backText(d, base); }
-  /* The stamp mode a pool countdown takes from what holds its first seat
-     back: a ceiling or a pause lifts, the host's hold comes back, a window
-     resets. */
-  function nextMode(cause) { return cause === "ceiling" || cause === "pause" ? "nextLift" : cause === "host" ? "nextBack" : "next"; }
 
   /* A <time> that keeps ticking: the stamp loop rewrites every [data-ts].
      Its tooltip names the exact instant. */
@@ -9652,14 +9649,10 @@ time[data-ts] { cursor: help; }
     if (held) $("seats-sub").appendChild(h("span", "sub-resets", " · " + held));
   }
 
-  /* The Seats subtitle: how the rows are ordered and which seat takes the
-     next new conversation, or that the host picks it while the top tier is
-     at its ceiling, naming the families it picks for where those are not
-     every family, or, while no seat can take a Standard request, that state
-     and the first seat back, as the top bar counts it. A family
-     whose return differs has its own entry in the top bar, so the subtitle
-     then names the family it speaks for. Scoring is per request family, so
-     with a family cap in the pool each seat carries one rank per family. */
+  /* The Seats subtitle: how the rows are ordered and what the disc numbered
+     1 marks, or that the host picks while the top tier is at its ceiling,
+     naming the families it picks for where those are not every family.
+     While no row carries a 1 only the order is left; the top bar says why. */
   function renderSeatsSub(st, ranks) {
     var el = $("seats-sub"), order = ranks.tier.multi ? "seats by priority, then name · " : "seats by name · ";
     var off = !!(st.config && st.config.enabled === false);
@@ -9670,32 +9663,12 @@ time[data-ts] { cursor: help; }
       el.appendChild(tipOnly(h("span", "sub-host", hostPickText(ranks, STANDARD)), HOST_PICK_TIP));
       return;
     }
-    if (off || !stableAuths(st.auths).length || ranks.lead[STANDARD] || !ranks.known[STANDARD]) {
-      el.textContent = order + (scopedFamilies(st).length ? "each family's #1 takes its next new conversation"
-        : "#1 takes the next new conversation");
-      if (hosted.length && !off) {
-        el.appendChild(document.createTextNode(" · "));
-        el.appendChild(tipOnly(h("span", "sub-host", "host picks " + andList(hosted.map(rankLabel))), HOST_PICK_TIP));
-      }
-      return;
+    var led = off || !stableAuths(st.auths).length || ranks.fams.some(function (f) { return ranks.lead[f]; });
+    el.textContent = !led ? order.replace(/ \u00b7 $/, "") : order + (scopedFamilies(st).length ? "#1 is each family\u2019s next pick" : "#1 is the next pick");
+    if (hosted.length && !off) {
+      el.appendChild(document.createTextNode(" \u00b7 "));
+      el.appendChild(tipOnly(h("span", "sub-host", "host picks " + andList(hosted.map(rankLabel))), HOST_PICK_TIP));
     }
-    if (ranks.tier.multi) el.appendChild(document.createTextNode(order));
-    el.appendChild(h("span", "sub-none", "no seat eligible"));
-    if (loginFacts(st).all) {
-      el.appendChild(document.createTextNode(" · every login expired"));
-      return;
-    }
-    var first = firstBack(st, STANDARD, ranks);
-    var at = first ? first.at.getTime() : null;
-    var differs = ranks.fams.some(function (f) {
-      if (f === STANDARD || ranks.lead[f] || !ranks.known[f]) return false;
-      var r = returnsAt(st, f, ranks);
-      return (r ? r.getTime() : null) !== at;
-    });
-    if (!first) return;
-    el.appendChild(document.createTextNode(" · " + (differs ? "for Standard, " : "")));
-    el.appendChild(stamp(first.at, "", nextMode(first.cause)));
-    el.appendChild(document.createTextNode(" (" + seatLabel(first.a) + ")"));
   }
 
   /* A hold in the page's words, with the instant it lifts where one is known,
@@ -9843,10 +9816,6 @@ time[data-ts] { cursor: help; }
     return first;
   }
 
-  function returnsAt(st, fam, ranks) {
-    var first = firstBack(st, fam, ranks);
-    return first ? first.at : null;
-  }
 
   /* Where traffic goes while the plugin is switched off in the host config:
      the host, which this page cannot see into. The bar says
@@ -9866,8 +9835,8 @@ time[data-ts] { cursor: help; }
      families that share an outcome share an entry that names them, and one
      outcome for all of them needs no name. A family whose ranking is unknown
      this refresh reads as unknown, never as the last answer. With no seat
-     left to take the family the entry says so, and counts down to the first
-     seat back; where the requests go meanwhile, another credential or the
+     left to take the family the entry says so, names the first seat back and
+     counts down to it; where the requests go meanwhile, another credential or the
      seat with the fewest live conversations, is the ranking's and the
      routing log's to say. Every seat's login expired is the one cause that
      no countdown ends, so the entry names it instead. A seat hidden on this
@@ -9882,8 +9851,8 @@ time[data-ts] { cursor: help; }
       if (same) same.fams.push(fam);
       else { o.fams = [fam]; picks.push(o); }
     });
-    var split = picks.length > 1, led = picks.some(function (p) { return p.seat; });
-    $("next-key").hidden = !led;
+    var split = picks.length > 1;
+    $("next-key").hidden = !picks.some(function (p) { return p.seat; });
     next.toggleAttribute("data-split", split);
     next.textContent = "";
     picks.forEach(function (p) {
@@ -9893,11 +9862,17 @@ time[data-ts] { cursor: help; }
         e.appendChild(pickSeat(byID[p.seat]));
         if (seatHidden(byID[p.seat])) e.appendChild(h("span", "", "hidden"));
       } else if (p.none) {
-        var why = h("span", "");
+        var why = h("span", "pick-out");
         why.appendChild(h("span", "pick-none", "no seat eligible"));
         if (p.back || p.text) why.appendChild(document.createTextNode(" \u00b7 "));
-        if (p.back) why.appendChild(stamp(p.back.at, "", led ? DOWN_ENDS[p.back.cause] : nextMode(p.back.cause)));
-        else if (p.text) why.appendChild(document.createTextNode(p.text));
+        if (p.back) {
+          var gone = seatHidden(p.back.a), name = seatLabel(p.back.a) + (gone ? " (hidden)" : "");
+          var who = h("span", "clip", name);
+          who.setAttribute("data-full", name);
+          who.toggleAttribute("data-hidden", gone);
+          why.appendChild(who);
+          why.appendChild(stamp(p.back.at, "", DOWN_ENDS[p.back.cause]));
+        } else if (p.text) why.appendChild(document.createTextNode(p.text));
         e.appendChild(why);
       } else {
         e.appendChild(p.tip ? tipOnly(h("span", "", p.text), p.tip) : h("span", "", p.text));
@@ -9917,7 +9892,7 @@ time[data-ts] { cursor: help; }
     if (!seated) return { key: "empty", text: "\u2014" };
     if (loginFacts(st).all) return { key: "logins", none: true, text: "every login expired" };
     var back = firstBack(st, fam, ranks);
-    return { key: "none:" + (back ? back.cause + back.at.getTime() : ""), none: true, back: back };
+    return { key: "none:" + (back ? back.a.auth_id + ":" + back.cause + back.at.getTime() : ""), none: true, back: back };
   }
 
   /* A seat's dot and name; fitName cuts a long name. */
@@ -11427,12 +11402,12 @@ time[data-ts] { cursor: help; }
     var seat = menu.seat, label = seatLabel(menu.a);
     menu.busy = true;
     setMenuBusy(menu, true);
-    saving[seat] = label;
+    saving[seat] = true;
     if (saveFail && saveFail.seat === seat) saveFail = null;
     drawSaveLine();
     var took = [], endBack = null, had = document.activeElement;
     /* A menu closed while its save was out leaves a failure in the top
-       bar, where the save showed, and in a menu open on the seat since. */
+       bar and in a menu open on the seat since. */
     var tell = function (text, failed) {
       text = (took.length ? "Saved " + andList(took) + ". " : "") + text;
       if (seatMenu === menu) menu.error.textContent = text;
@@ -11556,24 +11531,16 @@ time[data-ts] { cursor: help; }
     }
   }
 
-  /* The seats whose settings are being saved, as their names by seat, and
-     the failure of a save whose menu had closed, as {seat, text, until},
-     shown in the top bar, the failure first, each cut to one line. A new
-     save on the failed seat clears its failure. */
+  /* The seats whose settings are being saved, by seat, and the failure of a
+     save whose menu had closed, as {seat, text, until}, shown in the top bar
+     on one line. A new save on the failed seat clears its failure. */
   var saving = Object.create(null), saveFail = null;
   var SAVE_FAIL_MS = 20000;
   function drawSaveLine() {
-    var el = $("save-line"), names = Object.keys(saving).map(function (k) { return saving[k]; });
+    var el = $("save-line");
     if (saveFail && saveFail.until <= Date.now()) saveFail = null;
     el.textContent = "";
-    el.removeAttribute("data-fail");
-    if (saveFail) {
-      el.setAttribute("data-fail", "true");
-      el.appendChild(h("span", "clip", saveFail.text));
-    } else if (names.length) {
-      el.appendChild(h("span", "ld-spin save-spin")).setAttribute("aria-hidden", "true");
-      el.appendChild(h("span", "clip", "saving " + (names.length === 1 ? names[0] : names.length + " seats") + "\u2026"));
-    }
+    if (saveFail) el.appendChild(h("span", "clip", saveFail.text));
     markClipped();
   }
 
@@ -13312,6 +13279,7 @@ time[data-ts] { cursor: help; }
     }
     box.insertBefore(wrap, box.querySelector("h2").nextSibling);
     var n = seats.length + own;
+    warnCount = n || pools.length;
     box.querySelector("h2").textContent = !n ? (pools.length ? "Logins" : "Login") : n === 1 ? "Warning" : n + " warnings";
     if (acts.some(function (m) { return m.tone === "critical"; })) box.classList.add("err");
     else if (acts.some(function (m) { return m.tone === "serious"; })) box.classList.add("serious");
@@ -13329,6 +13297,7 @@ time[data-ts] { cursor: help; }
     var host = $("warnings");
     host.textContent = "";
     var msgs = (st.warnings || []).slice();
+    warnCount = msgs.length;
     if (!msgs.length) { host.hidden = true; return; }
     host.hidden = false;
     var box = h("div", "banner");
@@ -13548,12 +13517,12 @@ time[data-ts] { cursor: help; }
 
     $("loading").hidden = true;
     $("app").removeAttribute("aria-busy");
-    setLive();
     renderHeader(st, ranks);
     keepPasteFocus(function () {
       renderWarnings(st);
       renderLogins(st);
     });
+    setLive();
 
     var empty = !seats.length;
     var pooled = !!(st.auths || []).length;
@@ -13666,6 +13635,8 @@ time[data-ts] { cursor: help; }
     put("live-read", newest ? relText(newest, now) : "none yet");
     put("live-next", !next ? "\u2014" : next - now < 1000 ? "due now" : "in " + durText(Math.floor((next - now) / 1000)));
     put("live-how", every ? "Usage updates after each reply. The server checks all seats with the provider every " + everyText(every) + "." : "Usage updates after each reply. The server checks all seats with the provider at regular intervals.");
+    if (!warnAway && document.activeElement === $("view-warnings")) liveBtn.focus();
+    $("view-warnings").hidden = !warnAway;
     put("refresh-toggle", state.paused ? "Resume page" : "Pause page");
     drawSync();
   }
@@ -13675,16 +13646,28 @@ time[data-ts] { cursor: help; }
     var s = Math.round(ms / 1000);
     return s % 60 ? plural(s, "second", "seconds") : plural(s / 60, "minute", "minutes");
   }
+  /* How many warnings the box at the top of the page holds, and whether it
+     has scrolled out from under the bar. */
+  var warnCount = 0, warnAway = false;
+  function warningsAway() {
+    var box = $("warnings");
+    return !!warnCount && !box.hidden &&
+      box.getBoundingClientRect().bottom <= document.querySelector(".livebar").getBoundingClientRect().bottom;
+  }
+  window.addEventListener("scroll", function () { if (warningsAway() !== warnAway) setLive(); }, { passive: true });
+
   function put(id, text) { if ($(id).textContent !== text) $(id).textContent = text; }
 
   /* Live means the page is following the plugin and the plugin is reading:
      with two poll intervals and no reading from any seat, the button says the
-     figures are stale. */
+     figures are stale. While all that holds, warnings scrolled out of view
+     take the button's word. */
   function setLive() {
     /* While the loading stage is up it owns the live button, and a reply
        waiting on its view transition leaves the stage as it was. */
     if (!$("loading").hidden) { renderLoading(); return; }
     var st = state.data;
+    warnAway = warningsAway();
     if (awaitingKey()) drawLive("paused", "Key required", "Enter the management key below to see seat usage.");
     else if (st) {
       var newest = newestReading(st), every = pollEvery(st), age = newest ? nowMs() - newest : 0;
@@ -13693,6 +13676,7 @@ time[data-ts] { cursor: help; }
       else if (document.documentElement.getAttribute("data-stale") === "true") drawLive("stale", "Slow", "This page has been waiting over " + STALE_CUE_MS / 1000 + " seconds for an update.");
       else if (!newest && routingAuths(st).length) drawLive("behind", "No readings", "No seat has a usage reading yet.");
       else if (newest && every && age > 2 * every) drawLive("behind", "Stale", "The newest usage reading is " + durText(Math.floor(age / 1000)) + " old.");
+      else if (warnAway) drawLive("behind", plural(warnCount, "warning", "warnings"), "This page is up to date, with " + (warnCount === 1 ? "a warning" : "warnings") + " at the top.");
       else drawLive("live", "Live", "This page checks the server for updates about every " + REFRESH_MS / 1000 + " seconds.");
     }
     renderLoading();
@@ -13704,6 +13688,11 @@ time[data-ts] { cursor: help; }
     liveBtn.setAttribute("aria-expanded", on ? "true" : "false");
   }
   liveBtn.addEventListener("click", function () { openLiveMenu(liveMenu.hidden); });
+  $("view-warnings").addEventListener("click", function () {
+    liveBtn.focus();
+    openLiveMenu(false);
+    window.scrollTo({ top: 0 });
+  });
   document.addEventListener("mousedown", function (ev) {
     if (!liveMenu.contains(ev.target) && !liveBtn.contains(ev.target)) openLiveMenu(false);
   });

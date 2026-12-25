@@ -452,7 +452,7 @@ func TestPageHasElementsTheScriptNeeds(t *testing.T) {
 	ids := []string{
 		"tooltip", "svg-ns",
 		"page-foot", "plugin-facts", "next-pick", "next-key", "save-line",
-		"live-btn", "live-menu", "live-say", "live-read", "live-next", "live-how", "refresh-toggle", "theme-toggle", "sync-now",
+		"live-btn", "live-menu", "live-say", "live-read", "live-next", "live-how", "view-warnings", "refresh-toggle", "theme-toggle", "sync-now",
 		"live-dot", "live-text",
 		"error-strip", "warnings", "loading", "load-reply", "load-why", "load-note", "empty-state", "hidden-state", "show-all-seats", "app",
 		"sec-seats", "seats-sub",
