@@ -105,6 +105,14 @@ Each seat's windows as bars, the weekly ones against their target, with the
 gap to target and the time to reset, beside a two-week timeline of each
 window's current cycle.
 
+When the card is narrower than 600 px, all the figures fit without swiping.
+The meter fills the remaining space and disappears on the narrowest phones
+(about 350 px wide or less). For held seats, the reason for the hold and
+its end time appear below the seat name. Chips that don't fit fold into
+`+N`, whose tooltip lists them. A shaded edge shows there's more to see.
+Swipe left to view the timeline. The reset icons need a short swipe only at
+320 px when limit resets are held.
+
 - Where a window's target has passed 100%, it lies past the end of the bar
   and shows as a chevron at its end ("target past full").
 - A window holding its seat off, full or refused, is hatched red and marked
