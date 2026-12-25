@@ -334,9 +334,10 @@ type AuthSnapshot struct {
 	// ErrCategory is the machine-readable class of Err, such as auth or
 	// timeout, so the status app can render it without parsing the message.
 	ErrCategory string `json:"err_category,omitempty"`
-	// Resets is the seat's limit-reset grants as of its latest usage read,
-	// and nil when that read carried no grants list it could read, or before
-	// the first read since the plugin started.
+	// Resets is the seat's limit-reset grants as of its latest usage read
+	// or the answer to a reset used since, and nil when that read carried no
+	// grants list it could read, or before the first read since the plugin
+	// started.
 	Resets *ResetGrants `json:"resets,omitempty"`
 }
 

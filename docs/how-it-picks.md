@@ -108,11 +108,13 @@ the next reset on its weekly cycle, whole weeks after it.
 
 The span ends at that reset, or earlier when the window resets early, as when
 someone uses one of the seat's limit resets on claude.ai, in Claude Code or
-from the status page. The plugin takes the window to have reset when its
-usage reads 5% or under after a fall that a second reading confirms, within
-a poll or two of the reset. A reset that gives back only part of the window
-and leaves it above 5%, as a Fable reset can do to the all-models weekly
-window, leaves the span running.
+from the status page. If a reset from the status page leaves the window at
+5% or under, the span ends as soon as Anthropic accepts the claim. For a
+reset on claude.ai or in Claude Code, the plugin takes the window to have
+reset when its usage reads 5% or under after a fall that a second reading
+confirms, within a poll or two of the reset. A reset that gives back only
+part of the window and leaves it above 5%, as a Fable reset can do to the
+all-models weekly window, leaves the span running.
 
 A boost moves no conversation that is already bound, and it never makes an
 ineligible seat eligible: a full or refused seat takes nothing, boosted or
@@ -227,10 +229,11 @@ reading until the next poll. A refusal on one seat alone leaves the sweep
 going, and so does any refusal on a seat whose access token has run out or
 whose login the host lists revoked.
 
-When a seat's quota comes back early, through a limit reset or a plan change,
-the host may still hold it in the cooldown from the refusal it had. On host
-8.0.12 and newer the plugin ends that cooldown once a usage read shows the
-quota back; on an older host the status page warns instead, and
+When a limit reset or a plan change restores a seat's quota early, the host
+may still hold the seat on cooldown after a refusal. On host 8.0.12 and
+newer, the plugin asks the host to end that cooldown as soon as Anthropic
+accepts a new claim from the status page or a usage read shows the quota
+is back. On an older host the status page warns instead, and
 [Troubleshooting](troubleshooting.md) has the workaround.
 
 ## Keeping a conversation on its seat

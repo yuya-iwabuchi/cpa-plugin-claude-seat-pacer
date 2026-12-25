@@ -316,24 +316,35 @@ with the time each has left and uses one reset of the kind you pick once you
 confirm. A reset cannot be undone, and the plugin uses one only when you
 confirm it.
 
-- After the claim, the dialog reads the seat again up to four times over about
-  two minutes. A read the plugin skips, because a poll or another check is
-  reading or the seat was read within the last 15 seconds, goes again 15
-  seconds later without counting, which can stretch the wait by up to a
-  minute. It closes once the seat's usage shows the reset and the host
-  offers the seat again; otherwise it stays open and says which of the two is
-  still missing. **Continue in background** closes it at once and leaves the
-  checks running while the page stays open.
-- A check that finds the seat held by a cooldown the reset ended asks the host
-  to clear it, as a poll does. A host before 8.0.12 cannot, and keeps the seat
-  until the cooldown ends, which the page warns about.
+- When Anthropic accepts your claim, the page shows which windows it
+  emptied and how many resets the seat has left. The plugin asks the host
+  to clear the seat's cooldown. The dialog closes as soon as the page shows
+  the reset and the host offers the seat again. If you keep the page open,
+  it checks the seat about 20 seconds later. That usage read replaces the
+  reading from the claim. If a poll or another check is reading the seat,
+  the plugin skips the check and the page tries again every 15 seconds,
+  up to four times. If the check fails or the plugin skips all four
+  retries, the next poll updates the reading.
+- If the seat does not come back right away, the dialog stays open and
+  checks the seat up to four times over about two minutes. It tells you
+  whether the usage has yet to show the reset or the host has yet to offer
+  the seat again. If a poll or another check is reading the seat, or the
+  plugin read it within the last 15 seconds, the plugin skips the check.
+  The page tries again 15 seconds later without counting the skipped check,
+  which can stretch the wait by up to a minute. Like a poll, each check
+  asks the host to clear any cooldown the reset ended. A host before
+  8.0.12 cannot clear it and holds the seat until the cooldown ends, which
+  the page warns about. **Continue in background** closes the dialog at
+  once and leaves the checks running while the page stays open.
 - A claim whose answer never reached the page is remembered in that browser
   for 15 minutes, or until the seat's reading shows the reset used. Using that
   kind of reset on the seat again in that time resends the same claim, which
   the endpoint answers as it did the first, so the two use at most one reset.
-- A Fable reset also gives back Fable's part of `7d Standard`, which the usage
-  endpoint does not report. Fable is capped at half the weekly limit, so the
-  page estimates that part as half the Fable cap's reading and marks it as an
+- A Fable reset also gives back Fable's part of `7d Standard`. Anthropic's
+  reply does not say how much, so `7d Standard` keeps its old reading until
+  the next usage read. The usage endpoint does not report Fable's share
+  separately. Fable is capped at half the weekly limit, so the page
+  estimates that share as half the Fable cap's reading and marks it as an
   estimate.
 - **Open Usage on claude.ai** links to the same resets on claude.ai. That link
   cannot pick the seat's team, so switch to it there.

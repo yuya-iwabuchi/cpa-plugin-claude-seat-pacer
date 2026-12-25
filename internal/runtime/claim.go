@@ -35,11 +35,19 @@ func (e notSent) Is(target error) bool { return target == model.ErrClaimNotSent 
 const MinSeatRecheckGap = 15 * time.Second
 
 // ClaimReset uses one of grantID's limit resets on the seat whose credential
-// id is seat, as the status page asks, then reads the seat again as
-// RecheckSeat does unless a poll or a recheck is running, so the page shows
-// what the claim did. requestID names the claim: the endpoint answers a request id it has
-// already seen with its first answer, so a claim the page retries with the
-// same id uses at most one reset.
+// id is seat, as the status page asks. requestID names the claim: the endpoint
+// answers a request id it has already seen with its first answer, so a claim
+// the page retries with the same id uses at most one reset.
+//
+// The answer to a used reset names the windows it emptied. The plugin takes
+// that as the seat's reading at once and settles the seat's cooldown as
+// RecheckSeat does, because a usage read in the first seconds after a claim
+// often still shows the seat as it was. The next usage read replaces it.
+// Any other answer has the seat read again instead, and so does a claim sent
+// before, whose reset may be old enough for the seat to have been used since.
+// While a poll or a recheck runs the emptied windows still count, but the seat
+// is not read and its cooldown waits for the next poll or recheck that reads
+// it.
 //
 // It reads the seat's token and organization from the credential file the
 // host holds, and logs neither. One claim runs at a time: a second answers
@@ -69,6 +77,8 @@ func (p *Plugin) ClaimReset(ctx context.Context, seat, grantID, requestID string
 		return model.ResetClaim{}, ErrNoOrganization
 	}
 
+	resent := p.claimsSent[requestID]
+	p.claimsSent[requestID] = true
 	client := p.usageClient()
 	fields := map[string]any{"auth_id": seat, "grant_id": grantID}
 	res, err := client.ClaimReset(ctx, file.AccessToken, file.OrganizationUUID, grantID, requestID)
@@ -83,11 +93,25 @@ func (p *Plugin) ClaimReset(ctx context.Context, seat, grantID, requestID string
 	}
 	p.host.log("info", "claude-seat-pacer asked to use a limit reset", fields)
 
-	if p.tryRecheckLock() {
-		defer p.recheckUnlock()
+	applied := res.Result == model.ClaimReset && !resent && p.quota.ApplyReset(seat, grantID, res, p.now())
+	if !p.tryRecheckLock() {
+		return res, nil
+	}
+	defer p.recheckUnlock()
+	if !applied {
 		p.markRechecked(seat)
 		_ = p.reread(ctx, client, seat, entry, auth)
+		return res, nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, refreshHeadroom)
+	defer cancel()
+	p.endBoostsAtResets(p.now())
+	// A used reset is new quota, so a cooldown the plugin cleared earlier
+	// within repeatWindow does not leave this one to the operator.
+	p.mu.Lock()
+	delete(p.holdResets, seat)
+	p.mu.Unlock()
+	p.releaseHold(ctx, p.relist(ctx, entry))
 	return res, nil
 }
 

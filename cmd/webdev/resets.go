@@ -99,9 +99,9 @@ var _ web.Claimer = (*fixture)(nil)
 const claimDelay = 1200 * time.Millisecond
 
 // ClaimReset uses one of a fixture seat's resets the way the endpoint does:
-// it empties each window the grant clears, takes the family's part of the
-// 7-day window off for a grant that gives it back, and answers a request id
-// it has seen with its first answer.
+// it empties each window the grant clears, leaves the family's part of the
+// 7-day window that a grant gives back to the next RecheckSeat, and answers a
+// request id it has seen with its first answer.
 func (f *fixture) ClaimReset(ctx context.Context, authID, grantID, requestID string) (model.ResetClaim, error) {
 	select {
 	case <-ctx.Done():
@@ -133,6 +133,7 @@ func (f *fixture) ClaimReset(ctx context.Context, authID, grantID, requestID str
 	default:
 		g := grants[i]
 		windows := slices.Clone(snap.Windows)
+		var givenBack []model.Window
 		if g.GivesBack {
 			fam, wk := -1, -1
 			for j, w := range windows {
@@ -144,8 +145,10 @@ func (f *fixture) ClaimReset(ctx context.Context, authID, grantID, requestID str
 				}
 			}
 			if fam >= 0 && wk >= 0 {
-				windows[wk].Utilization = max(0, windows[wk].Utilization-windows[fam].Utilization/2)
-				windows[wk].Status, windows[wk].Severity = model.StatusAllowed, model.SeverityNormal
+				w := windows[wk]
+				w.Utilization = max(0, w.Utilization-windows[fam].Utilization/2)
+				w.Status, w.Severity = model.StatusAllowed, model.SeverityNormal
+				givenBack = append(givenBack, w)
 			}
 		}
 		for j, w := range windows {
@@ -161,43 +164,35 @@ func (f *fixture) ClaimReset(ctx context.Context, authID, grantID, requestID str
 		left := g.Left
 		res.Result, res.ResetsLeft = model.ClaimReset, &left
 		snap.Windows = windows
+		if f.givenBack == nil {
+			f.givenBack = make(map[string][]model.Window)
+		}
+		f.givenBack[authID] = givenBack
 	}
 	snap.Resets = &model.ResetGrants{Grants: grants}
 	f.claims[requestID] = res
-	if res.Result != model.ClaimReset {
-		f.snapshots[authID] = snap
-		return res, nil
-	}
-	if f.lagging == nil {
-		f.lagging = make(map[string]laggingRead)
-	}
-	f.lagging[authID] = laggingRead{snap: snap, from: time.Now().Add(readLag)}
+	f.snapshots[authID] = snap
 	return res, nil
 }
 
-// readLag is how long after a fixture claim the seat's reading still shows
-// the seat as it was, as a usage read can trail a reset the endpoint has
-// answered.
-const readLag = 7 * time.Second
-
-// laggingRead is a fixture seat's reading after a claim, which a recheck
-// reads from the instant from on.
-type laggingRead struct {
-	snap model.AuthSnapshot
-	from time.Time
-}
-
-// RecheckSeat reads a fixture seat again: once a claim's lag has passed, its
-// reading shows what the claim did.
+// RecheckSeat reads a fixture seat again, which shows what a claim gave back
+// of a window it did not clear.
 func (f *fixture) RecheckSeat(_ context.Context, authID string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, ok := f.snapshots[authID]; !ok {
+	snap, ok := f.snapshots[authID]
+	if !ok {
 		return false, fmt.Errorf("no such seat")
 	}
-	if l, ok := f.lagging[authID]; ok && !time.Now().Before(l.from) {
-		f.snapshots[authID] = l.snap
-		delete(f.lagging, authID)
+	snap.Windows = slices.Clone(snap.Windows)
+	for _, back := range f.givenBack[authID] {
+		for i, w := range snap.Windows {
+			if w.Kind == back.Kind && w.Scope == back.Scope {
+				snap.Windows[i] = back
+			}
+		}
 	}
+	delete(f.givenBack, authID)
+	f.snapshots[authID] = snap
 	return true, nil
 }

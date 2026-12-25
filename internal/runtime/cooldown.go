@@ -108,9 +108,10 @@ func explains(history []model.WindowHistory, c model.Lock, until time.Time) bool
 //
 //   - The host lists the credential as unavailable with a cooldown still
 //     ahead.
-//   - The usage read this poll took shows quota left in each of the 5-hour
-//     and weekly windows it carries, carries at least one, and shows the
-//     provider refusing neither.
+//   - The seat's reading, from this poll's usage read or the answer to a used
+//     limit reset, shows quota left in each of the 5-hour and weekly windows
+//     it carries, carries at least one, and shows the provider refusing
+//     neither.
 //   - No refusal span on those windows is ongoing. The cause is the latest of
 //     them to end whose window has cleared or rolled since, or that the read
 //     no longer reports, and which `explains` ties to the cooldown.
@@ -243,8 +244,8 @@ func (p *Plugin) releaseHolds(ctx context.Context, entries []HostAuthFileEntry, 
 	}
 }
 
-// releaseHold is releaseHolds for one seat read outside a poll, as after a
-// reset claim. It replaces that seat's hold and listing entry and leaves
+// releaseHold is releaseHolds for one seat outside a poll, after a recheck or
+// a used limit reset. It replaces that seat's hold and listing entry and leaves
 // every other seat's as the last poll left them.
 func (p *Plugin) releaseHold(ctx context.Context, entry HostAuthFileEntry) {
 	id := authID(entry)
@@ -282,8 +283,8 @@ const (
 	holdCleared        // the host cleared a stale cooldown
 )
 
-// settleHold looks for a stale host cooldown on one seat with a fresh usage
-// read, and asks the host to clear one it finds unless releaseHolds' rules
+// settleHold looks for a stale host cooldown on one seat with a fresh
+// reading, and asks the host to clear one it finds unless releaseHolds' rules
 // leave it to the operator. A hold it reports carries why it still stands.
 func (p *Plugin) settleHold(ctx context.Context, id string, entry HostAuthFileEntry, now time.Time) (staleHold, int) {
 	if !cooledAhead(entry, now) {

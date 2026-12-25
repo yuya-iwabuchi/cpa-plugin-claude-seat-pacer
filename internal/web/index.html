@@ -12492,11 +12492,12 @@ time[data-ts] { cursor: help; }
     }
   }
 
-  /* The waits for a used reset to show on the page, by seat id. After the
-     endpoint answers a claim, the page asks the plugin to read the seat
-     again on RESET_CHECK_GAPS, in seconds apart, until the seat's reading
-     shows the reset (each window it cleared lower than before, the grant
-     one reset down) and the host offers the seat again. A wait outlives its
+  /* The waits for a used reset to show on the page, by seat id. The plugin
+     takes the endpoint's answer as the seat's reading, so most waits end on
+     the first refresh after the claim. Until the seat's reading shows the
+     reset (each window it cleared lower than before, the grant one reset
+     down) and the host offers the seat again, the page asks the plugin to
+     read the seat on RESET_CHECK_GAPS, in seconds apart. A wait outlives its
      dialog: Continue in background closes the dialog and the checks go on.
      Each is {seat, grant, left, before, step, timer, next, checking}. The
      gaps stay at or above the plugin's MinSeatRecheckGap, inside which a
@@ -12584,13 +12585,31 @@ time[data-ts] { cursor: help; }
       var a = (st.auths || []).filter(function (x) { return x.auth_id === seat; })[0];
       if (!a) { endResetWait(wt, null); return; }
       var shown = resetShown(wt, a), offered = a.host_status !== "unavailable";
-      if (shown && offered) { endResetWait(wt, null); return; }
+      if (shown && offered) {
+        endResetWait(wt, null);
+        if (!wt.step) confirmReset(seat, RESET_CHECK_GAPS[0], RESET_SKIP_RETRIES);
+        return;
+      }
       if (wt.step >= RESET_CHECK_GAPS.length && !wt.checking) {
         endResetWait(wt, shown
           ? "The seat's usage shows the reset, but the host is still holding the seat back. The page shows the change once the host offers it again."
           : "The reset was used, but the seat's usage doesn't show it yet. The page shows it once a usage read does.");
       }
     });
+  }
+
+  /* Has the plugin read a seat after s seconds, for a reset no check has read
+     yet, late enough for the usage endpoint to show it: that reading replaces
+     what the plugin took from the claim's answer, and brings what a family's
+     reset gives back of the 7-day window. A skipped check goes again up to
+     retries times; one that fails leaves both to the next poll. */
+  function confirmReset(seat, s, retries) {
+    window.setTimeout(function () {
+      mgmtCall("POST", RESET_PATH + "?seat=" + encodeURIComponent(seat) + "&check=1").then(function (r) {
+        if (r && r.read === false && retries > 0) confirmReset(seat, RESET_SKIP_S, retries - 1);
+        refresh(true);
+      }, function () { /* the next poll reads it */ });
+    }, s * 1000);
   }
 
   /* Ends a wait. late is why it ended without the reset showing, or null.

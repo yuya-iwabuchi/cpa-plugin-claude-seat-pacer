@@ -51,6 +51,11 @@ const (
 	carryDrift    = 0.02
 )
 
+// staleResetSpan is how long after a limit reset a reading at the emptied
+// window's level is taken for the usage endpoint trailing the reset. It has
+// been seen to trail by up to 20 seconds.
+const staleResetSpan = time.Minute
+
 // ring is the recorded history of one window: cycles oldest first, samples
 // oldest first within a cycle.
 type ring struct {
@@ -78,6 +83,9 @@ type ring struct {
 	// served is the newest admission of a request the window caps that was
 	// served, at full precision. It is never exported.
 	served time.Time
+	// emptied is the newest limit reset that emptied the window, at full
+	// precision. It is never exported.
+	emptied time.Time
 	// coarsenAt is the instant the fine edge has to pass for compaction to
 	// coarsen another sample, as the last compaction left the ring; zero
 	// when none would.
@@ -254,6 +262,28 @@ func (r *ring) add(at time.Time, w model.Window, estimated bool) bool {
 	return opened
 }
 
+// empty records a limit reset that emptied the window at `at`. The endpoint's
+// answer says so outright, so the reset opens a cycle at once, where record
+// waits for a second low reading, and ends an ongoing refusal span as cleared,
+// a second after its start at the earliest.
+func (r *ring) empty(at time.Time, w model.Window) {
+	r.emptied = at
+	r.fall = nil
+	ended := at.Truncate(time.Second)
+	if n := len(r.locks); n > 0 && r.locks[n-1].end == "" && !ended.After(r.locks[n-1].from) {
+		ended = r.locks[n-1].from.Add(time.Second)
+	}
+	r.end(ended, model.LockEndCleared)
+	// addCycles drops a cycle that opens in the same second as the sample
+	// before it.
+	opened := ended
+	if newest := r.newestAt(); !opened.After(newest) {
+		opened = newest.Add(time.Second)
+	}
+	r.cycles = append(r.cycles, model.Cycle{ResetsAt: w.ResetsAt, Samples: []model.Sample{{At: opened}}})
+	r.compact()
+}
+
 // rolled reports whether a reading's reset instant belongs to a later (or
 // otherwise different) window than the cycle's. A reading with no instant
 // stays in the current cycle, as does a cycle that never learned one.
@@ -279,9 +309,11 @@ func endedBefore(cycle, reading, at time.Time) bool {
 // within carryOverSpan of the previous cycle's reset, the newest cycle opened
 // at that reset, and the reading climbs more than clearDrop over the cycle's
 // last sample to the level the previous cycle ended at, or up to carryDrift
-// under it.
+// under it. So is one that climbs back to that level within staleResetSpan of
+// the limit reset that opened the newest cycle.
 func (r *ring) carriedOver(s model.Sample) bool {
-	if !r.nearRoll(s.At) {
+	trailing := len(r.cycles) > 1 && s.At.Sub(r.emptied) <= staleResetSpan
+	if !trailing && !r.nearRoll(s.At) {
 		return false
 	}
 	prev, c := r.cycles[len(r.cycles)-2], r.cycles[len(r.cycles)-1]
@@ -640,13 +672,28 @@ func (r *ring) addCycles(kind model.WindowKind, scope string, cycles []model.Cyc
 // served request had ended it; one inside a span a reset or a clearing ended
 // leaves it ended; one before the span's start moves the start back to it;
 // one at or after the span's end opens a span of its own. One with no end
-// after `at`, or reaching back into an older span, is dropped.
+// after `at`, or reaching back into an older span, is dropped. A refusal of a
+// request admitted before a limit reset emptied the window describes the
+// window before it, so it is kept as a span the reset ended, unless one the
+// window holds already runs to that admission or past it.
 func (r *ring) refuse(admitted, at, until time.Time) bool {
 	at, until = at.Truncate(time.Second), until.Truncate(time.Second)
 	if !until.After(at) || !admitted.After(r.served) {
 		return false
 	}
 	n := len(r.locks)
+	if !admitted.After(r.emptied) {
+		from, to := admitted.Truncate(time.Second), r.emptied.Truncate(time.Second)
+		if !to.After(from) {
+			from = to.Add(-time.Second)
+		}
+		if n > 0 && !from.After(r.locks[n-1].to) {
+			return false
+		}
+		r.push(lock{from: from, to: to, end: model.LockEndCleared, expected: until})
+		r.trimLocks()
+		return true
+	}
 	if n == 0 || !at.Before(r.locks[n-1].to) {
 		r.push(lock{from: at, to: until})
 		r.refused = admitted

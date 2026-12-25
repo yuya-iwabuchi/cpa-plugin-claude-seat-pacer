@@ -125,6 +125,8 @@ type Plugin struct {
 	rechecking atomic.Bool
 	// claimMu runs one reset claim at a time, across its host callbacks.
 	claimMu sync.Mutex
+	// claimsSent holds the request ids of the claims sent, under claimMu.
+	claimsSent map[string]bool
 	// fetchStagger spaces one credential's usage read from the next; tests
 	// zero it so a poll costs no wall clock.
 	fetchStagger time.Duration
@@ -186,6 +188,7 @@ func New(opts Options) *Plugin {
 		singleCandidates: make(map[string]int),
 		singleLogged:     make(map[string]bool),
 		holdResets:       make(map[string]staleHold),
+		claimsSent:       make(map[string]bool),
 		fetchStagger:     fetchStagger,
 		startDelay:       startupGrace,
 		rearm:            make(chan struct{}, 1),

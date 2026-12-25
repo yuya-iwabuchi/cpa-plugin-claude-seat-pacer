@@ -362,6 +362,62 @@ func (s *Store) MergeHeaders(authID string, windows []model.Window, observedAt t
 	}
 }
 
+// ApplyReset records what claim, the endpoint's answer to a used limit reset
+// of grantID, did to a credential at `at`, ahead of the usage read that shows
+// it: each window it cleared reads as empty and keeps its reset, and the grant
+// has the resets left that the answer names, or one fewer. It reports whether
+// it emptied a window. A window seen since `at` keeps its reading, and what a
+// grant gives back of a window it does not clear waits for a usage read, since
+// the answer does not say how much that is.
+func (s *Store) ApplyReset(authID, grantID string, claim model.ResetClaim, at time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	e, ok := s.entries[authID]
+	if !ok {
+		return false
+	}
+	emptied := false
+	for i := range e.snap.Windows {
+		w := &e.snap.Windows[i]
+		key := keyOf(*w)
+		if !slices.Contains(claim.Cleared, model.WindowRef{Kind: w.Kind, Scope: w.Scope}) || e.seenAt[key].After(at) {
+			continue
+		}
+		w.Utilization, w.Status, w.Severity = 0, model.StatusAllowed, model.SeverityNormal
+		e.seenAt[key] = at
+		if r, has := e.history[key]; has {
+			r.empty(at, *w)
+		}
+		emptied = true
+	}
+	if !emptied {
+		return false
+	}
+	if e.snap.ObservedAt.Before(at) {
+		e.snap.ObservedAt = at
+	}
+	if e.snap.Resets != nil {
+		// Copies of the snapshot share the grants, so the change goes to a new
+		// slice.
+		grants := slices.Clone(e.snap.Resets.Grants)
+		for i := range grants {
+			g := &grants[i]
+			if g.ID != grantID {
+				continue
+			}
+			g.Left = max(0, g.Left-1)
+			if claim.ResetsLeft != nil {
+				g.Left = *claim.ResetsLeft
+			}
+			g.UsableNow = g.UsableNow && g.Left > 0
+		}
+		e.snap.Resets = &model.ResetGrants{Grants: grants}
+	}
+	s.history++
+	return true
+}
+
 // RecordRefusals records the provider refusing a credential's windows: every
 // window in windows that its reading reports as rejected, derived family caps
 // included, gains a refusal at `at` of the request admitted at `admitted`,

@@ -379,9 +379,9 @@ type fixture struct {
 	pauses map[string]model.Pause
 	// claims are the answers to the page's reset claims by request id.
 	claims map[string]model.ResetClaim
-	// lagging are the readings claims left that a recheck has yet to read,
-	// by credential id.
-	lagging map[string]laggingRead
+	// givenBack are the windows a claim gave part of back, as the next recheck
+	// reads them, by credential id.
+	givenBack map[string][]model.Window
 }
 
 // SetCeiling sets one window's level on a fixture seat's ceiling the way the

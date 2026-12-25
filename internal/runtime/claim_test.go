@@ -57,7 +57,7 @@ func newClaimFixture(t *testing.T, tp *testPlugin, status int, answer string) *c
 	return c
 }
 
-func TestClaimResetSendsTheSeatsClaimAndReadsItAgain(t *testing.T) {
+func TestClaimResetSendsTheSeatsClaimAlone(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	c := newClaimFixture(t, tp, 200, `{"result":"reset","resets_left":0,"cleared":["five_hour","seven_day"]}`)
 	before := len(c.requests())
@@ -70,15 +70,12 @@ func TestClaimResetSendsTheSeatsClaimAndReadsItAgain(t *testing.T) {
 		t.Errorf("claim = %+v, want the endpoint's answer", res)
 	}
 	sent := c.requests()[before:]
-	if len(sent) != 2 || sent[0].Method != http.MethodPost || sent[1].Method == http.MethodPost {
-		t.Fatalf("requests after the poll = %+v, want the claim then one usage read", sent)
+	if len(sent) != 1 || sent[0].Method != http.MethodPost {
+		t.Fatalf("requests after the poll = %+v, want the claim alone", sent)
 	}
 	var body map[string]string
 	if err := json.Unmarshal(sent[0].Body, &body); err != nil || body["program"] != "cedar_ember" || body["grant_id"] != "full-reset-2611" || body["request_id"] != "req-1" {
 		t.Errorf("claim body = %s (%v), want the program, grant and request id", sent[0].Body, err)
-	}
-	if sent[1].Headers.Get("Authorization") != "Bearer "+secretToken {
-		t.Error("the re-read did not read claude-a.json")
 	}
 	if got := tp.host.methodsContaining(secretToken); !slices.Equal(got, []string{MethodHostHTTPDo}) {
 		t.Errorf("the token travelled through %v, want host.http.do alone", got)
@@ -91,6 +88,91 @@ func TestClaimResetSendsTheSeatsClaimAndReadsItAgain(t *testing.T) {
 	}
 	if logged == nil || logged.Level != "info" || logged.Fields["result"] != "reset" || logged.Fields["grant_id"] != "full-reset-2611" || logged.Fields["auth_id"] != "claude-a.json" {
 		t.Errorf("claim log = %+v, want an info line naming the seat, grant and result", logged)
+	}
+}
+
+// spentSeatFixture is newClaimFixture with claude-a.json refused on its 7-day
+// window a minute before a claim could be sent, and cooled by the host for it.
+func spentSeatFixture(t *testing.T, tp *testPlugin, answer string) *claimFixture {
+	t.Helper()
+	c := newClaimFixture(t, tp, 200, answer)
+	refused := testNow.Add(time.Minute)
+	spent := model.Window{Kind: model.WindowWeekly, Utilization: 1, ResetsAt: weeklyReset, Duration: model.WeeklyDuration, Status: model.StatusRejected}
+	tp.quota.MergeHeaders("claude-a.json", []model.Window{spent}, refused)
+	tp.quota.RecordRefusals("claude-a.json", []model.Window{spent}, refused, refused)
+	tp.host.files[0].Unavailable, tp.host.files[0].NextRetryAfter = true, weeklyReset.Add(20*time.Second)
+	tp.now = func() time.Time { return refused.Add(time.Minute + time.Millisecond) }
+	return c
+}
+
+// weeklyLevel is claude-a.json's 7-day reading and whether the host offers it.
+func weeklyLevel(t *testing.T, tp *testPlugin) (level float64, offered bool) {
+	t.Helper()
+	snap, _ := tp.quota.Get("claude-a.json")
+	w, ok := snap.Window(model.WindowWeekly, "")
+	if !ok {
+		t.Fatal("claude-a.json has no 7-day window")
+	}
+	for _, row := range tp.Status(tp.now(), "").Auths {
+		if row.AuthID == "claude-a.json" {
+			return w.Utilization, row.HostStatus != "unavailable"
+		}
+	}
+	t.Fatal("claude-a.json has no status row")
+	return 0, false
+}
+
+const fullResetAnswer = `{"result":"reset","resets_left":0,"cleared":["five_hour","seven_day"]}`
+
+func TestAUsedResetFreesTheSeatAtOnce(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	c := spentSeatFixture(t, tp, fullResetAnswer)
+	before := len(c.requests())
+	// A cooldown to the same deadline that the plugin cleared shortly before
+	// does not stop the reset from clearing this one.
+	tp.holdResets["claude-a.json"] = staleHold{until: weeklyReset, asked: testNow}
+
+	if _, err := tp.ClaimReset(context.Background(), "claude-a.json", "full-reset-2611", "req-1"); err != nil {
+		t.Fatalf("ClaimReset: %v", err)
+	}
+	if level, offered := weeklyLevel(t, tp); level != 0 || !offered {
+		t.Errorf("claude-a.json at %v, offered %v; want it empty and offered", level, offered)
+	}
+	if n := tp.host.count(MethodHostRoutingResetCooldown); n != 1 || !tp.host.sent(`{"auth_index":"idx-a"}`) {
+		t.Errorf("reset_cooldown called %d times, want once for idx-a", n)
+	}
+	if sent := c.requests()[before:]; len(sent) != 1 {
+		t.Errorf("sent %d requests, want the claim and no usage read", len(sent))
+	}
+
+	// The confirming read is not held back by the claim, and its reading wins.
+	if read, err := tp.RecheckSeat(context.Background(), "claude-a.json"); err != nil || !read {
+		t.Fatalf("RecheckSeat = %v, %v; want a read", read, err)
+	}
+	if level, _ := weeklyLevel(t, tp); level == 0 {
+		t.Error("the usage read after the claim did not replace the emptied reading")
+	}
+}
+
+// The endpoint answers a claim sent again with its first answer, which can be
+// minutes old, so the seat is read rather than taken as empty.
+func TestAClaimSentAgainReadsTheSeat(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	c := spentSeatFixture(t, tp, fullResetAnswer)
+	claim := func() {
+		t.Helper()
+		if _, err := tp.ClaimReset(context.Background(), "claude-a.json", "full-reset-2611", "req-1"); err != nil {
+			t.Fatalf("ClaimReset: %v", err)
+		}
+	}
+	claim()
+	before := len(c.requests())
+	claim()
+	if sent := c.requests()[before:]; len(sent) != 2 || sent[1].Method == http.MethodPost {
+		t.Errorf("requests = %+v, want the claim then a usage read", sent)
+	}
+	if level, _ := weeklyLevel(t, tp); level == 0 {
+		t.Error("the claim sent again emptied the window, want the usage read's level")
 	}
 }
 
@@ -224,11 +306,11 @@ func TestWithEntryLeavesTheSliceItCopied(t *testing.T) {
 
 // A recheck during a poll reads nothing: the poll reads the seat itself, and
 // would otherwise replace what the recheck published with a listing it took
-// before. A claim during a poll is still sent, without its re-read.
+// before. A claim during a poll is still sent, and what it emptied counts, but
+// the cooldown waits for the poll.
 func TestAPollRunningTakesThePlaceOfARecheck(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
-	c := newClaimFixture(t, tp, 200, `{"result":"reset"}`)
-	tp.now = func() time.Time { return testNow.Add(time.Minute) }
+	c := spentSeatFixture(t, tp, fullResetAnswer)
 	before := len(c.requests())
 
 	tp.pollMu.Lock()
@@ -238,6 +320,12 @@ func TestAPollRunningTakesThePlaceOfARecheck(t *testing.T) {
 	}
 	if _, err := tp.ClaimReset(context.Background(), "claude-a.json", "full-reset-2611", "req-1"); err != nil {
 		t.Errorf("claim during a poll: %v", err)
+	}
+	if level, _ := weeklyLevel(t, tp); level != 0 {
+		t.Errorf("7-day window at %v after a claim during a poll, want it empty", level)
+	}
+	if n := tp.host.count(MethodHostRoutingResetCooldown); n != 0 {
+		t.Errorf("reset_cooldown called %d times during a poll, want none", n)
 	}
 	tp.pollMu.Unlock()
 	if sent := c.requests()[before:]; len(sent) != 1 || sent[0].Method != http.MethodPost {
