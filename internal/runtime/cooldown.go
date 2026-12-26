@@ -198,11 +198,12 @@ func cooledAhead(entry HostAuthFileEntry, now time.Time) bool {
 }
 
 // releaseHolds asks the host to clear each stale cooldown among the
-// credentials the poll read, once per refusal span: a reset that failed, or
-// one followed within repeatWindow by a refusal the host cools to the same
-// deadline, is left to the operator rather than retried every poll. A host
-// without the callback is asked once per process. The cooldowns left
-// standing are what the status view warns about.
+// credentials the poll read, once per refusal span. If a release fails or the
+// host restores the same cooldown deadline within repeatWindow of a release,
+// the plugin stops asking about that cooldown. It can ask once more when
+// Anthropic confirms that a limit reset was used for that seat through the
+// status page. A host without the callback is asked once per process. The
+// cooldowns left standing are what the status view warns about.
 //
 // It runs on the poll path, never on the pick path, and holds mu only for
 // field access.
@@ -241,6 +242,14 @@ func (p *Plugin) releaseHolds(ctx context.Context, entries []HostAuthFileEntry, 
 			markCleared(&p.auths[i])
 		}
 	}
+}
+
+// forgetHoldReset lets the plugin ask once more to clear the seat's cooldown
+// after Anthropic confirms that a limit reset restored its quota.
+func (p *Plugin) forgetHoldReset(id string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.holdResets, id)
 }
 
 // releaseHold is releaseHolds for one seat read outside a poll, as after a
