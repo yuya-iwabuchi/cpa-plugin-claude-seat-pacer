@@ -462,6 +462,9 @@ svg.tl rect.row-down[data-down="pause"] { fill: var(--down-pause); }
 svg.tl text.down-note { font-size: 11.5px; }
 svg.tl text.down-note .dn-what { font-weight: 600; fill: var(--ink-1); }
 svg.tl text.down-note .dn-when { fill: var(--ink-2); }
+/* A phone's note keeps its lines as it counts down, which takes digits of one
+   width. */
+#timeline[data-phone] text.down-note { font-variant-numeric: tabular-nums; }
 #seats-sub .sub-host { color: var(--ink-1); }
 .sec-line { flex: 1 1 40px; height: 1px; background: var(--rule); }
 .sec-tools { display: flex; gap: 8px; align-items: center; margin-left: auto; }
@@ -501,8 +504,9 @@ svg.tl text.down-note .dn-when { fill: var(--ink-2); }
 [data-more~="left"] { --cut-left: inset 32px 0 24px -24px var(--scroll-cut); }
 [data-more~="right"] { --cut-right: inset -32px 0 24px -24px var(--scroll-cut); }
 /* On a phone the seat rows run nearly to the card's edge, so the shade there
-   stops short of their last column. */
+   is thinner, and gone where the rows reach the edge itself. */
 #timeline[data-phone][data-more~="right"] { --cut-right: inset -12px 0 10px -10px var(--scroll-cut); }
+#timeline[data-phone="tight"][data-more~="right"] { --cut-right: inset 0 0 0 0 transparent; }
 /* A head pinned over a scroller's top edge is opaque, so it would cover the
    box's shade there; while one is pinned, it carries that edge's shade
    itself, hanging below it, and the box draws none. The script marks the
@@ -769,6 +773,9 @@ svg.tl text.gap-label.t-muted { fill: var(--ink-3); }
    its tooltip the instant that lands on. */
 svg.tl g.rst { cursor: default; }
 svg.tl g.rst:focus-visible rect.hit { stroke: var(--focus); stroke-width: 2; }
+/* On a phone the gap label sits right beside the reset, inside the page-wide
+   focus ring, so the box's own ring stands alone. */
+#timeline[data-phone] svg.tl g.rst:focus-visible { outline: none; }
 svg.tl g.rst:hover rect.hit { fill: var(--surface-2); }
 html[data-quiet-focus] svg.tl g.rst:focus-visible rect.hit { stroke: none; }
 /* A family chip on a seat's header row: the seat's rank in that family, or
@@ -2193,11 +2200,16 @@ time[data-ts] { cursor: help; }
 
   /* A reset under a "resets in" column head. */
   function untilText(d, base) {
-    var s = Math.floor((d.getTime() - base) / 1000);
-    return s >= 10 ? durText(s) : s > -10 ? "now" : "overdue";
+    var ms = d.getTime() - base;
+    return Math.abs(ms) < 10000 ? "now" : ms > 0 ? durText(Math.floor(ms / 1000)) : "overdue";
+  }
+  /* A reset in a phone's note, which a passed one leaves no longer. */
+  function briefText(d, base) {
+    var t = untilText(d, base);
+    return t === "overdue" ? t : t === "now" ? "resets now" : "resets in " + t;
   }
 
-  var STAMP_MODES = { rel: relText, reset: resetText, until: untilText, up: upText,
+  var STAMP_MODES = { rel: relText, reset: resetText, until: untilText, brief: briefText, up: upText,
     lift: liftText, back: backText };
 
   /* When a hold at a seat's ceiling lets go: the reset of the window that
@@ -3530,24 +3542,34 @@ time[data-ts] { cursor: help; }
      right-aligned endPad short of the plot. A wide card's reset column holds
      the longest stamp the reset mode writes, "overdue by 23h 59m" in the 10px
      mono face, so a figure that lengthens as it counts down never reaches the
-     gap label. A phone's holds the time alone, under a column head. seatMin is
-     the room a seat's name keeps however many chips follow it.
+     gap label. A phone's holds the time alone, under a column head. A reset icon
+     past it takes iconPad beside its own width. seatMin is
+     the room a seat's name keeps however many chips follow it, and figPx the
+     size of the gap and the reset.
 
-     A phone's gutter is the card's own width less TL_PEEK of the plot, or its
-     columns' where that is less, so a seat's figures show at once and the
-     plot, TL_PHONE_PLOT wide, is a swipe away. Its meter takes the room the other columns leave, and goes
-     where that is under MET_MIN. gutter is the layout in use, which
-     renderTimeline sets. */
+     A phone's gutter is the card's own width less TL_PEEK of the plot, so a
+     seat's figures show at once and the plot, TL_PHONE_PLOT wide, is a swipe
+     away. Its meter takes the room the other columns leave, and goes where
+     that is under MET_MIN; past that the gutter keeps its columns and any slot
+     for reset icons, and runs off the card. gutter is the layout in use,
+     which renderTimeline sets. */
   var LANE_NAME_X = 40;
   var GUTTERS = {
-    wide:  { nameW: 88, glyphX: 132, pctX: 188, metX: 198, metW: 80, gapPad: 12, gapW: 38, rstW: 110, endPad: 12, seatMin: 72, stamp: "reset", none: "no open window" },
-    phone: { nameW: 67, glyphX: 108, pctX: 158, metX: 164, metW: 0, gapPad: 9, gapW: 36, rstW: 43, endPad: 5, seatMin: 56, stamp: "until", none: "\u2014" }
+    wide:  { nameW: 88, glyphX: 132, pctX: 188, metX: 198, metW: 80, gapPad: 12, gapW: 38, rstW: 110, endPad: 12, iconPad: 11, seatMin: 72, figPx: 10, stamp: "reset", none: "no open window" },
+    phone: { nameW: 67, glyphX: 108, pctX: 158, metX: 164, metW: 0, gapPad: 9, gapW: 37, rstW: 42, endPad: 5, iconPad: 8, seatMin: 56, figPx: 9.5, stamp: "until", none: "\u2014" }
   };
   var gutter = GUTTERS.wide;
-  var PHONE_W = 600, TL_PEEK = 8, TL_PHONE_PLOT = 460, MET_MIN = 14, COL_HEAD_H = 14, NOTE_H = 17;
-  function gapX() { return gutter.metX + (gutter.metW ? gutter.metW + gutter.gapPad : 0); }
+  var PHONE_W = 600, TL_PEEK = 8, TL_PHONE_PLOT = 460, MET_MIN = 14, COL_HEAD_H = 14;
+  /* What a phone's note adds to a seat's row, and each line of it past the
+     first. */
+  var NOTE_H = 17, NOTE_LINE_H = 14;
+  function gapX() {
+    return gutter.metX + (gutter.metW ? gutter.metW + gutter.gapPad : 0);
+  }
   /* The gutter's floor: its lane columns, before any slot for reset icons. */
-  function gutterFloor() { return gapX() + gutter.gapW + gutter.rstW + gutter.endPad; }
+  function gutterFloor() {
+    return gapX() + gutter.gapW + gutter.rstW + gutter.endPad;
+  }
   /* The gutter for a card w wide whose reset icons take slot. */
   function gutterFor(w, slot) {
     if (w >= PHONE_W) return GUTTERS.wide;
@@ -3561,8 +3583,7 @@ time[data-ts] { cursor: help; }
      icon. */
   var RST_PAD = 5;
   /* A wide card's gutter widens past its floor to the longest seat name and
-     chips the payload holds, up to a share of the card that keeps the plot the
-     larger part. */
+     chips the payload holds, up to this share of the chart. */
   var GUT_SHARE = 0.55, PAD_R = 20, AXIS_H = 26, TOP = 8;
   /* The room the hide control and the seat menu's sliders keep at the end
      of every seat's header, gaps included, each as tall as a touch target.
@@ -4195,10 +4216,10 @@ time[data-ts] { cursor: help; }
   }
 
   /* The seats this page holds back, counted with the host-disabled, paused
-     and boosted ones among them, and the one control that draws them all
+     and boosted ones among them where room allows, and the one control that draws them all
      again; nothing when none is hidden. The names, with each one's boost,
      pause and ceiling, are the tooltip, so the line stays short. */
-  function showHiddenControl(parent, y, st) {
+  function showHiddenControl(parent, y, st, room) {
     var gone = (st.auths || []).filter(seatHidden);
     if (!gone.length) return null;
     var off = gone.filter(hostDisabled).length;
@@ -4221,6 +4242,10 @@ time[data-ts] { cursor: help; }
     var act = svg("tspan", { "class": "show-act" }, t);
     act.textContent = "show";
     var w = t.getComputedTextLength();
+    if (w > room) {
+      t.firstChild.data = gone.length + " hidden \u00b7 ";
+      w = t.getComputedTextLength();
+    }
     svg("rect", { "class": "hit", x: 30, y: y - 12, width: w + 8, height: 18, rx: 4, fill: "transparent" }, g);
     g.insertBefore(g.lastChild, t);
     g.addEventListener("click", showAllSeats);
@@ -4262,7 +4287,7 @@ time[data-ts] { cursor: help; }
     svg("rect", { "class": "hit", x: rstX - gutter.rstW, y: cy - 9, width: gutter.rstW + RST_PAD, height: 18,
       rx: 3, fill: "transparent" }, g);
     var t = svgText(g, rstX, cy + 3.5, STAMP_MODES[gutter.stamp](resets, nowMs()), "t-mono t-muted",
-      { "font-size": 10, "text-anchor": "end" });
+      { "font-size": gutter.figPx, "text-anchor": "end" });
     t.setAttribute("data-ts", String(resets.getTime()));
     t.setAttribute("data-ts-mode", gutter.stamp);
     setTip(g, { seat: seatLabel(a), col: seatColor(a), win: windowShort(w), type: "reset", label: "resets",
@@ -4341,51 +4366,91 @@ time[data-ts] { cursor: help; }
   var DOWN_ENDS = { ceiling: "lift", pause: "lift", host: "back", held: "reset" };
   function downEnd(down) { return STAMP_MODES[DOWN_ENDS[down.kind]]; }
 
-  /* The note on a down seat's header strip, behind the glyph its chips carry:
-     a pause for a hold that lifts on its own or the operator's pause, a
-     cross for any other that waits on someone, grey on a seat the plugin
-     cannot score, since nothing holds it. A return time ticks like every
-     other reset on the page. The box
-     it returns, sized for the widest the countdown can read, is where the now
-     line breaks so it never runs through the words. Given a room to fit, a
-     note wider than that puts when it ends on a second line, and the box says
-     how many lines it took. */
-  function downNote(parent, x, y, down, now, room) {
-    var d = downText(down, now), held = down.kind !== "unread", lifts = held && !down.expired;
+  /* The glyph a down seat's note opens with, the one its chips carry: a pause
+     for a hold that lifts on its own or the operator's pause, a cross for any
+     other that waits on someone, grey on a seat the plugin cannot score, since
+     nothing holds it. Returns where the note's text starts. */
+  function downGlyph(parent, x, y, down) {
+    var held = down.kind !== "unread", lifts = held && !down.expired;
     var hue = down.kind === "ceiling" ? "var(--ceil)" : down.kind === "pause" ? "var(--pause)" : "var(--critical)";
     if (lifts) pauseGlyph(parent, x + 4, y - 4, hue, 8);
     else svgText(parent, x, y, CROSS_GLYPH, "down-note", {}).style.fill = held ? "var(--critical)" : "var(--ink-3)";
-    var tx = x + (lifts ? 14 : 13);
+    return x + (lifts ? 14 : 13);
+  }
+
+  /* The note on a down seat's header strip. A return time ticks like every
+     other reset on the page. The box it returns, sized for the widest the countdown can read, is where the now
+     line breaks so it never runs through the words. */
+  function downNote(parent, x, y, down, now) {
+    var d = downText(down, now), held = down.kind !== "unread", tx = downGlyph(parent, x, y, down);
     var t = svgText(parent, tx, y, "", "down-note", {});
     svg("tspan", { "class": "dn-what" }, t).textContent = d.what;
-    var dot = svg("tspan", { "class": "dn-when" }, t);
-    dot.textContent = " \u00b7 ";
+    svg("tspan", { "class": "dn-when" }, t).textContent = " \u00b7 ";
     var when = svg("tspan", { "class": "dn-when" }, t);
     when.textContent = "overdue by 23h\u00a059m";
     var wide = t.getComputedTextLength();
     when.textContent = d.when;
-    var len = t.getComputedTextLength(), ticks = held && down.back && !down.expired;
-    /* A countdown is given the room of its longest, a minute short of a day,
-       so the note keeps its lines as it ticks. */
-    var need = len;
-    if (room && ticks) {
-      when.textContent = downEnd(down)(new Date(now + 86399000), now);
-      need = Math.max(len, t.getComputedTextLength());
-      when.textContent = d.when;
-    }
-    var wrap = room && tx - x + need > room;
-    if (wrap) {
-      dot.remove();
-      when.setAttribute("x", tx);
-      when.setAttribute("dy", NOTE_H - 3);
-      if (!ticks) fitText(when, room - (tx - x));
-    }
-    if (ticks) {
+    var len = t.getComputedTextLength();
+    if (held && down.back && !down.expired) {
       when.setAttribute("data-ts", String(down.back.getTime()));
       when.setAttribute("data-ts-mode", DOWN_ENDS[down.kind]);
       len = Math.max(len, wide);
     }
-    return { x0: x - 4, x1: tx + len + 4, y0: y - 12, y1: y + 5, lines: wrap ? 2 : 1 };
+    return { x0: x - 4, x1: tx + len + 4, y0: y - 12, y1: y + 5 };
+  }
+
+  /* A down seat's note for a phone, whose plot is off to the side: under the
+     seat's name, room wide, broken between words, with when it ends on lines
+     of its own where one line does not hold both. A countdown is given the room of the longest it reads,
+     so a tick neither runs past the card nor moves the rows below. Drawn at the
+     origin, for the caller to place once the row has its place. */
+  function phoneNote(parent, down, now, room) {
+    var g = svg("g", {}, parent), d = downText(down, now);
+    var ticks = down.kind !== "unread" && down.back && !down.expired;
+    var mode = ticks && (down.kind === "held" ? "brief" : DOWN_ENDS[down.kind]);
+    var tx = downGlyph(g, 0, 0, down), t = svgText(g, tx, 0, "", "down-note", {});
+    /* Adds words to the note from a new line, or from its first, breaking it
+       where the next would pass the room, and returns the last piece. */
+    var lines = 0;
+    function add(cls, words) {
+      var span = null;
+      words.forEach(function (word) {
+        var had = span && span.textContent;
+        if (span) {
+          span.textContent = had + " " + word;
+          if (tx + span.getComputedTextLength() <= room) return;
+          span.textContent = had;
+        }
+        span = svg("tspan", lines++ ? { "class": cls, x: tx, dy: NOTE_LINE_H } : { "class": cls }, t);
+        span.textContent = word;
+      });
+      return span;
+    }
+    var reads = ticks ? [86399000, 0, -86399000].map(function (ms) { return STAMP_MODES[mode](new Date(now + ms), now); }) : [];
+    var text = ticks ? STAMP_MODES[mode](down.back, now) : d.when;
+    var when = null;
+    add("dn-what", d.what.split(" "));
+    if (lines === 1) {
+      var dot = svg("tspan", { "class": "dn-when" }, t);
+      dot.textContent = " \u00b7 ";
+      when = svg("tspan", { "class": "dn-when" }, t);
+      var fits = reads.concat(text).every(function (str) {
+        when.textContent = str;
+        return tx + t.getComputedTextLength() <= room;
+      });
+      when.textContent = text;
+      if (!fits) {
+        dot.remove();
+        when.remove();
+        when = null;
+      }
+    }
+    if (!when) when = add("dn-when", ticks ? [text] : text.split(" "));
+    if (ticks) {
+      when.setAttribute("data-ts", String(down.back.getTime()));
+      when.setAttribute("data-ts-mode", mode);
+    }
+    return { g: g, h: NOTE_H + (lines - 1) * NOTE_LINE_H };
   }
 
   function renderTimeline(st, seats, ranks) {
@@ -4399,17 +4464,19 @@ time[data-ts] { cursor: help; }
     var geo = compact ? TL_GEO.compact : TL_GEO.roomy;
     var now = new Date(nowMs());
     var cardW = host.clientWidth || 1000, phone = cardW < PHONE_W;
-    /* A reset icon takes a slot after the reset column on every lane while
-       any seat shows one, so the gutter grows by it and the column moves
-       left by it. */
+    /* While any lane shows a reset icon, every lane keeps its slot, so the
+       times line up. */
     var rstSlot = seats.some(function (a) {
       return seatResets(a, nowMs()).some(function (e) { return !!resetHome(e); });
-    }) ? RESET_ICON_PX + (phone ? 8 : 11) : 0;
+    }) ? RESET_ICON_PX + (phone ? GUTTERS.phone : GUTTERS.wide).iconPad : 0;
     gutter = gutterFor(cardW, rstSlot);
     if (host.hasAttribute("data-phone") !== phone) scrollX = 0;
-    host.toggleAttribute("data-phone", phone);
-    var phoneGut = Math.max(cardW - TL_PEEK, gutterFloor() + rstSlot);
-    var noteRoom = Math.min(phoneGut, cardW) - NAME_X - 4;
+    var gutMin = gutterFloor() + rstSlot, phoneGut = Math.max(cardW - TL_PEEK, gutMin);
+    if (phone) host.setAttribute("data-phone", phoneGut > cardW - TL_PEEK ? "tight" : "");
+    else host.removeAttribute("data-phone");
+    /* A phone's seat headers end at the card's edge where the gutter runs past
+       it. */
+    var phoneEnd = Math.min(phoneGut, cardW);
     var width = phone ? phoneGut + TL_PHONE_PLOT + PAD_R : Math.max(860, cardW);
     var root = svg("svg", { "class": "tl", width: width, role: "group" }, host);
 
@@ -4436,13 +4503,10 @@ time[data-ts] { cursor: help; }
          where the plot is off to the side, under the name. */
       var top = y, down = seatDown(g.a, ranks);
       y += geo.head;
-      if (phone && down) {
-        var probe = svg("g", {}, root);
-        y += NOTE_H + (downNote(probe, NAME_X, 0, down, nowMs(), noteRoom).lines - 1) * (NOTE_H - 3);
-        probe.remove();
-      }
+      var note = phone && down ? phoneNote(root, down, now.getTime(), phoneEnd - NAME_X - 4) : null;
+      if (note) y += note.h;
       var lanes = g.wins.map(function (w) { var ly = y; y += geo.lane; return { w: w, y: ly }; });
-      layout.push({ g: g, down: down, top: top, bottom: y, lanes: lanes, tierHead: head });
+      layout.push({ g: g, down: down, note: note, top: top, bottom: y, lanes: lanes, tierHead: head });
       y += geo.gap;
     });
     var plotH = y - geo.gap + 6;
@@ -4452,12 +4516,11 @@ time[data-ts] { cursor: help; }
     root.setAttribute("viewBox", "0 0 " + width + " " + height);
     host.scrollLeft = scrollX;
 
-    /* A wide card's gutter takes the room the longest seat header asks for — its name
-       whole and its chips — up to GUT_SHARE of the width, and never less
+    /* A wide card's gutter takes the room the longest seat header asks for, its
+       name whole and its chips, up to GUT_SHARE of the width and never less
        than its floor; so a seat named by its account address reads whole
-       wherever the card is wide enough, and the plot keeps the larger part
-       everywhere. */
-    var gutMin = gutterFloor() + rstSlot, gut = gutMin;
+       wherever the card is wide enough. */
+    var gut = gutMin;
     if (!phone) seats.forEach(function (a) {
       var need = NAME_X + textW(root, seatLabel(a), { "font-size": geo.name, "font-weight": 600 }) + 8;
       var hc = headerChips(a, ranks);
@@ -4472,9 +4535,7 @@ time[data-ts] { cursor: help; }
     });
     gut = phone ? phoneGut : Math.round(Math.min(gut, Math.max(gutMin, width * GUT_SHARE)));
     var rstX = gut - gutter.endPad - rstSlot;
-    /* A seat's header ends with the gutter, or at the card's edge where a
-       phone's gutter runs past it. */
-    var headEnd = phone ? Math.min(gut, cardW) : gut;
+    var headEnd = phone ? phoneEnd : gut;
     var plotW = width - gut - PAD_R;
     var X = function (t) { return gut + (t - t0) / (t1 - t0) * plotW; };
 
@@ -4516,7 +4577,7 @@ time[data-ts] { cursor: help; }
       x1: gut, x2: gut + plotW, y1: plotH + 0.5, y2: plotH + 0.5,
       stroke: "var(--axis)", "stroke-width": 1
     }, gGrid);
-    showHiddenControl(gGrid, plotH + 20, st);
+    showHiddenControl(gGrid, plotH + 20, st, phone ? headEnd - NAME_X : Infinity);
 
     /* Rows. The legend names a cut end only where a bar has one, and a held
        seat's other windows only while a seat is held. */
@@ -4527,7 +4588,7 @@ time[data-ts] { cursor: help; }
     /* A tier's heading: its priority, its role, unless skipped, as a chip in
        the seat chips' style, what it is doing, and a rule across the plot,
        centred between the seat stripes above and below it. The note is
-       trimmed to the gutter and read whole in the tooltip. */
+       trimmed to the seats' headers and read whole in the tooltip. */
     function tierHead(th) {
       var r = tierRoleOf(th.p, ranks.fams, tier);
       var label = roleLabel(r, ranks.fams.filter(function (f) { return ranks.known[f]; }));
@@ -4545,17 +4606,24 @@ time[data-ts] { cursor: help; }
         var chip = svg("g", { "class": "fam" }, g);
         chip.setAttribute(r.role === "serving" ? "data-lead" : "data-quiet", "true");
         var ct = svgText(chip, nx + 7, ty, label, "fam-text", { "font-size": 9.5 });
+        /* A role that names several families can be wider than a phone; the
+           tooltip has it whole. */
+        if (phone && nx + ct.getComputedTextLength() + 14 > headEnd) ct.textContent = r.role;
         var cw = ct.getComputedTextLength() + 14;
         chip.insertBefore(svg("rect", { "class": "fam-plate", x: nx, y: ty - 9.5, width: cw, height: 13.5, rx: 3.5 }, chip), ct);
         nx += cw + 9;
       }
       var nt = svgText(g, nx, ty, note, "t-muted", { "font-size": 11 });
-      fitText(nt, gut - 12 - nx);
+      fitText(nt, headEnd - 12 - nx);
       hit.setAttribute("width", nx + nt.getComputedTextLength() + 4 - 10);
       var rule = { x1: gut, x2: gut + plotW, y1: ty - 3.5, y2: ty - 3.5, "class": "tier-rule" };
       if (r.role !== "serving") rule["stroke-dasharray"] = "4 3";
       svg("line", rule, g);
     }
+
+    if (phone) [["used", gutter.pctX, "end"], ["gap", gapX(), "start"], ["resets in", rstX, "end"]].forEach(function (c) {
+      svgText(gRows, c[1], 11, c[0], "t-muted", { "font-size": 9.5, "text-anchor": c[2] });
+    });
 
     layout.forEach(function (row) {
       if (row.tierHead) tierHead(row.tierHead);
@@ -4642,8 +4710,10 @@ time[data-ts] { cursor: help; }
 
       hideControl(gRow, headEnd - 14 - CTL_W - 4 - HIDE_W, headY - 4, a);
       seatControl(gRow, headEnd - 14 - CTL_W, headY - 4, a);
-      if (down && phone) downNote(gRow, NAME_X, headY + NOTE_H, down, nowMs(), noteRoom);
-      else if (down) noteBoxes.push(downNote(gRow, gut + 8, headY, down, nowMs()));
+      if (row.note) {
+        gRow.appendChild(row.note.g);
+        row.note.g.setAttribute("transform", "translate(" + NAME_X + "," + (headY + NOTE_H) + ")");
+      } else if (down) noteBoxes.push(downNote(gRow, gut + 8, headY, down, nowMs()));
 
       var laneFills = {}, seatRs = seatResets(a, nowMs());
       row.lanes.forEach(function (lane) {
@@ -4760,7 +4830,8 @@ time[data-ts] { cursor: help; }
         /* The pace target rides the same axis as the fill: it marks where the
            fill should reach right now. A window the cost does not weigh has no
            target to hold it to, so it carries no mark here; where it sits on
-           the curve is a reference tick on its gutter meter instead. */
+           the curve is a reference tick on its gutter meter, where there is
+           one. */
         var tx = counted(ws) && num(ws.target) ? sx + sw * clamp(ws.target, 0, 1) : NaN;
         if (counted(ws) && stt !== "unknown" && tx >= bx0 && tx <= bx1) {
           /* A target past full is the chevron alone, as on the meter: a
@@ -4791,10 +4862,6 @@ time[data-ts] { cursor: help; }
     $("tl-past-key").hidden = !anyPast;
     [].forEach.call($("timeline-states").querySelectorAll("[data-states]"), function (li) {
       li.hidden = !li.getAttribute("data-states").split(" ").some(function (k) { return drawnStates[k]; });
-    });
-
-    if (phone) [["used", gutter.pctX, "end"], ["gap", gapX(), "start"], ["resets in", rstX, "end"]].forEach(function (c) {
-      svgText(gRows, c[1], 11, c[0], "t-muted", { "font-size": 9.5, "text-anchor": c[2] });
     });
 
     /* One now line across every row, broken where a down seat's note sits. */
@@ -4850,7 +4917,7 @@ time[data-ts] { cursor: help; }
   function budgetMeter(parent, cy, w, ws, meta, eligible, lvl) {
     if (gapDrawn(ws)) {
       svgText(parent, gapX(), cy + 3.5, overPts(ws.slack),
-        eligible ? "gap-label t-mono" : "gap-label t-mono t-muted", { "font-size": 10 });
+        eligible ? "gap-label t-mono" : "gap-label t-mono t-muted", { "font-size": gutter.figPx });
     }
     var metX = gutter.metX, metW = gutter.metW;
     if (!metW) return;
@@ -13530,6 +13597,10 @@ time[data-ts] { cursor: help; }
       try { nodes[i].focus({ preventScroll: true }); } catch (e) { nodes[i].focus(); }
       return;
     }
+    /* A seat's chip can fold into its "+N", or the "+N" open out, between
+       draws; the seat's header takes the focus then. */
+    var chip = /^fam:([^:]+):/.exec(key);
+    if (chip) restoreFocus("seat:" + chip[1]);
   }
 
   /* Each section keeps one number whatever is on screen, so 04 is Bindings on
