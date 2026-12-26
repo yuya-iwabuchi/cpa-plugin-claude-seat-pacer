@@ -148,9 +148,10 @@ the run. Do not remove that test.
   writing the credential file, and clears the seat's other per-model cooldowns
   with it. The plugin calls it only for a cooldown `findStaleHold` ties to an
   ended 5-hour or weekly refusal whose window has since cleared or rolled, or
-  that a usage read no longer reports, at most once per refusal span. An
-  older host answers `unsupported host callback`, and the status page warns
-  instead.
+  that a usage read no longer reports, at most once per refusal span. Each
+  limit reset Anthropic confirms was used through the status page allows one
+  more call for that seat. An older host answers `unsupported host callback`,
+  and the status page warns instead.
 - **The host asks scheduler plugins in order, and a decline falls through.**
   It orders the non-fused scheduler plugins by plugin `priority`, highest
   first, then by id. Host 8.1.1+ (`Host.PickAuth` in
