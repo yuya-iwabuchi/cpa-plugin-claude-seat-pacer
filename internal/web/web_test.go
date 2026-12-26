@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"maps"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -268,6 +269,7 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 	expect.Auths[0].Snapshot.AuthID = testID("auth-a")
 	expect.Auths[0].Snapshot.AuthIndex = ""
 	expect.Auths[0].Score.AuthID = testID("auth-a")
+	expect.Auths[0].BindingModels = map[string]int{want.Bindings[0].Model: 1}
 	expect.Bindings = []model.Binding{want.Bindings[0]}
 	expect.Bindings[0].AuthID = testID("auth-a")
 	expect.Bindings[0].SessionKey = testID(want.Bindings[0].SessionKey)
@@ -863,7 +865,11 @@ func TestBindingsAreBounded(t *testing.T) {
 	st := richStatus()
 	st.Bindings = make([]model.Binding, maxStatusBindings+40)
 	for i := range st.Bindings {
-		st.Bindings[i] = model.Binding{SessionKey: "s" + strconv.Itoa(i), AuthID: "auth-a"}
+		id := "claude-opus-5-6"
+		if i >= maxStatusBindings {
+			id = "claude-sonnet-5-6"
+		}
+		st.Bindings[i] = model.Binding{SessionKey: "s" + strconv.Itoa(i), Model: id, AuthID: st.Auths[0].AuthID}
 	}
 	src := &stubSource{status: st}
 
@@ -878,21 +884,22 @@ func TestBindingsAreBounded(t *testing.T) {
 	if len(src.status.Bindings) != maxStatusBindings+40 {
 		t.Errorf("the source's own list was truncated: %d", len(src.status.Bindings))
 	}
-	var told bool
-	for _, w := range got.Warnings {
-		if strings.Contains(w, "truncated") && strings.Contains(w, strconv.Itoa(maxStatusBindings+40)) {
-			told = true
-		}
+	if got.BindingsTotal != maxStatusBindings+40 {
+		t.Errorf("bindings_total = %d, want %d", got.BindingsTotal, maxStatusBindings+40)
 	}
-	if !told {
-		t.Errorf("truncation is not reported to the operator: %q", got.Warnings)
+	// The per-seat counts cover the bindings the list leaves out.
+	want := map[string]int{"claude-opus-5-6": maxStatusBindings, "claude-sonnet-5-6": 40}
+	if counts := got.Auths[0].BindingModels; !maps.Equal(counts, want) {
+		t.Errorf("binding_models = %v, want %v", counts, want)
+	}
+	if len(got.Warnings) != len(st.Warnings) {
+		t.Errorf("warnings = %q, want the source's own %q", got.Warnings, st.Warnings)
 	}
 
-	// A list within the cap is served whole and says nothing about truncation.
-	small := richStatus()
-	whole := get(t, testHandler(&stubSource{status: small}), "/api/status").Body.String()
-	if strings.Contains(whole, "truncated") {
-		t.Errorf("an untruncated list reports truncation: %s", whole)
+	// A list within the cap is served whole and names no total.
+	whole := get(t, testHandler(&stubSource{status: richStatus()}), "/api/status").Body.String()
+	if strings.Contains(whole, "bindings_total") {
+		t.Errorf("a whole list names a total: %s", whole)
 	}
 }
 
@@ -1259,7 +1266,6 @@ func TestPublicTextKeepsPluginText(t *testing.T) {
 		"plugin is disabled by configuration; the host routes every request without it",
 		"run with routing.session-affinity: false and quota.poll-interval at 2m",
 		"resets at 2026-09-04T15:04:05Z, 15:04 local",
-		"binding list truncated to 500 of 540 entries for this view",
 		"the usage endpoint is api.anthropic.com",
 	} {
 		if got := publicText(in, ids); got != in {

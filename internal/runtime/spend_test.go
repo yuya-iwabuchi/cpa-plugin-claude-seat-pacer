@@ -14,6 +14,7 @@ func TestCostOfWeighsEachModelAtItsListPrice(t *testing.T) {
 		model string
 		want  float64
 	}{
+		{"claude-opus-5-6", 4 + 8 + 0.20 + 20},
 		{"claude-opus-5-5", 4 + 8 + 0.20 + 20},
 		{"claude-fable-5-2", 8 + 16 + 0.20 + 40},
 		{"claude-mythos-5-2", 8 + 16 + 0.20 + 40},
@@ -25,6 +26,7 @@ func TestCostOfWeighsEachModelAtItsListPrice(t *testing.T) {
 		{"claude-haiku-5-5", 5 * (0.10 + 0.20 + 0.01 + 0.50)},
 		{"claude-3-5-haiku-20241022", 0.80 + 1.60 + 0.08 + 4},
 		{"claude-haiku-4-5", 1 + 2 + 0.10 + 5},
+		{"claude-sonnet-5-6", 2 + 4 + 0.10 + 10},
 		{"claude-sonnet-5-5", 2 + 4 + 0.10 + 10},
 		{"claude-sonnet-5", 2 + 4 + 0.20 + 10},
 		{"claude-sonnet-4-6", 3 + 6 + 0.30 + 15},
