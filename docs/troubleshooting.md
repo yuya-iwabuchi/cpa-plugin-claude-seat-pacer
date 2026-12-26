@@ -94,11 +94,13 @@ that cooldown ends at the reset the plugin saw refused, the plugin ends it
 within a poll or two of a usage read showing the quota back, or no longer
 reporting the refused window, as when a plan drops its 5-hour limit. The page
 warns when it cannot: on a host older than 8.0.12, when the reset fails, or
-when the host cools the seat again right after. Then, or for a cooldown the
-page does not mention, reset the seat with `POST /v0/management/reset-quota
-{"auth_index": …}`, or restart the host, which drops every cooldown unless
-`routing.cooldown.save-cooldown-status` (`save-cooldown-status` before 8.0) is
-on.
+when the host cools the seat to the same deadline again within an hour. In
+that last case, using a limit reset on the status page lets the plugin ask
+once more. The plugin cannot see a reset used on Anthropic's site. If the
+warning persists, or for a cooldown the page does not mention, reset the seat
+with `POST /v0/management/reset-quota {"auth_index": …}`, or restart the host,
+which drops every cooldown unless `routing.cooldown.save-cooldown-status`
+(`save-cooldown-status` before 8.0) is on.
 
 ## Usage reads
 

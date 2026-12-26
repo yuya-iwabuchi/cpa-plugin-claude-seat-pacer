@@ -136,6 +136,63 @@ func TestAFailedClaimIsLoggedWithoutTheToken(t *testing.T) {
 	}
 }
 
+// A seat that is refused again within repeatWindow of the plugin clearing its
+// cooldown stays held once its usage reads empty, unless a limit reset used
+// since the clearing emptied it.
+func TestAUsedResetLetsASecondCooldownClear(t *testing.T) {
+	for _, tc := range []struct {
+		name, answer string
+		clears       int
+	}{
+		{"reset used", `{"result":"reset","resets_left":0,"cleared":["five_hour","seven_day"]}`, 2},
+		{"no reset used", `{"result":"cooldown"}`, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tp := newTestPlugin(t, testConfigYAML)
+			staleHoldFixture(t, tp)
+			tp.host.auths["idx-a"] = json.RawMessage(`{"type":"claude","access_token":"` + secretToken + `","organization_uuid":"` + testOrg + `"}`)
+			usage := tp.host.http
+			tp.host.http = func(req HostHTTPRequest) (HostHTTPResponse, error) {
+				if req.Method != http.MethodPost {
+					return usage(req)
+				}
+				return HostHTTPResponse{StatusCode: 200, Headers: http.Header{"Content-Type": {"application/json"}}, Body: []byte(tc.answer)}, nil
+			}
+			clock := testNow
+			tp.now = func() time.Time { return clock }
+			if err := tp.refresh(context.Background()); err != nil {
+				t.Fatalf("refresh: %v", err)
+			}
+			if n := tp.host.count(MethodHostRoutingResetCooldown); n != 1 {
+				t.Fatalf("reset_cooldown called %d times for the first refusal, want once", n)
+			}
+
+			clock = testNow.Add(30 * time.Minute)
+			full := model.Window{Kind: model.WindowWeekly, Utilization: 1, ResetsAt: weeklyReset, Status: model.StatusRejected}
+			tp.quota.MergeHeaders("claude-a.json", []model.Window{full}, clock)
+			tp.quota.RecordRefusals("claude-a.json", []model.Window{full}, clock, clock)
+			tp.host.mu.Lock()
+			tp.host.files[0].Unavailable = true
+			tp.host.files[0].NextRetryAfter = weeklyReset.Add(5 * time.Second)
+			tp.host.mu.Unlock()
+
+			clock = clock.Add(5 * time.Minute)
+			if _, err := tp.ClaimReset(context.Background(), "claude-a.json", "full-reset-2611", "req-1"); err != nil {
+				t.Fatalf("ClaimReset: %v", err)
+			}
+			for range 2 {
+				clock = clock.Add(MinSeatRecheckGap)
+				if _, err := tp.RecheckSeat(context.Background(), "claude-a.json"); err != nil {
+					t.Fatalf("RecheckSeat: %v", err)
+				}
+			}
+			if n := tp.host.count(MethodHostRoutingResetCooldown); n != tc.clears {
+				t.Errorf("reset_cooldown called %d times in all, want %d", n, tc.clears)
+			}
+		})
+	}
+}
+
 // A recheck of a seat the host still cools after its refusal cleared asks the
 // host to end the cooldown, as a poll would, and changes no other seat.
 func TestRecheckSeatReleasesAStaleCooldown(t *testing.T) {

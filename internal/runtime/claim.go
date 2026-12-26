@@ -83,6 +83,9 @@ func (p *Plugin) ClaimReset(ctx context.Context, seat, grantID, requestID string
 	}
 	p.host.log("info", "claude-seat-pacer asked to use a limit reset", fields)
 
+	if res.Result == model.ClaimReset {
+		p.forgetHoldReset(seat)
+	}
 	if p.tryRecheckLock() {
 		defer p.recheckUnlock()
 		p.markRechecked(seat)
