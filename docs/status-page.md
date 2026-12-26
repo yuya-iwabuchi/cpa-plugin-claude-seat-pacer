@@ -105,14 +105,37 @@ Each seat's windows as bars, the weekly ones against their target, with the
 gap to target and the time to reset, beside a two-week timeline of each
 window's current cycle.
 
+The Seats timeline switches to its phone layout below 600 px wide (about
+674 px of browser width). On phones 320 px wide and up, the usage, gap
+and reset time columns fit on screen under shared headings at the top:
+"used", "gap" and "resets in". The reset column shows just the time,
+such as "4d 11h".
+
+The meter grows to fill the remaining space up to a limit. It disappears
+on screens about 350 px wide or less, or about 370 px wide or less when a
+row shows a reset icon.
+
+A held seat's note wraps below its name to show in full what the seat
+takes and when it's back. Chips beside the name show what holds the seat.
+A seat's chips that don't fit fold into `+N`, whose tooltip lists them.
+
+A tier heading's chip shortens to "serving" when it doesn't fit. Its
+tooltip names the families.
+
+Swipe left to see the timeline. A shaded edge shows there's more to see,
+except on the narrowest screens, where the columns reach the card's edge.
+On those screens, the reset icons may be a short swipe away. Tapping the
+reset time still opens the reset dialog.
+
 - Where a window's target has passed 100%, it lies past the end of the bar
   and shows as a chevron at its end ("target past full").
 - A window holding its seat off, full or refused, is hatched red and marked
   with a pause; that seat's other windows turn grey. A window at the seat's
   [ceiling](#ceiling-pause-and-boost), short of full or refused, is purple
-  and marked with a pause. A window carrying a ceiling level shows it as a purple tick on its bar and
-  its meter, whatever holds the window, and its tooltip names the level and
-  says when the window is at it.
+  and marked with a pause. If a window has a ceiling level, a purple tick
+  marks it on the bar regardless of what holds the window. The tick also
+  appears on the meter, which may be hidden on a phone. The window's tooltip
+  names the level and says when the window is at it.
 - A seat eligible for no family is tinted whole, with "takes no new
   conversations", or "takes no requests" while your pause or ceiling holds
   it off every family until it is back, and when it is back, in the words of
@@ -128,8 +151,9 @@ window's current cycle.
   stands at the seat's ceiling, since the scheduler then leaves the seat
   out, and "held at its ceiling for Fable requests", naming the families,
   when the ceiling holds it off only some.
-- A window with no reset to name says "no open window" where its reset would
-  sit.
+- A window with no reset shows "no open window" in place of the reset
+  time. On a phone, it shows a dash there and the full message in the
+  window's tooltip.
 - A seat still eligible for some family keeps its plain row.
 
 The section's subtitle gives the seat order and says that #1 is the next
@@ -189,7 +213,8 @@ filled chip is in effect now; an outlined one is set or coming, and a boost is o
 with the reason in its tooltip, while it has no effect: on a paused seat, on
 a seat that takes nothing, while the host picks, or on a seat off the serving
 tier.
-No chip counts down: the line beside the timeline carries the countdown.
+The countdown appears beside the timeline, or below the seat's name on
+a phone. No chip counts down.
 Every chip but a rank or `fallback` has a tooltip with the levels, ends and
 families behind it. Chips that would leave the seat's name too little room
 fold into one `+N` chip whose tooltip names them.
@@ -274,15 +299,15 @@ fails, the menu stays open and says which changes the seat took and which it
 did not, and the next Save sends only the rest. A change that gets no reply
 may still have landed, so the menu waits for the next reading and says
 whether the seat took it, rather than offer a Save that would start a timed
-span over. Each
-level carries the end the menu shows it will have, and the plugin refuses one
-that would end elsewhere, as when its timed level ended or its window's reset
-moved between the reading and the write. Each Off carries the end of the
-setting the menu shows, and the plugin refuses it when that setting has
-changed since the reading, as when another tab renewed it, so a menu left
-open never ends a setting you have not seen. A seat hidden on the page counts its
-boost and its pause in the "hidden" line, and that line's tooltip names each
-hidden seat's boost, pause and ceiling.
+span over. Each level carries the end the menu shows it will have, and the
+plugin refuses one that would end elsewhere, as when its timed level ended
+or its window's reset moved between the reading and the write. Each Off
+carries the end of the setting the menu shows, and the plugin refuses it
+when that setting has changed since the reading, as when another tab renewed
+it, so a menu left open never ends a setting you have not seen. A seat
+hidden on the page counts its boost and its pause in the "hidden" line. When
+space is tight, the line shows only the hidden total and Show. Its tooltip
+lists each hidden seat and its settings.
 
 While a save is in progress, the seat menu's **Save** button shows a
 spinner and "Saving…". Saves on different seats run at once. If you open
