@@ -301,6 +301,8 @@ and unit-testable without the host.
   merge to the route's whole answer. `TestPageRestoresOnlyEscapedText` lifts
   `unescapeHost`, `hostEscapes`, `routeError` and `fetchJSON` the same way,
   with only `HOST_ENTITIES`, `HOST_MOUNT`, `state` and a stub `fetch` defined.
+  `TestPagePauseCountsEveryConversation` lifts `countHeld`, `pauseImpact` and
+  `familyOf` the same way, with stubs for the functions they call.
   `TestPagePhoneColumnsFit` lifts `gapX`, `gutterFloor`, `gutterFor`,
   `untilText`, `briefText` and `durText` the same way, with the page's own
   `GUTTERS`, `gutter`, `PHONE_W`, `LANE_NAME_X` and `RESET_ICON_PX`

@@ -2861,6 +2861,13 @@ time[data-ts] { cursor: help; }
     return !a ? "" : pauseOf(a) ? "pause" : ceilReached(a, familyOf(b.model || "", scopedFamilies(st))) ? "ceiling" : "";
   }
 
+  /* How many of seat a's conversations are on a model of a family that
+     passes test. The counts cover the conversations st.bindings leaves out. */
+  function countHeld(st, a, test) {
+    var by = a.binding_models || {}, scoped = scopedFamilies(st);
+    return Object.keys(by).reduce(function (n, id) { return n + (test(familyOf(id, scoped)) ? by[id] : 0); }, 0);
+  }
+
   function visibleBindings(st) {
     var hidden = hiddenIDs(st);
     return (st.bindings || []).filter(function (b) { return !hidden[b.auth_id]; });
@@ -9658,7 +9665,7 @@ time[data-ts] { cursor: help; }
   ];
 
   function renderBindings(st) {
-    if (!regionChanged("bindings", [visibleBindings(st), state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
+    if (!regionChanged("bindings", [visibleBindings(st), st.bindings_total, state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
     var host = $("bindings");
     /* The table scrolls inside its card; a rebuild puts the reader back where
        they were. */
@@ -9692,12 +9699,16 @@ time[data-ts] { cursor: help; }
 
     /* The store holds one entry per live conversation, which runs to
        thousands; the page renders the head of the sort and says so. */
-    var total = rows.length;
-    if (total > MAX_BINDINGS) rows = rows.slice(0, MAX_BINDINGS);
+    var listed = rows.length, hidden = hiddenIDs(st);
+    var total = !st.bindings_total ? listed : Math.max(listed, (st.auths || []).reduce(function (n, a) {
+      return hidden[a.auth_id] ? n - (a.bindings || 0) : n;
+    }, st.bindings_total));
+    if (listed > MAX_BINDINGS) rows = rows.slice(0, MAX_BINDINGS);
 
     var tbl = h("table", "");
     tbl.appendChild(h("caption", "", rows.length < total
-      ? "showing " + rows.length + " of " + total + " bound conversations"
+      ? "showing " + rows.length + " of " + intFmt(total) + " bound conversations" +
+        (listed < total ? ", from the " + listed + " seen last" : "")
       : total + " bound conversation" + (total === 1 ? "" : "s")));
     var thead = h("thead", "");
     var hr = h("tr", "");
@@ -11756,7 +11767,9 @@ time[data-ts] { cursor: help; }
      move once its ceiling is reached. unpausing judges the seat as the save
      leaves it, its pause ended: free for each family no window refuses or
      reads full, unless the host holds it. key names the impact, so a prompt
-     answered for one impact is not taken for another. */
+     answered for one impact is not taken for another. It holds whether any
+     conversation moves, not how many: that count changes with every
+     conversation that starts or ends while the prompt is open. */
   function saveImpact(a, ceil, unpausing) {
     var st = state.data || {}, after = function (w) {
       var c = ceil[ceilKey(w)];
@@ -11778,12 +11791,9 @@ time[data-ts] { cursor: help; }
     var fams = familiesOf(st);
     var stops = fams.filter(function (fam) { return takes(fam) && reached(fam); });
     var left = fams.filter(function (fam) { return takes(fam) && !reached(fam); });
-    var moves = (st.bindings || []).filter(function (b) {
-      var fam = familyOf(b.model || "", scopedFamilies(st));
-      return b.auth_id === a.auth_id && !held(fam) && reached(fam);
-    }).length;
+    var moves = countHeld(st, a, function (fam) { return !held(fam) && reached(fam); });
     return { hits: hits, stops: stops, moves: moves, all: stops.length > 0 && !left.length,
-      key: stops.join("\u0000") + "\u0001" + moves };
+      key: stops.join("\u0000") + "\u0001" + (moves > 0) };
   }
 
   /* Whether seat a can take family fam's new conversations now: it is
@@ -11804,12 +11814,12 @@ time[data-ts] { cursor: help; }
     var st = state.data || {}, fams = familiesOf(st), seats = routingAuths(st);
     var free = function (b, fam) { return offeredSeats([b], fam).length > 0 && !opHeld(b, fam); };
     var stops = fams.filter(function (fam) { return seatTakes(a, fam); });
-    var moves = (st.bindings || []).filter(function (b) { return b.auth_id === a.auth_id && !bindMoves(st, b); }).length;
+    var moves = pauseOf(a) ? 0 : countHeld(st, a, function (fam) { return !ceilReached(a, fam); });
     var alone = fams.filter(function (fam) {
       return free(a, fam) && !seats.some(function (b) { return b.auth_id !== a.auth_id && free(b, fam); });
     });
     return { hits: [], stops: stops, moves: moves, all: stops.length > 0, alone: alone, every: alone.length === fams.length, pause: true,
-      key: "pause\u0000" + stops.join("\u0000") + "\u0001" + moves + "\u0001" + alone.join("\u0000") };
+      key: "pause\u0000" + stops.join("\u0000") + "\u0001" + (moves > 0) + "\u0001" + alone.join("\u0000") };
   }
 
   /* Saves the menu's choices, asking first in place when a pause or a

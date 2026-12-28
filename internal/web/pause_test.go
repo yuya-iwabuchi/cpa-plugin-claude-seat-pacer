@@ -320,3 +320,40 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 		}
 	}
 }
+
+// The prompt before a pause counts every conversation on the seat, listed in
+// the payload or not, and one more conversation does not make it ask again.
+func TestPagePauseCountsEveryConversation(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	script := pageFunctions(t, "countHeld", "pauseImpact", "familyOf") + `
+var STANDARD = "Standard", state = { data: { bindings: [] } }, capped = "Fable";
+function familiesOf() { return [STANDARD, "Fable"]; }
+function scopedFamilies() { return ["Fable"]; }
+function routingAuths() { return []; }
+function offeredSeats(l) { return l; }
+function opHeld() { return false; }
+function seatTakes() { return true; }
+function pauseOf(a) { return a.pause; }
+function ceilReached(a, fam) { return fam === capped; }
+function impact(by, pause) { return pauseImpact({ auth_id: "a", pause: pause, binding_models: by }); }
+var many = impact({ "claude-opus-5-6": 700, "claude-sonnet-5-6": 45, "claude-fable-5-2": 9 });
+var more = impact({ "claude-opus-5-6": 701, "claude-sonnet-5-6": 45 });
+var none = impact(undefined);
+process.stdout.write(JSON.stringify([many.moves, more.moves, none.moves, impact({ "claude-opus-5-6": 3 }, {}).moves,
+  many.key === more.key, many.key === none.key]));`
+	file := filepath.Join(t.TempDir(), "pause.js")
+	if err := os.WriteFile(file, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(node, file).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, out)
+	}
+	if want := "[745,746,0,0,true,false]"; string(out) != want {
+		t.Errorf("moves and key matches = %s, want %s", out, want)
+	}
+}

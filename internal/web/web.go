@@ -838,13 +838,13 @@ func reduceKeeping(st model.Status, key []byte, kept int) model.Status {
 
 	// The cap applies before the rewrite, so a store running to
 	// affinity.max-sessions costs only the rows the response carries.
-	truncated := 0
+	bindingModels := countBindingModels(st.Bindings)
 	if total := len(st.Bindings); total > maxStatusBindings {
-		truncated = total
+		st.BindingsTotal = total
 		st.Bindings = st.Bindings[:maxStatusBindings]
 	}
 
-	warnings := make([]string, 0, len(st.Warnings)+1)
+	warnings := make([]string, 0, len(st.Warnings))
 	for _, w := range st.Warnings {
 		warnings = append(warnings, publicText(w, ids))
 	}
@@ -858,6 +858,7 @@ func reduceKeeping(st model.Status, key []byte, kept int) model.Status {
 		// The file name carries the account's local part more often than not,
 		// and everything it distinguishes is already in Label.
 		a.Name = ""
+		a.BindingModels = bindingModels[a.AuthID]
 		a.AuthID = publish(a.AuthID)
 		a.Snapshot.AuthID = publish(a.Snapshot.AuthID)
 		// The host's runtime credential index is a digest of the credential's
@@ -927,13 +928,19 @@ func reduceKeeping(st model.Status, key []byte, kept int) model.Status {
 		bindings[i] = b
 	}
 	st.Bindings = bindings
-
-	if truncated > 0 {
-		st.Warnings = append(st.Warnings, fmt.Sprintf(
-			"binding list truncated to %d of %d entries for this view",
-			maxStatusBindings, truncated))
-	}
 	return st
+}
+
+// countBindingModels counts bindings by credential id, then model id.
+func countBindingModels(bindings []model.Binding) map[string]map[string]int {
+	counts := make(map[string]map[string]int)
+	for _, b := range bindings {
+		if counts[b.AuthID] == nil {
+			counts[b.AuthID] = make(map[string]int)
+		}
+		counts[b.AuthID][b.Model]++
+	}
+	return counts
 }
 
 // publicIDBytes is how much of an HMAC-SHA256 a published credential id,

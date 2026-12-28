@@ -254,8 +254,9 @@ how many conversations move and lose their prompt cache, and, when a pause
 is saved with a level, which windows the new level still holds once the
 pause ends. A save asks nothing when the seat is already held there and none
 of its conversations would newly move, and asks again if a reading or the
-time since the prompt has changed the impact. A window with a level or an unsaved choice stays in the menu when a
-reading leaves it out, marked "not in the latest reading", and a reset span
+time since the prompt has changed the impact, other than how many
+conversations move. A window with a level or an unsaved choice stays in the
+menu when a reading leaves it out, marked "not in the latest reading", and a reset span
 whose reset has passed or moved since you picked it, or is under a minute
 away, holds Save, in the menu and in its prompt, until you pick a span
 again, as does a new level on a window whose timed level ended while the
@@ -461,7 +462,8 @@ under the list.
 
 **Bindings** lists the conversations held on each seat: session, provider,
 model, seat, when it was bound, when it was last seen and how many times its
-binding has been looked up (Hits), sortable by any column.
+binding has been looked up (Hits), sortable by any column. It shows up to 200
+rows, drawn from the 500 conversations seen last, and names the full count.
 
 **Routing log** lists the recent decisions, newest first: **new pick**, **kept
 seat**, **failover** and **declined**. Each new pick and each move opens to
