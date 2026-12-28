@@ -336,6 +336,8 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 		fullNoFable = `{score: {reason: "spent"}, byFamily: {}}`
 		fableSpent  = `{byFamily: {Fable: {reason: "spent"}}}`
 		fableFull   = `{byFamily: {}, snapshot: {windows: [{kind: "weekly_scoped", scope: "Fable", utilization: 1, resets_at: "2026-12-08T12:00:00Z"}]}}`
+		fableStale  = `{score: {reason: "stale-snapshot"}, byFamily: {}, snapshot: {windows: [{kind: "weekly_scoped", scope: "Fable", utilization: 1, resets_at: "2026-12-08T12:00:00Z"}]}}`
+		noFableRead = `{byFamily: {}}`
 		rolled      = `{snapshot: {windows: [{kind: "seven_day", utilization: 0.5, resets_at: "2026-12-05T11:00:00Z"}]}}`
 
 		// Each is a save; every window reads 50%.
@@ -361,6 +363,8 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 		{name: "pause, other seat full", b: spent, save: pause, want: all},
 		{name: "pause, other seat full on Fable alone", b: fableSpent, save: pause, want: fable},
 		{name: "pause, other seat full on Fable alone, its Fable score missing", b: fableFull, save: pause, want: fable},
+		{name: "pause, other seat last read full on Fable too long ago, its score missing", b: fableStale, save: pause},
+		{name: "pause, other seat free, its Fable score missing", b: noFableRead, save: pause},
 		{name: "pause, other seat full, its Fable score missing", b: fullNoFable, save: pause, want: all},
 		{name: "pause, other seat last read full too long ago", b: staleFull, save: pause},
 		{name: "pause, other seat's login expired", b: loginGone, save: pause, want: all},

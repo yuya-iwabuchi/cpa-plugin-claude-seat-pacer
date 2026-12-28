@@ -11751,7 +11751,7 @@ time[data-ts] { cursor: help; }
      free while none of those holds it and neither its Standard score, whose
      windows bear on every family, nor the family's says it is full or
      refused; a stale reading says neither, as in the scheduler. A family
-     whose score did not load is read from its windows. */
+     whose score did not load is read from its windows, unless stale. */
   function loneNote(a, ch) {
     var st = state.data || {}, fams = familiesOf(st), pausing = ch.pause !== null && ch.pause !== "off";
     var live = ((a.snapshot || {}).windows || []).filter(function (w) { return num(w.utilization) && !windowRolled(w); });
@@ -11763,8 +11763,9 @@ time[data-ts] { cursor: help; }
     };
     var out = function (sc) { return !!sc && !!CANNOT_SERVE[sc.reason]; };
     var seats = routingAuths(st), free = function (b, fam) {
-      var sc = famScore(b, fam);
-      return !out(b.score) && !(sc ? out(sc) : holdingWindows(b, fam).length) && !opHeld(b, fam) && !loginIs(b, "expired");
+      var sc = famScore(b, fam), stale = !!b.score && b.score.reason === "stale-snapshot";
+      var full = sc ? out(sc) : !stale && holdingWindows(b, fam).length > 0;
+      return !out(b.score) && !full && !opHeld(b, fam) && !loginIs(b, "expired");
     };
     var lone = hostHolds(a) || loginIs(a, "expired") ? [] : fams.filter(function (fam) {
       return stops(fam) && (ch.pause === "off" || !opHeld(a, fam)) &&
