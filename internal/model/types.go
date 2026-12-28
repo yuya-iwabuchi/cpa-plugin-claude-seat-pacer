@@ -993,7 +993,10 @@ type Status struct {
 	NextPollAt time.Time    `json:"next_poll_at,omitempty"`
 	Auths      []AuthStatus `json:"auths"`
 	Bindings   []Binding    `json:"bindings"`
-	Decisions  []Decision   `json:"decisions"`
+	// BindingsTotal counts every binding held when Bindings carries only the
+	// ones seen last; zero when Bindings is whole.
+	BindingsTotal int        `json:"bindings_total,omitempty"`
+	Decisions     []Decision `json:"decisions"`
 	// Warnings are operator-facing conditions that leave the plugin inert or
 	// degraded, such as a single-candidate pool or host session affinity
 	// still enabled.

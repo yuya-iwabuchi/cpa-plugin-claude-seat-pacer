@@ -838,13 +838,12 @@ func reduceKeeping(st model.Status, key []byte, kept int) model.Status {
 
 	// The cap applies before the rewrite, so a store running to
 	// affinity.max-sessions costs only the rows the response carries.
-	truncated := 0
 	if total := len(st.Bindings); total > maxStatusBindings {
-		truncated = total
+		st.BindingsTotal = total
 		st.Bindings = st.Bindings[:maxStatusBindings]
 	}
 
-	warnings := make([]string, 0, len(st.Warnings)+1)
+	warnings := make([]string, 0, len(st.Warnings))
 	for _, w := range st.Warnings {
 		warnings = append(warnings, publicText(w, ids))
 	}
@@ -927,12 +926,6 @@ func reduceKeeping(st model.Status, key []byte, kept int) model.Status {
 		bindings[i] = b
 	}
 	st.Bindings = bindings
-
-	if truncated > 0 {
-		st.Warnings = append(st.Warnings, fmt.Sprintf(
-			"binding list truncated to %d of %d entries for this view",
-			maxStatusBindings, truncated))
-	}
 	return st
 }
 

@@ -9653,7 +9653,7 @@ time[data-ts] { cursor: help; }
   ];
 
   function renderBindings(st) {
-    if (!regionChanged("bindings", [visibleBindings(st), state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
+    if (!regionChanged("bindings", [visibleBindings(st), st.bindings_total, state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
     var host = $("bindings");
     /* The table scrolls inside its card; a rebuild puts the reader back where
        they were. */
@@ -9687,12 +9687,16 @@ time[data-ts] { cursor: help; }
 
     /* The store holds one entry per live conversation, which runs to
        thousands; the page renders the head of the sort and says so. */
-    var total = rows.length;
-    if (total > MAX_BINDINGS) rows = rows.slice(0, MAX_BINDINGS);
+    var listed = rows.length, hidden = hiddenIDs(st);
+    var total = !st.bindings_total ? listed : Math.max(listed, (st.auths || []).reduce(function (n, a) {
+      return hidden[a.auth_id] ? n - (a.bindings || 0) : n;
+    }, st.bindings_total));
+    if (listed > MAX_BINDINGS) rows = rows.slice(0, MAX_BINDINGS);
 
     var tbl = h("table", "");
     tbl.appendChild(h("caption", "", rows.length < total
-      ? "showing " + rows.length + " of " + total + " bound conversations"
+      ? "showing " + rows.length + " of " + intFmt(total) + " bound conversations" +
+        (listed < total ? ", from the " + listed + " seen last" : "")
       : total + " bound conversation" + (total === 1 ? "" : "s")));
     var thead = h("thead", "");
     var hr = h("tr", "");
