@@ -250,23 +250,25 @@ outline until you save. Picking a timed span that is already in force starts it
 over from now. Saving a level at or below the window's reading stops the seat
 at once for the requests that window covers. A window with a level or an
 unsaved choice stays in the menu when a reading leaves it out, marked "not in
-the latest reading", and a reset span whose reset has passed or moved since you
-picked it, or is under a minute away, holds Save until you pick a span again,
-as does a new level on a window whose timed level ended while the menu was
-open, which would otherwise save with no end. The reset span is off within a
+the latest reading", and a reset span whose reset has passed, moved by more
+than a minute since you picked it, or is under a minute away, holds Save until
+you pick a span again, as does a new level on a window whose timed level ended
+while the menu was open, which would otherwise save with no end. The reset span is off within a
 minute of the window's reset.
 
 **Pause** stops the plugin using the seat, whatever its windows read: for 1
 hour, 4 hours, until its next reset (**Next reset**: the window an all-models
 boost's reset span follows, named in its tooltip), or until you end it (**Until
-off**). **Off** ends a live pause. A reset span whose reset has moved since you
-picked it, or is under a minute away, holds Save, and the plugin refuses a
-pause whose reset moved between the reading and the write.
+off**). **Off** ends a live pause. A reset span whose reset has moved by more
+than a minute since you picked it, or is under a minute away, holds Save, and
+the plugin refuses a pause whose reset moved that far between the reading and
+the write.
 
-A pause, or a level already reached, that leaves no other seat free shows a
+When no other seat is free, a pause, or a level already reached, shows a
 warning before you save, under **Pause** or the ceilings: "No other seat is
-free. Requests may fail.", or the same for the model families it leaves
-without one.
+free. Requests may fail." When that is so for only some model families, the
+warning names them. A seat that is full or refused, or whose login has
+expired, is not free.
 
 **Boost** sends new conversations to the seat first, for every model or for
 one model family's requests alone, picked on the **for** row above the

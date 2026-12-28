@@ -298,7 +298,9 @@ and unit-testable without the host.
   `H_HOUR`, `nowMs`, `num`, `sortedWindows` and `STAMP_MODES` defined.
   `TestPageWarnsWhenNoOtherSeatIsFree` lifts `loneNote` and the functions it
   calls the same way, with only `STANDARD`, `CANNOT_SERVE`, `CEIL_FAMILIES`,
-  `state`, `nowMs`, `num`, `sortedWindows` and `routingAuths` defined.
+  `H_HOUR`, `state`, `nowMs`, `num`, `sortedWindows` and `routingAuths`
+  defined. `TestPageWarnsInOnePlace` lifts `refreshSeatMenu`, with everything
+  it calls stubbed.
   `TestPageMergesWhatTheRouteLeftOut` lifts `heldQuery`, `mergeHeld` and
   `familyResults` the same way, with nothing defined, and holds what they
   merge to the route's whole answer. `TestPageRestoresOnlyEscapedText` lifts

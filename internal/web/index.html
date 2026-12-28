@@ -658,6 +658,8 @@ td .seat-mark { max-width: 22ch; }
 .seat-menu .sm-why:empty, .seat-menu .sm-error:empty { display: none; }
 .seat-menu .sm-why { margin: 5px 0 0; font-size: 11px; color: var(--ink-3); }
 .seat-menu .sm-why.sm-lone { font-weight: 600; color: var(--ink-1); }
+/* A live region is announced only if it was rendered before its text came. */
+.seat-menu .sm-why.sm-lone:empty { display: block; margin: 0; }
 .seat-menu .sm-error { margin: 8px 0 0; color: var(--critical); }
 .seat-menu .sm-foot { display: flex; justify-content: flex-end; margin: 12px 0 0; }
 .seat-menu .sm-foot .sm-save { min-width: 72px; padding: 5px 14px; border-color: var(--ink-1); background: var(--ink-1); color: var(--surface-1); font-weight: 600; }
@@ -11578,14 +11580,13 @@ time[data-ts] { cursor: help; }
         if (first) first.focus({ preventScroll: true });
       }
       if (seatMenu === menu && (took.length || endBack)) refreshSeatMenu(menu.a);
-      /* A refused end shows its row asking for a span at once, with focus
-         on the span it had picked. */
-      var back = endBack && endBack.focus;
-      if (seatMenu === menu && back) { refreshSeatMenu(menu.a); back.focus({ preventScroll: true }); }
-      /* Any other failure leaves focus where it was before the save, or on
-         Save, since the save turned the focused control off. */
+      /* A refused end puts focus on the span its row had picked. */
+      if (seatMenu === menu && endBack && endBack.focus) endBack.focus.focus({ preventScroll: true });
+      /* Any other failure, or a refused end whose span is off now, leaves
+         focus where it was before the save, else on Save, else on the first
+         control, since the save turned the focused control off. */
       if (seatMenu === menu && !menu.el.contains(document.activeElement)) {
-        var to = [had, menu.save].filter(function (x) { return x && menu.el.contains(x) && !x.disabled; })[0];
+        var to = [had, menu.save, firstMenuControl()].filter(function (x) { return x && menu.el.contains(x) && !x.disabled; })[0];
         if (to) to.focus({ preventScroll: true });
       }
     };
@@ -11744,10 +11745,12 @@ time[data-ts] { cursor: help; }
 
   /* The warning for saving the menu's changes ch on seat a, "" for none: the
      families a pause, or a level the latest reading already reaches, takes
-     off the seat while no other seat is free for them. The seat counts while
-     the operator does not hold it already, or when the save ends its pause;
-     another seat is free while the host offers it, the operator does not
-     hold it, and it is neither full nor refused. */
+     off the seat while no other seat is free for them. A seat the host does
+     not offer, one whose login expired, and a family the operator already
+     holds off lose nothing, unless the save ends the pause. Another seat is
+     free while none of those holds it and neither its Standard score, whose
+     windows bear on every family, nor the family's says it is full or
+     refused; a stale reading says neither, as in the scheduler. */
   function loneNote(a, ch) {
     var st = state.data || {}, fams = familiesOf(st), pausing = ch.pause !== null && ch.pause !== "off";
     var live = ((a.snapshot || {}).windows || []).filter(function (w) { return num(w.utilization) && !windowRolled(w); });
@@ -11757,16 +11760,19 @@ time[data-ts] { cursor: help; }
         return !!c && c.level !== "off" && appliesTo(w, fam) && w.utilization >= +c.level / 100;
       });
     };
-    var lone = fams.filter(function (fam) {
-      return stops(fam) && offeredSeats([a], fam).length > 0 && (ch.pause === "off" || !opHeld(a, fam)) &&
-        !routingAuths(st).some(function (b) { return b.auth_id !== a.auth_id && !opHeld(b, fam) && !heldOff(b, fam); });
+    var out = function (sc) { return !!sc && !!CANNOT_SERVE[sc.reason]; };
+    var free = function (b, fam) {
+      return !out(b.score) && !out(famScore(b, fam)) && !opHeld(b, fam) && !loginIs(b, "expired");
+    };
+    var lone = hostHolds(a) || loginIs(a, "expired") ? [] : fams.filter(function (fam) {
+      return stops(fam) && (ch.pause === "off" || !opHeld(a, fam)) &&
+        !routingAuths(st).some(function (b) { return b.auth_id !== a.auth_id && free(b, fam); });
     });
     if (!lone.length) return "";
     var names = lone.length === fams.length ? "" : andList(lone.map(rankLabel));
     return names ? "No other seat is free for " + names + ". " + names + " requests may fail." : "No other seat is free. Requests may fail.";
   }
 
-  /* Saves the menu's choices. */
   function saveSeatMenu(a) {
     var m = seatMenu, ch = menuChanges(a);
     m.error.textContent = "";
@@ -12257,10 +12263,11 @@ time[data-ts] { cursor: help; }
      end the level has, or the end the span picked would give, and its span
      row open under it while it has a level, the reset span greyed out when
      the window names no reset; the pause and the boost chosen or in force,
-     each with its end at the right of its title line, and their reset spans greyed out
-     with the reason when the reading names no reset; and
-     loneNote's warning, under the pause chosen, else under the ceilings. Save
-     is on once a choice differs from what the seat has. */
+     each with its end at the right of its title line, and their reset spans
+     greyed out with the reason when the reading names no reset; and, unless
+     a level typed out of range holds Save, loneNote's warning, under the
+     pause chosen, else under the ceilings. Save is on once a choice differs
+     from what the seat has and nothing holds it. */
   function refreshSeatMenu(a) {
     var m = seatMenu, now = nowMs(), b = boostOf(a), reset = seatReset(a, now), c = ceilOf(a) || {};
     var ch = menuChanges(a), p = pauseOf(a);
@@ -12300,19 +12307,22 @@ time[data-ts] { cursor: help; }
     });
     var pend = m.dPause === null ? p && p.until : m.dPause === "reset" ? m.dPauseAt && new Date(m.dPauseAt) : draftEnd(m.dPause, null, now);
     refreshSpanRow(m, m.pbtns, m.pcap, ch.pspan, p ? p.span : "off", pend, reset);
-    var lone = loneNote(a, ch), pausing = ch.pause !== null && ch.pause !== "off";
-    [[m.ceilLone, pausing ? "" : lone], [m.pauseLone, pausing ? lone : ""]].forEach(function (l) {
-      if (l[0].textContent !== l[1]) l[0].textContent = l[1];
-    });
     var bend = m.dBoost === null ? b && b.until : m.dBoost === "reset" ? m.dBoostAt && new Date(m.dBoostAt) : draftEnd(m.dBoost, null, now);
     refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, seatReset(a, now, ch.family));
     refreshBoostScope(m.scope, ch, b);
     var bad = m.rows.filter(function (r) { return m.dRaw[r.key] !== undefined; }).map(function (r) { return windowShort(r.w); });
+    var lone = bad.length ? "" : loneNote(a, ch), pausing = ch.pause !== null && ch.pause !== "off";
+    [[m.ceilLone, pausing ? "" : lone], [m.pauseLone, pausing ? lone : ""]].forEach(function (l) {
+      if (l[0].textContent !== l[1]) l[0].textContent = l[1];
+    });
     var why = bad.length ? "A level is a whole percent from " + CEIL_MIN + " to " + CEIL_MAX + ", or empty for off; " + andList(bad) + " " + (bad.length > 1 ? "are" : "is") + " not."
       : stuck.length ? stuckText(stuck) : reset ? "" : read.length ? "Next reset is off: the seat's latest reading names no reset."
       : "Next reset is off until the seat's first reading.";
     if (m.why.textContent !== why) m.why.textContent = why;
     if ((stuck.length || bad.length) && !m.busy) m.save.disabled = true;
+    /* A focused control this turned off would drop focus out of the menu. */
+    var on = document.activeElement;
+    if (!m.busy && on && on.disabled && m.el.contains(on)) firstMenuControl().focus({ preventScroll: true });
   }
 
   function fkEl(fk) {
@@ -14342,6 +14352,8 @@ time[data-ts] { cursor: help; }
   window.setInterval(function () {
     tickStamps(); setLive(); clearKey = ""; scheduleClear();
     if (saveFail && saveFail.until <= Date.now()) drawSaveLine();
+    /* A hold that ends between polls changes what the open menu says. */
+    if (seatMenu && !seatMenu.busy) refreshSeatMenu(seatMenu.a);
   }, 1000);
 
   refresh(false);

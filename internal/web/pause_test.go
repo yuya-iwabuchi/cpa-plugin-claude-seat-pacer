@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -253,14 +252,7 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	vars := ""
-	for _, name := range []string{"CANNOT_SERVE", "HOLD_CAUSE", "DOWN_ENDS", "CEIL_FAMILIES"} {
-		v := regexp.MustCompile(`\n  var ` + name + ` = [^;\n]+;`).Find(indexHTML)
-		if v == nil {
-			t.Fatalf("index.html has no %s", name)
-		}
-		vars += string(v) + "\n"
-	}
+	vars := pageVars(t, `CANNOT_SERVE = [^;\n]+`, `HOLD_CAUSE = [^;\n]+`, `DOWN_ENDS = [^;\n]+`, `CEIL_FAMILIES = [^;\n]+`)
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	at := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
 	weekFull := fmt.Sprintf(`{kind: "seven_day", utilization: 1, resets_at: %q}`, at(24*time.Hour))
@@ -331,20 +323,18 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	vars := ""
-	for _, name := range []string{"CANNOT_SERVE", "CEIL_FAMILIES"} {
-		v := regexp.MustCompile(`\n  var ` + name + ` = [^;\n]+;`).Find(indexHTML)
-		if v == nil {
-			t.Fatalf("index.html has no %s", name)
-		}
-		vars += string(v)
-	}
+	vars := pageVars(t, `CANNOT_SERVE = [^;\n]+`, `CEIL_FAMILIES = [^;\n]+`)
 	const (
 		// Each is what the case changes on seat a or b, both free otherwise.
 		fableCapped = `{ceiling: {levels: {"weekly_scoped:Fable": {level: 0.4}}}}`
 		paused      = `{score: {reason: "paused"}, pause: {span: "cleared"}}`
 		hostOff     = `{score: {reason: "not-a-candidate"}}`
 		spent       = `{score: {reason: "spent"}}`
+		staleFull   = `{score: {reason: "stale-snapshot"}, snapshot: {windows: [{kind: "five_hour", utilization: 1, resets_at: "2026-12-05T11:00:00Z"}]}}`
+		loginGone   = `{login: {state: "expired"}}`
+		noFable     = `{score: {reason: "not-a-candidate"}, byFamily: {}}`
+		fullNoFable = `{score: {reason: "spent"}, byFamily: {}}`
+		rolled      = `{snapshot: {windows: [{kind: "seven_day", utilization: 0.5, resets_at: "2026-12-05T11:00:00Z"}]}}`
 
 		// Each is a save; every window reads 50%.
 		pause      = `{pause: "1h", ceil: null}`
@@ -365,7 +355,14 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 		{name: "pause, other seat paused", b: paused, save: pause, want: all},
 		{name: "pause, other seat paused since its score", b: `{pause: {span: "cleared"}}`, save: pause, want: all},
 		{name: "pause, other seat the host holds", b: hostOff, save: pause, want: all},
+		{name: "pause, other seat the host holds, its Fable score missing", b: noFable, save: pause, want: all},
 		{name: "pause, other seat full", b: spent, save: pause, want: all},
+		{name: "pause, other seat full, its Fable score missing", b: fullNoFable, save: pause, want: all},
+		{name: "pause, other seat last read full too long ago", b: staleFull, save: pause},
+		{name: "pause, other seat's login expired", b: loginGone, save: pause, want: all},
+		{name: "pause on a seat whose login expired", a: loginGone, b: paused, save: pause},
+		{name: "pause on a seat the host holds, its Fable score missing", a: noFable, b: paused, save: pause},
+		{name: "level on a window whose reset has passed", a: rolled, b: paused, save: reached},
 		{name: "pause, other seat closed to Fable", b: fableCapped, save: pause, want: fable},
 		{name: "pause on a seat already closed to Fable", a: fableCapped, b: paused, save: pause,
 			want: "No other seat is free for Standard. Standard requests may fail."},
@@ -389,17 +386,17 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 	reset := now.Add(72 * time.Hour).Format(time.RFC3339)
 	windows := fmt.Sprintf(`[{kind: "five_hour", utilization: 0.5, resets_at: %[1]q}, {kind: "seven_day", utilization: 0.5, resets_at: %[1]q},
   {kind: "weekly_scoped", scope: "Fable", utilization: 0.5, resets_at: %[1]q}]`, reset)
-	src := fmt.Sprintf("var STANDARD = \"\", state = {};%s\nfunction nowMs() { return %d; }\n", vars, now.UnixMilli()) +
+	src := fmt.Sprintf("var STANDARD = \"\", H_HOUR = 3600000, state = {};%s\nfunction nowMs() { return %d; }\n", vars, now.UnixMilli()) +
 		"function num(v) { return typeof v === \"number\" && isFinite(v); }\n" +
 		"function sortedWindows(list) { return (list || []).slice(); }\n" +
 		"function routingAuths(st) { return st.auths; }\n" +
 		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
-			"pauseOf", "opHeld", "famScore", "offeredSeats", "scopedFamilies", "familiesOf", "rankLabel", "andList",
-			"hostHolds", "holdsBack", "ceilHolds", "holdingWindows", "heldOff", "loneNote") +
+			"pauseOf", "opHeld", "famScore", "scopedFamilies", "familiesOf", "rankLabel", "andList",
+			"hostHolds", "loginOf", "loginIs", "loneNote") +
 		"\nconsole.log(JSON.stringify([" + strings.Join(rows, ",\n") + "].map(function (c) {\n" +
 		"  var seat = function (id, over) {\n" +
 		"    var s = Object.assign({auth_id: id, score: {reason: \"ok\", eligible: true}, snapshot: {windows: " + windows + "}}, over);\n" +
-		"    s.byFamily = {Fable: s.score};\n    return s;\n  };\n" +
+		"    s.byFamily = s.byFamily || {Fable: s.score};\n    return s;\n  };\n" +
 		"  var a = seat(\"a\", c[0]);\n  state.data = {auths: [a, seat(\"b\", c[1])]};\n" +
 		"  return loneNote(a, c[2]);\n})));\n"
 	file := filepath.Join(t.TempDir(), "note.js")
@@ -422,4 +419,37 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 			t.Errorf("%s: note %q, want %q", c.name, got[i], c.want)
 		}
 	}
+}
+
+// TestPageWarnsInOnePlace runs the page's refreshSeatMenu under node:
+// loneNote's warning shows on one line, under the pause chosen, else under
+// the ceilings, and on none while a level typed out of range holds Save.
+func TestPageWarnsInOnePlace(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `
+var CEIL_MIN = 1, CEIL_MAX = 99, document = {}, seatMenu, ch;
+function none() { return null; }
+var boostOf = none, seatReset = none, ceilOf = none, ceilValue = none, pauseOf = none, windowResets = none, draftEnd = none,
+  refreshSpanRow = none, refreshBoostScope = none, windowShort = none, andList = none;
+function nowMs() { return 0; }
+function menuStuck() { return []; }
+function sortedWindows() { return []; }
+function menuChanges() { return ch; }
+function loneNote() { return "warning"; }
+`+pageFunctions(t, "refreshSeatMenu")+`
+var fails = [];
+[["1h", {}, "", "warning"], ["off", {}, "warning", ""], [null, {}, "warning", ""], ["1h", { w: "100" }, "", ""], [null, { w: "100" }, "", ""]].forEach(function (c) {
+  var row = { key: "w", w: {}, sel: { setAttribute: none, removeAttribute: none, toggleAttribute: none }, until: {}, forRow: {}, btns: [] };
+  ch = { rows: { w: { lv: "10" } }, ceil: {}, boost: null, pause: c[0] };
+  seatMenu = { rows: [row], dRaw: c[1], dLv: {}, dSpan: {}, save: {}, why: {}, dPause: null, dBoost: null, ceilLone: {}, pauseLone: {} };
+  refreshSeatMenu({});
+  var got = [seatMenu.ceilLone.textContent || "", seatMenu.pauseLone.textContent || ""];
+  if (got[0] !== c[2] || got[1] !== c[3]) fails.push(JSON.stringify(c) + " shows " + JSON.stringify(got));
+});
+console.log(fails.length ? fails.join("\n") : "ok");
+`)
 }
