@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"maps"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -269,7 +268,6 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 	expect.Auths[0].Snapshot.AuthID = testID("auth-a")
 	expect.Auths[0].Snapshot.AuthIndex = ""
 	expect.Auths[0].Score.AuthID = testID("auth-a")
-	expect.Auths[0].BindingModels = map[string]int{want.Bindings[0].Model: 1}
 	expect.Bindings = []model.Binding{want.Bindings[0]}
 	expect.Bindings[0].AuthID = testID("auth-a")
 	expect.Bindings[0].SessionKey = testID(want.Bindings[0].SessionKey)
@@ -865,11 +863,7 @@ func TestBindingsAreBounded(t *testing.T) {
 	st := richStatus()
 	st.Bindings = make([]model.Binding, maxStatusBindings+40)
 	for i := range st.Bindings {
-		id := "claude-opus-5-6"
-		if i >= maxStatusBindings {
-			id = "claude-sonnet-5-6"
-		}
-		st.Bindings[i] = model.Binding{SessionKey: "s" + strconv.Itoa(i), Model: id, AuthID: st.Auths[0].AuthID}
+		st.Bindings[i] = model.Binding{SessionKey: "s" + strconv.Itoa(i), AuthID: "auth-a"}
 	}
 	src := &stubSource{status: st}
 
@@ -886,11 +880,6 @@ func TestBindingsAreBounded(t *testing.T) {
 	}
 	if got.BindingsTotal != maxStatusBindings+40 {
 		t.Errorf("bindings_total = %d, want %d", got.BindingsTotal, maxStatusBindings+40)
-	}
-	// The per-seat counts cover the bindings the list leaves out.
-	want := map[string]int{"claude-opus-5-6": maxStatusBindings, "claude-sonnet-5-6": 40}
-	if counts := got.Auths[0].BindingModels; !maps.Equal(counts, want) {
-		t.Errorf("binding_models = %v, want %v", counts, want)
 	}
 	if len(got.Warnings) != len(st.Warnings) {
 		t.Errorf("warnings = %q, want the source's own %q", got.Warnings, st.Warnings)

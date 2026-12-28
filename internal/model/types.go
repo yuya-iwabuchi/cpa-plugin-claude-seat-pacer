@@ -617,11 +617,8 @@ type AuthStatus struct {
 	// Score is the pace evaluation for Status.Model at Status.Now.
 	Score Score `json:"score"`
 	// Bindings counts live conversations pinned to this credential.
-	Bindings int `json:"bindings"`
-	// BindingModels counts the conversations pinned to this credential by
-	// model id. The page route fills it from the whole binding list.
-	BindingModels map[string]int `json:"binding_models,omitempty"`
-	Cache         CacheStats     `json:"cache"`
+	Bindings int        `json:"bindings"`
+	Cache    CacheStats `json:"cache"`
 	// History is each window's recorded utilization, thinned to what a chart
 	// can draw, with every refusal span. No identity travels in it.
 	History []WindowHistory `json:"history"`

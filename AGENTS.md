@@ -296,13 +296,16 @@ and unit-testable without the host.
   lifts `seatDown`, `downText` and the functions they call the same way, with
   only `STANDARD`, `CANNOT_SERVE`, `HOLD_CAUSE`, `DOWN_ENDS`, `CEIL_FAMILIES`,
   `H_HOUR`, `nowMs`, `num`, `sortedWindows` and `STAMP_MODES` defined.
+  `TestPageWarnsWhenNoOtherSeatIsFree` lifts `loneNote` and the functions it
+  calls the same way, with only `STANDARD`, `CANNOT_SERVE`, `CEIL_FAMILIES`,
+  `H_HOUR`, `state`, `nowMs`, `num`, `sortedWindows` and `routingAuths`
+  defined. `TestPageWarnsInOnePlace` lifts `refreshSeatMenu`, with everything
+  it calls stubbed.
   `TestPageMergesWhatTheRouteLeftOut` lifts `heldQuery`, `mergeHeld` and
   `familyResults` the same way, with nothing defined, and holds what they
   merge to the route's whole answer. `TestPageRestoresOnlyEscapedText` lifts
   `unescapeHost`, `hostEscapes`, `routeError` and `fetchJSON` the same way,
   with only `HOST_ENTITIES`, `HOST_MOUNT`, `state` and a stub `fetch` defined.
-  `TestPagePauseCountsEveryConversation` lifts `countHeld`, `pauseImpact` and
-  `familyOf` the same way, with stubs for the functions they call.
   `TestPagePhoneColumnsFit` lifts `gapX`, `gutterFloor`, `gutterFor`,
   `untilText`, `briefText` and `durText` the same way, with the page's own
   `GUTTERS`, `gutter`, `PHONE_W`, `LANE_NAME_X` and `RESET_ICON_PX`

@@ -596,7 +596,7 @@ td .seat-mark { max-width: 22ch; }
   box-shadow: var(--shadow); font: 400 11.5px/1.4 var(--sans); color: var(--ink-2); }
 /* The menu is as wide as its widest row of controls: text wraps within
    that width rather than widening it. */
-.seat-menu :is(.sm-title, .sm-label, .sm-why, .sm-ask, .sm-error, .sm-win) { contain: inline-size; }
+.seat-menu :is(.sm-title, .sm-label, .sm-why, .sm-error, .sm-win) { contain: inline-size; }
 .seat-menu .sm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .seat-menu .sm-title { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; font-weight: 600; color: var(--ink-1); text-overflow: ellipsis; white-space: nowrap; }
 .seat-menu .sm-close { padding: 2px 7px; border: 0; background: none; font-size: 15px; line-height: 1; color: var(--ink-3); }
@@ -657,17 +657,14 @@ td .seat-mark { max-width: 22ch; }
 .seat-menu .sm-scope { align-items: center; margin: 0 0 5px; }
 .seat-menu .sm-why:empty, .seat-menu .sm-error:empty { display: none; }
 .seat-menu .sm-why { margin: 5px 0 0; font-size: 11px; color: var(--ink-3); }
-.seat-menu .sm-ask { margin: 8px 0 0; padding: 8px; border-radius: 6px; background: color-mix(in srgb, var(--ceil) 9%, var(--surface-1)); color: var(--ink-1); }
-.seat-menu .sm-ask p { margin: 0 0 7px; }
-.seat-menu .sm-ask div { display: flex; gap: 6px; }
-.seat-menu .sm-ask .sm-go { border-color: var(--ceil); background: var(--ceil); color: var(--surface-1); font-weight: 600; }
-.seat-menu .sm-ask[data-kind="pause"] { background: color-mix(in srgb, var(--pause) 9%, var(--surface-1)); }
-.seat-menu .sm-ask[data-kind="pause"] .sm-go { border-color: var(--pause); background: var(--pause); }
+.seat-menu .sm-why.sm-lone { font-weight: 600; color: var(--ink-1); }
+/* A live region is announced only if it was rendered before its text came. */
+.seat-menu .sm-why.sm-lone:empty { display: block; margin: 0; }
 .seat-menu .sm-error { margin: 8px 0 0; color: var(--critical); }
 .seat-menu .sm-foot { display: flex; justify-content: flex-end; margin: 12px 0 0; }
 .seat-menu .sm-foot .sm-save { min-width: 72px; padding: 5px 14px; border-color: var(--ink-1); background: var(--ink-1); color: var(--surface-1); font-weight: 600; }
 .seat-menu .sm-foot .sm-save:disabled { border-color: var(--hairline); background: var(--surface-2); color: var(--ink-3); cursor: default; }
-@media (pointer: coarse) { .seat-menu .sm-row button, .seat-menu .sm-sel input, .seat-menu .sm-ask button, .seat-menu .sm-save { min-height: 40px; } }
+@media (pointer: coarse) { .seat-menu .sm-row button, .seat-menu .sm-sel input, .seat-menu .sm-save { min-height: 40px; } }
 /* A seat's reset dialog, opened from the reset icon on a lane: each kind of
    reset the lane's window takes and what one gives back, a choice between
    them when the window takes two, the wait for a used reset to show, and a
@@ -2859,13 +2856,6 @@ time[data-ts] { cursor: help; }
   function bindMoves(st, b) {
     var a = (st.auths || []).filter(function (x) { return x.auth_id === b.auth_id; })[0];
     return !a ? "" : pauseOf(a) ? "pause" : ceilReached(a, familyOf(b.model || "", scopedFamilies(st))) ? "ceiling" : "";
-  }
-
-  /* How many of seat a's conversations are on a model of a family that
-     passes test. The counts cover the conversations st.bindings leaves out. */
-  function countHeld(st, a, test) {
-    var by = a.binding_models || {}, scoped = scopedFamilies(st);
-    return Object.keys(by).reduce(function (n, id) { return n + (test(familyOf(id, scoped)) ? by[id] : 0); }, 0);
   }
 
   function visibleBindings(st) {
@@ -11589,18 +11579,14 @@ time[data-ts] { cursor: help; }
         var first = seatMenu.focusFirst && document.activeElement === seatMenu.el && firstMenuControl();
         if (first) first.focus({ preventScroll: true });
       }
-      /* A prompt asked before a write the seat took, or one it refused for
-         its end, no longer names what the rest would do, so Save asks
-         again. */
-      if (seatMenu === menu && (took.length || endBack)) { hideAsk(); refreshSeatMenu(menu.a); }
-      /* A refused end shows its row asking for a span at once, with focus
-         on the span it had picked. */
-      var back = endBack && endBack.focus;
-      if (seatMenu === menu && back) { refreshSeatMenu(menu.a); back.focus({ preventScroll: true }); }
-      /* Any other failure leaves focus where it was before the save, or on
-         Save, since the save turned the focused control off. */
+      if (seatMenu === menu && (took.length || endBack)) refreshSeatMenu(menu.a);
+      /* A refused end puts focus on the span its row had picked. */
+      if (seatMenu === menu && endBack && endBack.focus) endBack.focus.focus({ preventScroll: true });
+      /* Any other failure, or a refused end whose span is off now, leaves
+         focus where it was before the save, else on Save, else on the first
+         control, since the save turned the focused control off. */
       if (seatMenu === menu && !menu.el.contains(document.activeElement)) {
-        var to = [had, menu.save].filter(function (x) { return x && menu.el.contains(x) && !x.disabled; })[0];
+        var to = [had, menu.save, firstMenuControl()].filter(function (x) { return x && menu.el.contains(x) && !x.disabled; })[0];
         if (to) to.focus({ preventScroll: true });
       }
     };
@@ -11757,100 +11743,47 @@ time[data-ts] { cursor: help; }
     return "&until=" + encodeURIComponent(until ? until.toISOString() : "none");
   }
 
-  /* What saving the ceiling changes ceil (by window key, as menuChanges
-     gives it) would do to seat a now, from its latest reading: hits, the
-     windows a new level is reached on that the seat's ceiling does not hold
-     already, fullest first; stops, the families the seat takes new
-     conversations for now and would stop taking; moves, how many of its
-     conversations not moving already would move; all, whether it would
-     take no family after. A full window counts, since its conversations
-     move once its ceiling is reached. unpausing judges the seat as the save
-     leaves it, its pause ended: free for each family no window refuses or
-     reads full, unless the host holds it. key names the impact, so a prompt
-     answered for one impact is not taken for another. It holds whether any
-     conversation moves, not how many: that count changes with every
-     conversation that starts or ends while the prompt is open. */
-  function saveImpact(a, ceil, unpausing) {
-    var st = state.data || {}, after = function (w) {
-      var c = ceil[ceilKey(w)];
-      return !c ? ceilingFor(a, w) : c.level === "off" ? null : +c.level / 100;
+  /* The warning for saving the menu's changes ch on seat a, "" for none: the
+     families a pause, or a level the latest reading already reaches, takes
+     off the seat while no other seat is free for them. A seat the host does
+     not offer, one whose login expired, and a family the operator already
+     holds off lose nothing, unless the save ends the pause. Another seat is
+     free while none of those holds it and neither its Standard score, whose
+     windows bear on every family, nor the family's says it is full or
+     refused; a stale reading says neither, as in the scheduler. A family
+     whose score did not load is read from its windows, unless stale. */
+  function loneNote(a, ch) {
+    var st = state.data || {}, fams = familiesOf(st), pausing = ch.pause !== null && ch.pause !== "off";
+    var live = ((a.snapshot || {}).windows || []).filter(function (w) { return num(w.utilization) && !windowRolled(w); });
+    var stops = function (fam) {
+      return pausing || live.some(function (w) {
+        var c = (ch.ceil || {})[ceilKey(w)];
+        return !!c && c.level !== "off" && appliesTo(w, fam) && w.utilization >= +c.level / 100;
+      });
     };
-    var live = sortedWindows((a.snapshot || {}).windows).filter(function (w) { return num(w.utilization) && !windowRolled(w); });
-    var reached = function (fam) {
-      return live.some(function (w) { var l = after(w); return l !== null && appliesTo(w, fam) && w.utilization >= l; });
+    var out = function (sc) { return !!sc && !!CANNOT_SERVE[sc.reason]; };
+    var seats = routingAuths(st), free = function (b, fam) {
+      var sc = famScore(b, fam), stale = !!b.score && b.score.reason === "stale-snapshot";
+      var full = sc ? out(sc) : !stale && holdingWindows(b, fam).length > 0;
+      return !out(b.score) && !full && !opHeld(b, fam) && !loginIs(b, "expired");
     };
-    var hits = live.filter(function (w) {
-      var l = after(w);
-      return ceil[ceilKey(w)] && l !== null && w.utilization >= l && !atCeiling(a, w);
-    }).sort(function (x, y) { return y.utilization - x.utilization; });
-    var held = function (fam) { return unpausing ? ceilReached(a, fam) : opHeld(a, fam); };
-    var takes = function (fam) {
-      return !unpausing ? seatTakes(a, fam) : !hostHolds(a) && !held(fam) &&
-        !live.some(function (w) { return appliesTo(w, fam) && holdsBack(w); });
-    };
-    var fams = familiesOf(st);
-    var stops = fams.filter(function (fam) { return takes(fam) && reached(fam); });
-    var left = fams.filter(function (fam) { return takes(fam) && !reached(fam); });
-    var moves = countHeld(st, a, function (fam) { return !held(fam) && reached(fam); });
-    return { hits: hits, stops: stops, moves: moves, all: stops.length > 0 && !left.length,
-      key: stops.join("\u0000") + "\u0001" + (moves > 0) };
-  }
-
-  /* Whether seat a can take family fam's new conversations now: it is
-     eligible for it, or the scheduler may still give it one with no eligible
-     seat, as an unscored seat, and the operator does not hold it off. */
-  function seatTakes(a, fam) {
-    var sc = famScore(a, fam);
-    return !!sc && (sc.eligible || !CANNOT_SERVE[sc.reason]) && !opHeld(a, fam);
-  }
-
-  /* What pausing seat a now would do, in saveImpact's shape: it stops taking
-     every family it takes now, each of its conversations not moving already
-     moves, and alone lists the families the plugin could still pick it for,
-     a full or refused seat's included, that no other seat the host offers
-     and the operator leaves free can take, so the plugin declines them;
-     every says that is each family. */
-  function pauseImpact(a) {
-    var st = state.data || {}, fams = familiesOf(st), seats = routingAuths(st);
-    var free = function (b, fam) { return offeredSeats([b], fam).length > 0 && !opHeld(b, fam); };
-    var stops = fams.filter(function (fam) { return seatTakes(a, fam); });
-    var moves = pauseOf(a) ? 0 : countHeld(st, a, function (fam) { return !ceilReached(a, fam); });
-    var alone = fams.filter(function (fam) {
-      return free(a, fam) && !seats.some(function (b) { return b.auth_id !== a.auth_id && free(b, fam); });
+    var lone = hostHolds(a) || loginIs(a, "expired") ? [] : fams.filter(function (fam) {
+      return stops(fam) && (ch.pause === "off" || !opHeld(a, fam)) &&
+        !seats.some(function (b) { return b.auth_id !== a.auth_id && free(b, fam); });
     });
-    return { hits: [], stops: stops, moves: moves, all: stops.length > 0, alone: alone, every: alone.length === fams.length, pause: true,
-      key: "pause\u0000" + stops.join("\u0000") + "\u0001" + (moves > 0) + "\u0001" + alone.join("\u0000") };
+    if (!lone.length) return "";
+    var names = lone.length === fams.length ? "" : andList(lone.map(rankLabel));
+    return names ? "No other seat is free for " + names + ". " + names + " requests may fail." : "No other seat is free. Requests may fail.";
   }
 
-  /* Saves the menu's choices, asking first in place when a pause or a
-     ceiling would stop the seat taking new conversations or move
-     conversations now, since a moved conversation loses its cache. A save
-     already asked about asks again when a reading or the clock has changed that
-     impact. */
-  function saveSeatMenu(a, asked) {
+  function saveSeatMenu(a) {
     var m = seatMenu, ch = menuChanges(a);
     m.error.textContent = "";
     if (ch.ceil === null && ch.boost === null && ch.pause === null) { closeSeatMenu(true); return; }
     var bad = m.rows.filter(function (r) { return m.dRaw[r.key] !== undefined; })[0];
-    if (bad) { hideAsk(); refreshSeatMenu(a); bad.sel.focus({ preventScroll: true }); return; }
+    if (bad) { refreshSeatMenu(a); bad.sel.focus({ preventScroll: true }); return; }
     var stuck = menuStuck(a);
-    if (stuck.length) { hideAsk(); refreshSeatMenu(a); stuck[0].focus.focus({ preventScroll: true }); return; }
-    var pausing = ch.pause !== null && ch.pause !== "off" && !pauseOf(a);
-    var hit = pausing ? pauseImpact(a) : ch.ceil ? saveImpact(a, ch.ceil, ch.pause === "off") : null;
-    /* A window past its new level that neither resets nor sees the level
-       end before the pause does still holds the seat once the pause ends. */
-    if (pausing && ch.ceil) {
-      var now = nowMs(), sr = seatReset(a, now);
-      var pEnd = ch.pause === "reset" ? sr && sr.at : draftEnd(ch.pause, null, now);
-      hit.after = !pEnd ? [] : saveImpact(a, ch.ceil, true).hits.filter(function (w) {
-        var c = ch.ceil[ceilKey(w)], r = parseT(w.resets_at);
-        var lv = c.span === null ? ((ceilOf(a) || {})[ceilKey(w)] || {}).until : draftEnd(c.span, w, now);
-        return (!r || r > pEnd) && (!lv || lv > pEnd);
-      });
-      hit.key += "\u0001" + hit.after.map(ceilKey).join("\u0000");
-    }
-    m.ask.setAttribute("data-kind", pausing ? "pause" : "ceil");
-    if (hit && (hit.stops.length || hit.moves || (hit.alone || []).length) && (!asked || hit.key !== m.asked)) { askHold(a, hit); return; }
+    if (stuck.length) { refreshSeatMenu(a); stuck[0].focus.focus({ preventScroll: true }); return; }
     var writes = [], said = [], seat = encodeURIComponent(a.auth_id);
     if (ch.ceil) {
       /* Levels that set or tighten go out first, then levels that rise, then
@@ -11921,60 +11854,6 @@ time[data-ts] { cursor: help; }
     sendSettings(writes, seatLabel(a) + ": " + said.join(", "));
   }
 
-  /* The prompt before a save with impact hit, under the rows that cause it:
-     which windows stand at or past their new level, what the seat stops
-     taking, how many conversations move and lose their cache, and, for a
-     pause that leaves no other seat free, that the plugin then declines. */
-  function askHold(a, hit) {
-    var m = seatMenu, n = hit.moves;
-    m.asked = hit.key;
-    m.ask.textContent = "";
-    (hit.pause ? m.prow : m.grid).after(m.ask);
-    var at = hit.hits.map(function (x, i) {
-      return windowShort(x) + (i ? " " : " is ") + "at " + pct(x.utilization, 0);
-    });
-    var lead = at.length ? (at.length > 2 ? at.slice(0, -1).join(", ") + " and " + at[at.length - 1] : at.join(" and ")) +
-      (at.length > 1 ? ", at or past their new levels." : ", at or past its new level.") : "";
-    var stop = !hit.stops.length ? "" : hit.pause ? " This seat stops taking requests now." : " This seat stops taking " +
-      (hit.all ? "new conversations" : andList(hit.stops.map(rankLabel)) + " requests") + " now.";
-    var move = !n ? "" : hit.pause ? " " + (n === 1 ? "One conversation on it moves off it and loses its" : n + " conversations on it move off it and lose their") + " prompt cache."
-      : " " + (n === 1 ? "One conversation on it moves" : n + " conversations on it move") +
-      " to another seat where one can take " + (n === 1 ? "it" : "them") + ", and " + (n === 1 ? "loses its" : "lose their") + " prompt cache.";
-    var lone = hit.alone || [], every = !!hit.every;
-    var free = !lone.length ? "" : " No other seat is free" + (every ? "" : " for " + andList(lone.map(rankLabel)) + " requests") +
-      ", so the plugin declines " + (every ? "every request" : "them") + ": the host sends them" +
-      " to another credential or answers that none is available.";
-    var later = (hit.after || []).map(function (x) { return windowShort(x) + " at " + pct(x.utilization, 0); });
-    var keeps = !later.length ? "" : " When the pause ends, its new ceiling still holds it: " + andList(later) + ".";
-    var said = m.ask.appendChild(h("p", "", (lead + stop + move + free + keeps).trim()));
-    var acts = m.ask.appendChild(h("div", ""));
-    said.id = "sm-ask-why";
-    var go = acts.appendChild(h("button", "sm-go", "Save"));
-    go.type = "button";
-    go.setAttribute("aria-describedby", said.id);
-    go.addEventListener("click", function () { saveSeatMenu(m.a, true); });
-    var no = acts.appendChild(h("button", "", "Cancel"));
-    no.type = "button";
-    no.setAttribute("aria-describedby", said.id);
-    no.addEventListener("click", cancelAsk);
-    m.ask.hidden = false;
-    m.save.disabled = true;
-    no.focus({ preventScroll: true });
-  }
-  /* Closes the prompt and keeps the menu's choices, with focus back on
-     Save. */
-  function cancelAsk() {
-    var m = seatMenu;
-    hideAsk();
-    refreshSeatMenu(m.a);
-    m.save.focus({ preventScroll: true });
-  }
-  function hideAsk() {
-    if (!seatMenu || seatMenu.ask.hidden) return;
-    seatMenu.ask.hidden = true;
-    seatMenu.ask.textContent = "";
-  }
-
   /* The open menu, as {seat, a, el, ...}, or null: a is the seat as the
      latest render had it, which every control of the menu reads. */
   var seatMenu = null;
@@ -12014,7 +11893,6 @@ time[data-ts] { cursor: help; }
     var pick = function (field, v) {
       seatMenu[field] = v;
       seatMenu.error.textContent = "";
-      hideAsk();
       refreshSeatMenu(seatMenu.a);
     };
     /* One level per window the seat reads, and under a window with a
@@ -12078,14 +11956,19 @@ time[data-ts] { cursor: help; }
       return { key: key, w: w, sel: sel, until: until, forRow: forRow, btns: btns, off: off };
     });
     if (!rows.length) grid.appendChild(h("p", "sm-none", "No window read yet, so there is no level to set."));
+    var loneLine = function () {
+      var p = el.appendChild(h("p", "sm-why sm-lone"));
+      p.setAttribute("aria-live", "polite");
+      return p;
+    };
+    var ceilLone = loneLine();
 
     var pause = spanRow(el, "Pause", "stop for a set time", "pause", function (k) {
       var r = k === "reset" && seatReset(seatMenu.a, nowMs());
       seatMenu.dPauseAt = r ? r.at.getTime() : null;
       pick("dPause", k);
     });
-    var ask = el.appendChild(h("div", "sm-ask"));
-    ask.hidden = true;
+    var pauseLone = loneLine();
 
     var boost = spanRow(el, "Boost", "go first for a set time", "boost", function (k) {
       var r = k === "reset" && seatReset(seatMenu.a, nowMs(), menuChanges(seatMenu.a).family);
@@ -12121,11 +12004,11 @@ time[data-ts] { cursor: help; }
     var error = el.appendChild(h("p", "sm-error"));
     error.setAttribute("role", "alert");
     var foot = el.appendChild(h("div", "sm-foot"));
-    var save = menuButton(foot, "Save", function () { saveSeatMenu(seatMenu.a, false); }, "menu:save");
+    var save = menuButton(foot, "Save", function () { saveSeatMenu(seatMenu.a); }, "menu:save");
     save.className = "sm-save";
     document.body.appendChild(el);
-    seatMenu = { seat: a.auth_id, a: a, opener: opener, el: el, rows: rows, grid: grid, ask: ask, bcap: boost.cap, bbtns: boost.btns,
-      scope: scope, pcap: pause.cap, pbtns: pause.btns, prow: pause.row, why: why, error: error, save: save, dLv: {}, dSpan: {}, dTarget: {},
+    seatMenu = { seat: a.auth_id, a: a, opener: opener, el: el, rows: rows, ceilLone: ceilLone, bcap: boost.cap, bbtns: boost.btns,
+      scope: scope, pcap: pause.cap, pbtns: pause.btns, pauseLone: pauseLone, why: why, error: error, save: save, dLv: {}, dSpan: {}, dTarget: {},
       dRaw: {}, dBoost: null, dBoostAt: null, dScope: null, dScopeSpan: false, fams: boostFamilies(a).join(), dPause: null, dPauseAt: null,
       was: spansOf(a) };
     refreshSeatMenu(a);
@@ -12222,8 +12105,7 @@ time[data-ts] { cursor: help; }
      windows or boost families changed is built again under the same
      opener, keeping the choices and the focus, unless a save is under way;
      a boost family no longer offered drops from the choices with the boost
-     span chosen for it. An open prompt closes, and Save asks again. Any
-     other menu is refreshed in place. */
+     span chosen for it. Any other menu is refreshed in place. */
   function syncSeatMenu(a) {
     var m = seatMenu;
     m.a = a;
@@ -12384,13 +12266,15 @@ time[data-ts] { cursor: help; }
      end the level has, or the end the span picked would give, and its span
      row open under it while it has a level, the reset span greyed out when
      the window names no reset; the pause and the boost chosen or in force,
-     each with its end at the right of its title line, and their reset spans greyed out
-     with the reason when the reading names no reset. Save is on once a choice differs from what the
-     seat has. */
+     each with its end at the right of its title line, and their reset spans
+     greyed out with the reason when the reading names no reset; and, unless
+     a level typed out of range holds Save, loneNote's warning, under the
+     pause chosen, else under the ceilings. Save is on once a choice differs
+     from what the seat has and nothing holds it. */
   function refreshSeatMenu(a) {
     var m = seatMenu, now = nowMs(), b = boostOf(a), reset = seatReset(a, now), c = ceilOf(a) || {};
     var ch = menuChanges(a), p = pauseOf(a);
-    if (!m.busy && m.ask.hidden) m.save.disabled = ch.ceil === null && ch.boost === null && ch.pause === null;
+    if (!m.busy) m.save.disabled = ch.ceil === null && ch.boost === null && ch.pause === null;
     var read = sortedWindows((a.snapshot || {}).windows), stuck = menuStuck(a);
     m.rows.forEach(function (r) {
       var seen = read.filter(function (w) { return ceilKey(w) === r.key; })[0];
@@ -12430,11 +12314,19 @@ time[data-ts] { cursor: help; }
     refreshSpanRow(m, m.bbtns, m.bcap, ch.span, b ? b.span : "off", bend, seatReset(a, now, ch.family));
     refreshBoostScope(m.scope, ch, b);
     var bad = m.rows.filter(function (r) { return m.dRaw[r.key] !== undefined; }).map(function (r) { return windowShort(r.w); });
+    var lone = bad.length ? "" : loneNote(a, ch), pausing = ch.pause !== null && ch.pause !== "off";
+    [[m.ceilLone, pausing ? "" : lone], [m.pauseLone, pausing ? lone : ""]].forEach(function (l) {
+      if (l[0].textContent !== l[1]) l[0].textContent = l[1];
+    });
     var why = bad.length ? "A level is a whole percent from " + CEIL_MIN + " to " + CEIL_MAX + ", or empty for off; " + andList(bad) + " " + (bad.length > 1 ? "are" : "is") + " not."
       : stuck.length ? stuckText(stuck) : reset ? "" : read.length ? "Next reset is off: the seat's latest reading names no reset."
       : "Next reset is off until the seat's first reading.";
     if (m.why.textContent !== why) m.why.textContent = why;
     if ((stuck.length || bad.length) && !m.busy) m.save.disabled = true;
+    /* A focused control this turned off or hid would drop focus out of the
+       menu. */
+    var on = document.activeElement;
+    if (!m.busy && on && m.el.contains(on) && (on.disabled || on.closest("[hidden]"))) firstMenuControl().focus({ preventScroll: true });
   }
 
   function fkEl(fk) {
@@ -12538,12 +12430,8 @@ time[data-ts] { cursor: help; }
     if (row) return;
     closeSeatMenu(false);
   });
-  /* Escape closes the innermost layer: the menu's prompt, as its Cancel
-     does, while no save it started is out, else the menu. */
   document.addEventListener("keydown", function (ev) {
-    if (ev.key !== "Escape" || !seatMenu) return;
-    if (!seatMenu.ask.hidden && !seatMenu.busy) cancelAsk();
-    else closeSeatMenu(true);
+    if (ev.key === "Escape" && seatMenu) closeSeatMenu(true);
   });
 
   /* --------------------------------------------------------------- resets */
@@ -14468,6 +14356,8 @@ time[data-ts] { cursor: help; }
   window.setInterval(function () {
     tickStamps(); setLive(); clearKey = ""; scheduleClear();
     if (saveFail && saveFail.until <= Date.now()) drawSaveLine();
+    /* A hold that ends between polls changes what the open menu says. */
+    if (seatMenu && !seatMenu.busy) refreshSeatMenu(seatMenu.a);
   }, 1000);
 
   refresh(false);
