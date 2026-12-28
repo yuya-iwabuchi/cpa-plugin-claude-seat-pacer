@@ -264,11 +264,12 @@ than a minute since you picked it, or is under a minute away, holds Save, and
 the plugin refuses a pause whose reset moved that far between the reading and
 the write.
 
-When no other seat is free, a pause, or a level already reached, shows a
-warning before you save, under **Pause** or the ceilings: "No other seat is
-free. Requests may fail." When that is so for only some model families, the
-warning names them. A seat that is full or refused, or whose login has
-expired, is not free.
+When a pause, or a level already reached, takes the seat's requests and no
+other seat is free, a warning shows before you save, under **Pause** or the
+ceilings: "No other seat is free. Requests may fail." When that is so for only
+some model families, the warning names them. A seat that is full or refused,
+or whose login has expired, is not free. Changing the span of a live pause
+shows no warning.
 
 **Boost** sends new conversations to the seat first, for every model or for
 one model family's requests alone, picked on the **for** row above the
@@ -283,8 +284,7 @@ A boost for one family counts as boosted only in that family's view. While
 no seat reads that family's cap, its requests rank with Standard, and the
 Standard ranking shows the boost only while it scores for a model of that
 family.
-A reset span whose reset has moved since you picked it, or is under a minute
-away, holds Save, as the pause's does.
+The reset changes that hold Save for a pause hold it for a boost too.
 
 The pause and the boost each show, at the right of their title line, when
 the span in force ends, or the end the span you picked would give.

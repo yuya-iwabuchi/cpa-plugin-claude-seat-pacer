@@ -11750,7 +11750,8 @@ time[data-ts] { cursor: help; }
      holds off lose nothing, unless the save ends the pause. Another seat is
      free while none of those holds it and neither its Standard score, whose
      windows bear on every family, nor the family's says it is full or
-     refused; a stale reading says neither, as in the scheduler. */
+     refused; a stale reading says neither, as in the scheduler. A family
+     whose score did not load is read from its windows. */
   function loneNote(a, ch) {
     var st = state.data || {}, fams = familiesOf(st), pausing = ch.pause !== null && ch.pause !== "off";
     var live = ((a.snapshot || {}).windows || []).filter(function (w) { return num(w.utilization) && !windowRolled(w); });
@@ -11761,12 +11762,13 @@ time[data-ts] { cursor: help; }
       });
     };
     var out = function (sc) { return !!sc && !!CANNOT_SERVE[sc.reason]; };
-    var free = function (b, fam) {
-      return !out(b.score) && !out(famScore(b, fam)) && !opHeld(b, fam) && !loginIs(b, "expired");
+    var seats = routingAuths(st), free = function (b, fam) {
+      var sc = famScore(b, fam);
+      return !out(b.score) && !(sc ? out(sc) : holdingWindows(b, fam).length) && !opHeld(b, fam) && !loginIs(b, "expired");
     };
     var lone = hostHolds(a) || loginIs(a, "expired") ? [] : fams.filter(function (fam) {
       return stops(fam) && (ch.pause === "off" || !opHeld(a, fam)) &&
-        !routingAuths(st).some(function (b) { return b.auth_id !== a.auth_id && free(b, fam); });
+        !seats.some(function (b) { return b.auth_id !== a.auth_id && free(b, fam); });
     });
     if (!lone.length) return "";
     var names = lone.length === fams.length ? "" : andList(lone.map(rankLabel));
@@ -12320,9 +12322,10 @@ time[data-ts] { cursor: help; }
       : "Next reset is off until the seat's first reading.";
     if (m.why.textContent !== why) m.why.textContent = why;
     if ((stuck.length || bad.length) && !m.busy) m.save.disabled = true;
-    /* A focused control this turned off would drop focus out of the menu. */
+    /* A focused control this turned off or hid would drop focus out of the
+       menu. */
     var on = document.activeElement;
-    if (!m.busy && on && on.disabled && m.el.contains(on)) firstMenuControl().focus({ preventScroll: true });
+    if (!m.busy && on && m.el.contains(on) && (on.disabled || on.closest("[hidden]"))) firstMenuControl().focus({ preventScroll: true });
   }
 
   function fkEl(fk) {

@@ -334,6 +334,8 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 		loginGone   = `{login: {state: "expired"}}`
 		noFable     = `{score: {reason: "not-a-candidate"}, byFamily: {}}`
 		fullNoFable = `{score: {reason: "spent"}, byFamily: {}}`
+		fableSpent  = `{byFamily: {Fable: {reason: "spent"}}}`
+		fableFull   = `{byFamily: {}, snapshot: {windows: [{kind: "weekly_scoped", scope: "Fable", utilization: 1, resets_at: "2026-12-08T12:00:00Z"}]}}`
 		rolled      = `{snapshot: {windows: [{kind: "seven_day", utilization: 0.5, resets_at: "2026-12-05T11:00:00Z"}]}}`
 
 		// Each is a save; every window reads 50%.
@@ -357,6 +359,8 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 		{name: "pause, other seat the host holds", b: hostOff, save: pause, want: all},
 		{name: "pause, other seat the host holds, its Fable score missing", b: noFable, save: pause, want: all},
 		{name: "pause, other seat full", b: spent, save: pause, want: all},
+		{name: "pause, other seat full on Fable alone", b: fableSpent, save: pause, want: fable},
+		{name: "pause, other seat full on Fable alone, its Fable score missing", b: fableFull, save: pause, want: fable},
 		{name: "pause, other seat full, its Fable score missing", b: fullNoFable, save: pause, want: all},
 		{name: "pause, other seat last read full too long ago", b: staleFull, save: pause},
 		{name: "pause, other seat's login expired", b: loginGone, save: pause, want: all},
@@ -392,7 +396,7 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 		"function routingAuths(st) { return st.auths; }\n" +
 		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
 			"pauseOf", "opHeld", "famScore", "scopedFamilies", "familiesOf", "rankLabel", "andList",
-			"hostHolds", "loginOf", "loginIs", "loneNote") +
+			"hostHolds", "holdsBack", "holdingWindows", "loginOf", "loginIs", "loneNote") +
 		"\nconsole.log(JSON.stringify([" + strings.Join(rows, ",\n") + "].map(function (c) {\n" +
 		"  var seat = function (id, over) {\n" +
 		"    var s = Object.assign({auth_id: id, score: {reason: \"ok\", eligible: true}, snapshot: {windows: " + windows + "}}, over);\n" +
@@ -422,16 +426,17 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 }
 
 // TestPageWarnsInOnePlace runs the page's refreshSeatMenu under node:
-// loneNote's warning shows on one line, under the pause chosen, else under
-// the ceilings, and on none while a level typed out of range holds Save.
+// loneNote's warning shows under the pause chosen, else under the ceilings,
+// and nowhere while a level typed out of range holds Save; and focus moves to
+// the first control only from one that is off or hidden.
 func TestPageWarnsInOnePlace(t *testing.T) {
 	t.Parallel()
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	runPageScript(t, node, `
-var CEIL_MIN = 1, CEIL_MAX = 99, document = {}, seatMenu, ch;
+	runPageScript(t, node, pageVars(t, `CEIL_MIN = [^;\n]+`)+`
+var document = {}, seatMenu, ch, moved;
 function none() { return null; }
 var boostOf = none, seatReset = none, ceilOf = none, ceilValue = none, pauseOf = none, windowResets = none, draftEnd = none,
   refreshSpanRow = none, refreshBoostScope = none, windowShort = none, andList = none;
@@ -440,15 +445,24 @@ function menuStuck() { return []; }
 function sortedWindows() { return []; }
 function menuChanges() { return ch; }
 function loneNote() { return "warning"; }
+function firstMenuControl() { return { focus: function () { moved++; } }; }
 `+pageFunctions(t, "refreshSeatMenu")+`
-var fails = [];
-[["1h", {}, "", "warning"], ["off", {}, "warning", ""], [null, {}, "warning", ""], ["1h", { w: "100" }, "", ""], [null, { w: "100" }, "", ""]].forEach(function (c) {
+function show(pause, raw, focused) {
   var row = { key: "w", w: {}, sel: { setAttribute: none, removeAttribute: none, toggleAttribute: none }, until: {}, forRow: {}, btns: [] };
-  ch = { rows: { w: { lv: "10" } }, ceil: {}, boost: null, pause: c[0] };
-  seatMenu = { rows: [row], dRaw: c[1], dLv: {}, dSpan: {}, save: {}, why: {}, dPause: null, dBoost: null, ceilLone: {}, pauseLone: {} };
+  ch = { rows: { w: { lv: "10" } }, ceil: {}, boost: null, pause: pause };
+  seatMenu = { el: { contains: function (x) { return x === focused; } }, rows: [row], dRaw: raw, dLv: {}, dSpan: {}, save: {}, why: {},
+    dPause: null, dBoost: null, ceilLone: {}, pauseLone: {} };
+  document.activeElement = focused;
+  moved = 0;
   refreshSeatMenu({});
-  var got = [seatMenu.ceilLone.textContent || "", seatMenu.pauseLone.textContent || ""];
-  if (got[0] !== c[2] || got[1] !== c[3]) fails.push(JSON.stringify(c) + " shows " + JSON.stringify(got));
+  return [seatMenu.ceilLone.textContent || "", seatMenu.pauseLone.textContent || "", moved].join();
+}
+var bad = { w: String(CEIL_MAX + 1) }, fails = [];
+var control = function (off, hidden) { return { disabled: off, closest: function () { return hidden ? {} : null; } }; };
+[["1h", {}, null, ",warning,0"], ["off", {}, null, "warning,,0"], [null, {}, null, "warning,,0"], ["1h", bad, null, ",,0"], [null, bad, null, ",,0"],
+ [null, {}, control(false, false), "warning,,0"], [null, {}, control(true, false), "warning,,1"], [null, {}, control(false, true), "warning,,1"]].forEach(function (c) {
+  var got = show(c[0], c[1], c[2]);
+  if (got !== c[3]) fails.push(JSON.stringify(c) + " shows " + got);
 });
 console.log(fails.length ? fails.join("\n") : "ok");
 `)
