@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -317,6 +318,108 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 	for i, c := range cases {
 		if got[i] != c.want {
 			t.Errorf("%s: down note %q, want %q", c.name, got[i], c.want)
+		}
+	}
+}
+
+// TestPageWarnsWhenNoOtherSeatIsFree runs the page's loneNote under node for a
+// save on seat a, with one other seat: it names the families the save leaves
+// with no seat to take them, and is empty for any other save.
+func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	vars := ""
+	for _, name := range []string{"CANNOT_SERVE", "CEIL_FAMILIES"} {
+		v := regexp.MustCompile(`\n  var ` + name + ` = [^;\n]+;`).Find(indexHTML)
+		if v == nil {
+			t.Fatalf("index.html has no %s", name)
+		}
+		vars += string(v)
+	}
+	const (
+		// Each is what the case changes on seat a or b, both free otherwise.
+		fableCapped = `{ceiling: {levels: {"weekly_scoped:Fable": {level: 0.4}}}}`
+		paused      = `{score: {reason: "paused"}, pause: {span: "cleared"}}`
+		hostOff     = `{score: {reason: "not-a-candidate"}}`
+		spent       = `{score: {reason: "spent"}}`
+
+		// Each is a save; every window reads 50%.
+		pause      = `{pause: "1h", ceil: null}`
+		unpause    = `{pause: "off", ceil: null}`
+		reached    = `{pause: null, ceil: {"seven_day": {level: "50"}}}`
+		above      = `{pause: null, ceil: {"seven_day": {level: "51"}}}`
+		swap       = `{pause: "off", ceil: {"seven_day": {level: "20"}}}`
+		cleared    = `{pause: null, ceil: {"seven_day": {level: "off"}}}`
+		fableLevel = `{pause: null, ceil: {"weekly_scoped:Fable": {level: "20"}}}`
+		both       = `{pause: "1h", ceil: {"weekly_scoped:Fable": {level: "20"}}}`
+		boostOnly  = `{pause: null, ceil: null, boost: "1h"}`
+
+		all   = "No other seat is free. Requests may fail."
+		fable = "No other seat is free for Fable. Fable requests may fail."
+	)
+	cases := []struct{ name, a, b, save, want string }{
+		{name: "pause, other seat free", save: pause},
+		{name: "pause, other seat paused", b: paused, save: pause, want: all},
+		{name: "pause, other seat paused since its score", b: `{pause: {span: "cleared"}}`, save: pause, want: all},
+		{name: "pause, other seat the host holds", b: hostOff, save: pause, want: all},
+		{name: "pause, other seat full", b: spent, save: pause, want: all},
+		{name: "pause, other seat closed to Fable", b: fableCapped, save: pause, want: fable},
+		{name: "pause on a seat already closed to Fable", a: fableCapped, b: paused, save: pause,
+			want: "No other seat is free for Standard. Standard requests may fail."},
+		{name: "pause on a seat the host holds", a: hostOff, b: paused, save: pause},
+		{name: "another span for a live pause", a: paused, b: paused, save: pause},
+		{name: "end of a pause", a: paused, b: paused, save: unpause},
+		{name: "reached level in place of a pause", a: paused, b: paused, save: swap, want: all},
+		{name: "reached level, other seat free", save: reached},
+		{name: "reached level, other seat paused", b: paused, save: reached, want: all},
+		{name: "level above the reading", b: paused, save: above},
+		{name: "level cleared", b: paused, save: cleared},
+		{name: "reached Fable level, other seat paused", b: paused, save: fableLevel, want: fable},
+		{name: "pause with a Fable level", b: paused, save: both, want: all},
+		{name: "boost", b: paused, save: boostOnly},
+	}
+	rows := make([]string, len(cases))
+	for i, c := range cases {
+		rows[i] = fmt.Sprintf("[%s, %s, %s]", cmp.Or(c.a, "{}"), cmp.Or(c.b, "{}"), c.save)
+	}
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(72 * time.Hour).Format(time.RFC3339)
+	windows := fmt.Sprintf(`[{kind: "five_hour", utilization: 0.5, resets_at: %[1]q}, {kind: "seven_day", utilization: 0.5, resets_at: %[1]q},
+  {kind: "weekly_scoped", scope: "Fable", utilization: 0.5, resets_at: %[1]q}]`, reset)
+	src := fmt.Sprintf("var STANDARD = \"\", state = {};%s\nfunction nowMs() { return %d; }\n", vars, now.UnixMilli()) +
+		"function num(v) { return typeof v === \"number\" && isFinite(v); }\n" +
+		"function sortedWindows(list) { return (list || []).slice(); }\n" +
+		"function routingAuths(st) { return st.auths; }\n" +
+		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
+			"pauseOf", "opHeld", "famScore", "offeredSeats", "scopedFamilies", "familiesOf", "rankLabel", "andList",
+			"hostHolds", "holdsBack", "ceilHolds", "holdingWindows", "heldOff", "loneNote") +
+		"\nconsole.log(JSON.stringify([" + strings.Join(rows, ",\n") + "].map(function (c) {\n" +
+		"  var seat = function (id, over) {\n" +
+		"    var s = Object.assign({auth_id: id, score: {reason: \"ok\", eligible: true}, snapshot: {windows: " + windows + "}}, over);\n" +
+		"    s.byFamily = {Fable: s.score};\n    return s;\n  };\n" +
+		"  var a = seat(\"a\", c[0]);\n  state.data = {auths: [a, seat(\"b\", c[1])]};\n" +
+		"  return loneNote(a, c[2]);\n})));\n"
+	file := filepath.Join(t.TempDir(), "note.js")
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := exec.Command(node, file).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, raw)
+	}
+	var got []string
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("node printed %s: %v", raw, err)
+	}
+	if len(got) != len(cases) {
+		t.Fatalf("page gave %d notes for %d cases: %q", len(got), len(cases), got)
+	}
+	for i, c := range cases {
+		if got[i] != c.want {
+			t.Errorf("%s: note %q, want %q", c.name, got[i], c.want)
 		}
 	}
 }

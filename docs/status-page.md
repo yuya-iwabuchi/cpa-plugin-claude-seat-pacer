@@ -242,35 +242,31 @@ level gets a row of spans under it, after "lasts":
   a limit reset someone uses (greyed out where its reading names none),
 - **Until off**, which lasts until you clear the level.
 
-Beside each window's name are its latest reading, the level saved now while
-you have typed another, and when its level ends, or the end a span you
-picked would give. A choice you have made but not saved is filled: a level
-box you have typed in, and the span you pick, while the span saved now keeps
-a dashed outline until you save. Picking a timed span that is
-already in force starts it over from now. A save that would stop the seat
-taking new conversations, or move conversations off it, asks first: which
-windows stand at their new level, which requests the seat stops taking, and
-how many conversations move and lose their prompt cache, and, when a pause
-is saved with a level, which windows the new level still holds once the
-pause ends. A save asks nothing when the seat is already held there and none
-of its conversations would newly move, and asks again if a reading or the
-time since the prompt has changed the impact. A window with a level or an unsaved choice stays in the menu when a
-reading leaves it out, marked "not in the latest reading", and a reset span
-whose reset has passed or moved since you picked it, or is under a minute
-away, holds Save, in the menu and in its prompt, until you pick a span
-again, as does a new level on a window whose timed level ended while the
-menu was open, which would otherwise save with no end. The reset span is off
-within a minute of the window's reset.
+Beside each window's name are its latest reading, the level saved now while you
+have typed another, and when its level ends, or the end a span you picked would
+give. A choice you have made but not saved is filled: a level box you have
+typed in, and the span you pick, while the span saved now keeps a dashed
+outline until you save. Picking a timed span that is already in force starts it
+over from now. Saving a level at or below the window's reading stops the seat
+at once for the requests that window covers. A window with a level or an
+unsaved choice stays in the menu when a reading leaves it out, marked "not in
+the latest reading", and a reset span whose reset has passed or moved since you
+picked it, or is under a minute away, holds Save until you pick a span again,
+as does a new level on a window whose timed level ended while the menu was
+open, which would otherwise save with no end. The reset span is off within a
+minute of the window's reset.
 
 **Pause** stops the plugin using the seat, whatever its windows read: for 1
-hour, 4 hours, until its next reset (**Next reset**: the window an
-all-models boost's reset span follows, named in its tooltip), or until you end it
-(**Until off**). **Off** ends a live pause. Pausing a seat
-that takes new conversations or has conversations on it asks first, and names
-the requests no other seat is free for, since the plugin declines those. A
-reset span whose reset has moved since you picked it, or is under a minute
-away, holds Save, and the plugin refuses a pause whose reset moved between
-the reading and the write.
+hour, 4 hours, until its next reset (**Next reset**: the window an all-models
+boost's reset span follows, named in its tooltip), or until you end it (**Until
+off**). **Off** ends a live pause. A reset span whose reset has moved since you
+picked it, or is under a minute away, holds Save, and the plugin refuses a
+pause whose reset moved between the reading and the write.
+
+A pause, or a level already reached, that leaves no other seat free shows a
+warning before you save, under **Pause** or the ceilings: "No other seat is
+free. Requests may fail.", or the same for the model families it leaves
+without one.
 
 **Boost** sends new conversations to the seat first, for every model or for
 one model family's requests alone, picked on the **for** row above the
