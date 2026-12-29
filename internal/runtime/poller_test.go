@@ -111,6 +111,63 @@ func TestPollFetchesGovernedOAuthCredentials(t *testing.T) {
 	}
 }
 
+const codexToken = "FAKE-CODEX-TOKEN"
+
+func TestPollSendsOnlyClaudeTokens(t *testing.T) {
+	addCodex := func(tp *testPlugin) {
+		tp.host.files = append(tp.host.files, HostAuthFileEntry{ID: "codex.json", AuthIndex: "idx-codex", Name: "codex.json", Type: "codex", Provider: "codex", Status: "active"})
+		tp.host.auths["idx-codex"] = json.RawMessage(`{"type":"codex","access_token":"` + codexToken + `"}`)
+	}
+	check := func(t *testing.T, tp *testPlugin, reads int) {
+		t.Helper()
+		if got := tp.host.count(MethodHostHTTPDo); got != reads {
+			t.Errorf("host.http.do called %d times, want %d", got, reads)
+		}
+		if tp.host.sent(codexToken) {
+			t.Error("the Codex credential's token left the plugin")
+		}
+	}
+
+	t.Run("mixed providers config", func(t *testing.T) {
+		tp := newTestPlugin(t, "enabled: true\nproviders: [claude, codex]\n")
+		pollFixture(t, tp)
+		addCodex(tp)
+		if err := tp.refresh(context.Background()); err != nil {
+			t.Errorf("refresh: %v", err)
+		}
+		check(t, tp, 2)
+		if warnings := tp.Status(testNow, "").Warnings; !slices.ContainsFunc(warnings, func(w string) bool { return strings.Contains(w, "codex") }) {
+			t.Errorf("status warnings = %q, want one naming the ignored provider", warnings)
+		}
+	})
+	t.Run("config that skipped Normalize", func(t *testing.T) {
+		tp := newTestPlugin(t, testConfigYAML)
+		cfg := tp.config()
+		cfg.Providers = []string{"claude", "codex"}
+		tp.applyConfig(cfg, nil)
+		pollFixture(t, tp)
+		addCodex(tp)
+		_ = tp.refresh(context.Background())
+		check(t, tp, 2)
+	})
+	t.Run("file replaced after the host listed it as Claude", func(t *testing.T) {
+		tp := newTestPlugin(t, testConfigYAML)
+		pollFixture(t, tp)
+		tp.host.auths["idx-a"] = json.RawMessage(`{"type":"codex","access_token":"` + codexToken + `"}`)
+		_ = tp.refresh(context.Background())
+		check(t, tp, 1)
+	})
+	t.Run("Claude file with its type in another case", func(t *testing.T) {
+		tp := newTestPlugin(t, testConfigYAML)
+		pollFixture(t, tp)
+		tp.host.auths["idx-a"] = json.RawMessage(`{"type":" Claude ","access_token":"` + secretToken + `"}`)
+		if err := tp.refresh(context.Background()); err != nil {
+			t.Errorf("refresh: %v", err)
+		}
+		check(t, tp, 2)
+	})
+}
+
 func TestPollRecordsFailuresAndPrunesRemovedCredentials(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	pollFixture(t, tp)

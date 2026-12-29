@@ -38,7 +38,7 @@ plugins:
   order of their `priority` in `plugins.configs`, highest first, then by plugin
   id; each declines the requests it doesn't route, the next one gets them,
   and the host's own selector routes what every one declines. This plugin
-  declines every provider outside `providers`, so the order matters only when
+  declines every request that isn't for Claude, so the order matters only when
   two scheduler plugins would both route the same request. Before 8.1.1 the
   host asks only the first scheduler plugin in that order, and a second one
   routes nothing.
@@ -57,7 +57,7 @@ settings can also be tried and saved from the status page's Tune the plan
 fold, which previews the ranking before it saves.
 
 ```yaml
-      providers: [claude]       # provider keys the plugin routes; others fall to the host
+      providers: [claude]       # only claude is supported; any other entry is ignored with a warning
       models: []                # model ids the plugin routes; empty means all
       affinity:
         enabled: true           # false picks every request afresh and binds nothing
