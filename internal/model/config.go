@@ -16,9 +16,9 @@ type Config struct {
 	Enabled  bool `yaml:"enabled" json:"enabled"`
 	Priority int  `yaml:"priority" json:"priority"`
 
-	// Providers limits which upstream providers the plugin governs. A request
-	// for any other provider is declined, so the host routes it as it would
-	// without this plugin.
+	// Providers names the upstream providers the plugin governs. Normalize
+	// keeps ProviderClaude alone. A request for any other provider is
+	// declined, so the host routes it as it would without this plugin.
 	Providers []string `yaml:"providers" json:"providers"`
 	// Models limits which models the plugin governs. Empty governs all.
 	Models []string `yaml:"models" json:"models"`
@@ -152,6 +152,10 @@ type WebConfig struct {
 	Socket bool `yaml:"socket" json:"socket"`
 }
 
+// ProviderClaude is the host's key for a Claude credential, the one kind whose
+// token the usage endpoint may receive.
+const ProviderClaude = "claude"
+
 // DefaultUsageURL reports per-window utilization for a subscription credential
 // without consuming message quota.
 const DefaultUsageURL = "https://api.anthropic.com/api/oauth/usage"
@@ -161,7 +165,7 @@ const DefaultUsageURL = "https://api.anthropic.com/api/oauth/usage"
 // the budget that is about to expire.
 func Defaults() Config {
 	return Config{
-		Providers: []string{"claude"},
+		Providers: []string{ProviderClaude},
 		Affinity: AffinityConfig{
 			Enabled:     true,
 			TTL:         time.Hour,
@@ -196,9 +200,9 @@ func Defaults() Config {
 // Normalize fills zero values with defaults and clamps out-of-range settings
 // so a partial or hostile config block cannot produce a scorer that divides by
 // zero, compares against NaN, or a poller that spins. It returns a warning for
-// each setting it clamps to an upper bound, a usage URL it refuses, a points
-// curve it cannot read, and a setting the operator chose that it raises to fit
-// another; every other correction is a silent fallback.
+// each setting it clamps to an upper bound, a provider it drops, a usage URL it
+// refuses, a points curve it cannot read, and a setting the operator chose that
+// it raises to fit another; every other correction is a silent fallback.
 func (c *Config) Normalize() (warnings []string) {
 	d := Defaults()
 	for _, f := range []struct {
@@ -216,10 +220,17 @@ func (c *Config) Normalize() (warnings []string) {
 			*f.v = f.def
 		}
 	}
-	if len(c.Providers) == 0 {
-		c.Providers = d.Providers
+	var ignored []string
+	for _, provider := range foldKeys(c.Providers) {
+		if provider != ProviderClaude {
+			ignored = append(ignored, provider)
+		}
 	}
-	c.Providers = foldKeys(c.Providers)
+	if len(ignored) > 0 {
+		warnings = append(warnings,
+			"providers lists "+strings.Join(ignored, ", ")+", which the plugin ignores: it paces Claude seats only")
+	}
+	c.Providers = d.Providers
 	c.Models = foldKeys(c.Models)
 	if c.Affinity.TTL <= 0 {
 		c.Affinity.TTL = d.Affinity.TTL
@@ -384,8 +395,8 @@ func foldKeys(in []string) []string {
 }
 
 // GovernsProvider reports whether the plugin should decide for a provider.
-// The argument is a lowercase provider key, matching what Normalize folded
-// Providers to.
+// The argument is a lowercase provider key, as Normalize leaves
+// Providers.
 func (c Config) GovernsProvider(provider string) bool {
 	for _, p := range c.Providers {
 		if p == provider {

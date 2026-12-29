@@ -8,29 +8,15 @@ import (
 	"time"
 )
 
-func TestNormalizeFoldsProviderAndModelKeys(t *testing.T) {
-	// The host names providers and models in lowercase, and every caller
-	// matches against the folded form, so a config written in any other case
-	// has to fold or it governs nothing.
-	cfg := Config{
-		Providers: []string{"Claude", "  ANTHROPIC  ", "", "   "},
-		Models:    []string{"Claude-Opus-5", " claude-fable-5-1 ", ""},
-	}
+func TestNormalizeFoldsModelKeys(t *testing.T) {
+	// The host names models in lowercase, and every caller matches against the
+	// folded form, so a config written in any other case has to fold or it
+	// governs nothing.
+	cfg := Config{Models: []string{"Claude-Opus-5", " claude-fable-5-1 ", ""}}
 	cfg.Normalize()
 
-	if want := []string{"claude", "anthropic"}; !equalStrings(cfg.Providers, want) {
-		t.Errorf("Providers = %v, want %v", cfg.Providers, want)
-	}
 	if want := []string{"claude-opus-5", "claude-fable-5-1"}; !equalStrings(cfg.Models, want) {
 		t.Errorf("Models = %v, want %v", cfg.Models, want)
-	}
-	for _, provider := range []string{"claude", "anthropic"} {
-		if !cfg.GovernsProvider(provider) {
-			t.Errorf("GovernsProvider(%q) = false", provider)
-		}
-	}
-	if cfg.GovernsProvider("gemini") {
-		t.Error("GovernsProvider(gemini) = true")
 	}
 	for _, modelID := range []string{"claude-opus-5", "Claude-Opus-5", " CLAUDE-FABLE-5-1 "} {
 		if !cfg.GovernsModel(modelID) {
@@ -39,6 +25,35 @@ func TestNormalizeFoldsProviderAndModelKeys(t *testing.T) {
 	}
 	if cfg.GovernsModel("claude-sonnet-4-5") {
 		t.Error("GovernsModel returned true for a model outside the list")
+	}
+}
+
+func TestNormalizeKeepsOnlyClaudeInProviders(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		in      []string
+		warning string
+	}{
+		{"unset", nil, ""},
+		{"claude", []string{"claude"}, ""},
+		{"any case, padded, with blanks", []string{" Claude ", "", "   "}, ""},
+		{"blanks alone", []string{"", "   "}, ""},
+		{"claude and others", []string{"claude", "Codex", " gemini "}, "providers lists codex, gemini, which the plugin ignores: it paces Claude seats only"},
+		{"others alone", []string{"codex"}, "providers lists codex, which the plugin ignores: it paces Claude seats only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := Config{Providers: tc.in}
+			warnings := cfg.Normalize()
+			if want := []string{"claude"}; !equalStrings(cfg.Providers, want) {
+				t.Errorf("Providers = %v, want %v", cfg.Providers, want)
+			}
+			if !onlyWarning(warnings, tc.warning) {
+				t.Errorf("warnings = %q, want %q", warnings, tc.warning)
+			}
+			if !cfg.GovernsProvider("claude") || cfg.GovernsProvider("codex") {
+				t.Error("GovernsProvider does not govern claude alone")
+			}
+		})
 	}
 }
 

@@ -3,11 +3,14 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
+	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/model"
 	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/quota"
 )
 
@@ -204,12 +207,25 @@ func (h host) authList(ctx context.Context) ([]HostAuthFileEntry, error) {
 	return resp.Files, nil
 }
 
-// authGet returns the raw credential file for an auth index. The result
-// carries tokens: callers decode only the fields they name and drop the rest.
+var errNotClaude = errors.New("the credential file is not a Claude credential")
+
+// authGet returns the raw credential file for an auth index, and errNotClaude
+// for any other provider's: every token the plugin sends to Anthropic is read
+// here. It checks the file's own type because the file can change after the
+// host lists it. The result carries tokens: callers decode only the fields
+// they name and drop the rest.
 func (h host) authGet(ctx context.Context, authIndex string) (HostAuthGetResponse, error) {
 	var resp HostAuthGetResponse
-	err := h.invokeCtx(ctx, MethodHostAuthGet, HostAuthGetRequest{AuthIndex: authIndex}, &resp)
-	return resp, err
+	if err := h.invokeCtx(ctx, MethodHostAuthGet, HostAuthGetRequest{AuthIndex: authIndex}, &resp); err != nil {
+		return HostAuthGetResponse{}, err
+	}
+	var file struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(resp.JSON, &file) != nil || !strings.EqualFold(strings.TrimSpace(file.Type), model.ProviderClaude) {
+		return HostAuthGetResponse{}, errNotClaude
+	}
+	return resp, nil
 }
 
 // resetCooldown asks the host to clear every cooldown it holds on one

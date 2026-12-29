@@ -94,6 +94,23 @@ func TestClaimResetSendsTheSeatsClaimAndReadsItAgain(t *testing.T) {
 	}
 }
 
+func TestClaimAndRecheckSendOnlyClaudeTokens(t *testing.T) {
+	tp := newTestPlugin(t, testConfigYAML)
+	c := newClaimFixture(t, tp, 200, `{"result":"reset"}`)
+	before := len(c.requests())
+	tp.host.auths["idx-a"] = json.RawMessage(`{"type":"codex","access_token":"` + codexToken + `","organization_uuid":"` + testOrg + `"}`)
+
+	if _, err := tp.ClaimReset(context.Background(), "claude-a.json", "full-reset-2611", "req-1"); !errors.Is(err, ErrSeatUnreadable) {
+		t.Errorf("ClaimReset = %v, want %v", err, ErrSeatUnreadable)
+	}
+	if _, err := tp.RecheckSeat(context.Background(), "claude-a.json"); !errors.Is(err, ErrSeatUnreadable) {
+		t.Errorf("RecheckSeat = %v, want %v", err, ErrSeatUnreadable)
+	}
+	if sent := c.requests()[before:]; len(sent) != 0 || tp.host.sent(codexToken) {
+		t.Errorf("sent %d requests for a Codex credential, want none", len(sent))
+	}
+}
+
 func TestClaimResetRefusesWhatItCannotSend(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	c := newClaimFixture(t, tp, 200, `{"result":"reset"}`)

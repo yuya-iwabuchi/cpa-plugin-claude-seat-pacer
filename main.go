@@ -144,7 +144,7 @@ const (
 // enabled is absent: the host renders its own toggle for every plugin, and
 // loads no disabled plugin at all.
 var configFields = []runtime.ConfigField{
-	{Name: "providers", Type: "array", Description: "Provider keys the plugin governs. Default [claude]."},
+	{Name: "providers", Type: "array", Description: "Provider keys the plugin governs. Only claude is supported; any other entry is ignored with a warning. Default [claude]."},
 	{Name: "affinity.ttl", Type: "string", Description: "Idle time before a conversation's credential binding expires. Default 1h."},
 	{Name: "pace.shape", Type: "enum", EnumValues: []string{model.ShapeLinear, model.ShapePower, model.ShapeSigmoid, model.ShapePoints}, Description: "Target curve shape. Linear spends evenly, power bends the curve by pace.curve-exponent, sigmoid holds back early and eases off near the end, and points runs through pace.points. Default linear."},
 	{Name: "pace.points", Type: "array", Description: "The points shape's curve, a list with one day:percent entry per point over a 7-day week, each optionally followed by smooth (the default), straight or step for how the curve runs into it, or by via day:percent, a guide the stretch bends toward, and pull N (0.1 to 10) for how hard, e.g. [\"0:0\", \"5:100 via 4:20\", \"7:110 straight\"]. Days rise, percents never fall, and a curve holds at most 16 points, the ends the plugin adds included, and reaches at most 400%. A list the plugin cannot use runs the linear shape with a warning. The status page's Tune the plan writes it."},
