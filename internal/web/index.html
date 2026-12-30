@@ -2746,8 +2746,7 @@ time[data-ts] { cursor: help; }
      reasons for that are CANNOT_SERVE's. */
   function heldOff(a, fam) {
     fam = fam || STANDARD;
-    var sc = famScore(a, fam);
-    return (!!sc && !!CANNOT_SERVE[sc.reason]) || hostHolds(a) || holdingWindows(a, fam).length > 0;
+    return !!CANNOT_SERVE[reasonNow(a, fam)] || hostHolds(a) || holdingWindows(a, fam).length > 0;
   }
   /* The hold a seat's present mark shows for family fam: "" for a seat
      taking work, "cross" for one the host has disabled, and "pause" for
@@ -3118,7 +3117,7 @@ time[data-ts] { cursor: help; }
      ceiling saved since the score was read; "" for a free seat. */
   function reasonNow(a, fam) {
     var sc = famScore(a, fam);
-    return !sc || isFree(a, fam) ? "" : !sc.eligible ? sc.reason : pauseOf(a) ? "paused" : "at-ceiling";
+    return !sc || isFree(a, fam) ? "" : pauseOf(a) && sc.reason !== "not-a-candidate" ? "paused" : !sc.eligible ? sc.reason : "at-ceiling";
   }
 
   function anyEligible(a, fams) {
