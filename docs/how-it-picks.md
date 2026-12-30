@@ -44,7 +44,12 @@ round-robin by default, takes over.
 
 ## Who goes first
 
-Among the eligible seats on the tier the host offers:
+The serving tier is the highest `priority` for which CLIProxyAPI offers a seat
+that is neither paused nor at its [ceiling](#ceilings). Even if every seat on
+that tier is full or Anthropic has refused it, the tier keeps serving until
+CLIProxyAPI stops offering those seats after a refused request.
+
+The plugin chooses among the eligible seats on the serving tier in this order:
 
 1. A seat **boosted** for the requested model, until its boost ends.
 2. A seat with **no weekly cap** on the requested model.
@@ -114,15 +119,15 @@ a poll or two of the reset. A reset that gives back only part of the window
 and leaves it above 5%, as a Fable reset can do to the all-models weekly
 window, leaves the span running.
 
-A boost moves no conversation that is already bound, and it never makes an
-ineligible seat eligible: a full or refused seat takes nothing, boosted or
-not. It also works only among the seats the host offers, which are the ones
-on the highest `priority` in use. Boosts, live and ended, are kept in
-`boosts.state` and survive a plugin update or host restart; the status page
-warns while that file cannot be written, and while it cannot be read, when
-the plugin leaves the file as it is and saves no change.
-[Troubleshooting](troubleshooting.md#boosts-pauses-and-ceilings) covers both. A
-seat's boosts are dropped once two host listings in a row leave the seat out.
+A boost changes only the order of the eligible seats on the serving tier. It
+never moves an existing conversation or makes a full or refused seat eligible.
+A boost on a lower tier waits until that tier takes over. Boosts, live and
+ended, are kept in `boosts.state` and survive a plugin update or host restart;
+the status page warns while that file cannot be written, and while it cannot
+be read, when the plugin leaves the file as it is and saves no change.
+[Troubleshooting](troubleshooting.md#boosts-pauses-and-ceilings) covers both.
+A seat's boosts are dropped once two host listings in a row leave the seat
+out.
 
 ## Ceilings
 
@@ -140,15 +145,21 @@ conversation already bound to it moves to another seat on its next request,
 even though the move costs that conversation its prompt cache. A boost does
 not lift a ceiling.
 
-The plugin never sends a request to a seat at its ceiling, not even as a last
-resort. When every seat offered is at its ceiling, the plugin declines the
-request and tells CLIProxyAPI to leave those seats out, along with any seat
-at its ceiling on a lower tier, so the host routes it to a seat below its
-ceiling on a lower `priority` tier, or answers that no seat is available.
-CLIProxyAPI 8.0.71 and newer honour that exclusion. An older host gives the
-declined request to its own selector, which can still choose the seat, so on
-an older host a ceiling holds for new conversations and bound ones but not
-when every seat has reached it.
+The plugin never picks a seat at its ceiling. When every seat on a priority
+tier is paused or at its ceiling, the next tier down takes over. A ceiling on
+a model family's window, such as Fable's, moves only that family's requests
+down.
+
+The plugin paces the fallback tier just like the top one: new conversations
+go out in [the same order](#who-goes-first), and each conversation stays on
+its seat. When a seat on a higher tier is free again, each conversation moves
+back up on its next request and loses its prompt cache.
+
+When every seat on every tier is paused or at its ceiling, requests go to
+another Claude credential, such as an API key, if the host has one. Otherwise
+the plugin declines and asks CLIProxyAPI to exclude those seats. From 8.0.71,
+CLIProxyAPI honours the exclusion and the request fails because no seat is
+available. Older versions can still pick an excluded seat.
 
 Each level lasts the span you pick for it: an hour, four hours, until that
 window's next reset (early resets included, as for a [boost](#boosts)), or
@@ -172,16 +183,14 @@ on the status page: for an hour, for four hours, until its next reset (the
 reset an all-models boost's "until its next reset" ends at, early resets
 included), or until you end it. A new pause on a seat replaces its live one.
 
-The plugin holds a paused seat as it holds a seat at its
-[ceiling](#ceilings), for every request. The seat takes no new conversation,
-a subagent does not join its parent there, and a conversation already bound
-to it moves on its next request. When every seat offered is paused or at its
-ceiling, the plugin declines and tells CLIProxyAPI to leave those seats out,
-with any paused or capped seat on a lower tier, and a request pinned to a
-paused seat is declined the same way. As for a ceiling, CLIProxyAPI honours
-that exclusion from 8.0.71, and a pause holds only the requests the plugin
-picks for: not in home mode, not against a scheduler plugin the host asks
-first, and not for use of the account outside the proxy.
+A pause applies to every request the plugin picks a seat for. A paused seat
+takes no new conversations, a subagent cannot join its parent there, and an
+existing conversation moves on its next request. The plugin declines a request
+pinned to a paused seat and asks CLIProxyAPI to exclude that seat.
+
+The same [fallback rules and host version limits](#ceilings) apply as for a
+ceiling. A pause has no effect in home mode, when another scheduler plugin
+picks first, or when you use the account outside the proxy.
 
 A boost on a paused seat stays set, and acts again if it is still live when
 the pause ends. Pauses are kept in `boosts.state` beside the boosts and
@@ -248,14 +257,14 @@ recognised from Claude Code's agent headers or from the agent ids in
 
 **Subagents.** A subagent on the same model with no live binding of its own
 joins its parent's seat, even a full one, unless that seat has refused the
-model, is paused or is at its ceiling. Once bound, it keeps its own seat like
-any conversation, even after its parent moves.
+model, is paused, is at its ceiling or is below the serving tier. Once bound,
+it keeps its own seat like any conversation, even after its parent moves.
 
 **Once bound, a conversation:**
 
-- stays on its seat while the host still offers it, even when another seat is
-  further behind or its own runs out, because the cache hit is worth more
-  than the rebalance;
+- stays on its seat while the host still offers it and no seat on a higher
+  tier is free, even when another seat is further behind or its own runs out,
+  because the cache hit is worth more than the rebalance;
 - moves once its seat is paused or reaches its ceiling, whatever that costs;
 - moves when a request on its seat fails, a refusal included, and the host
   retries it on another seat, since the retry no longer offers the failed one;

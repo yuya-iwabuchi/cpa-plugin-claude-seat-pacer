@@ -3,10 +3,10 @@
 Host: CLIProxyAPI v7.2.149 (tag `v7.2.149`, commit `2a6b87ac`), built from
 source by the test.
 
-The deployment target is 7.2.145 or newer. Everything below holds at 7.2.149
-unless it names another version, and the host-driven tests also pass against
-v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20, v8.0.35, v8.0.44 and
-v8.1.36; nothing here establishes the lower bound.
+The deployment target is 7.3.7 or newer. The probe's captures were taken at
+7.2.149 and everything below holds there unless it names another version; the
+host-driven tests also pass against v7.3.7, v7.3.10, v7.3.15, v8.0.4, v8.0.13,
+v8.0.15, v8.0.20, v8.0.35, v8.0.44, v8.1.27, v8.1.36 and v8.1.40.
 
 ## Verdict: header bridge CONFIRMED
 
@@ -76,9 +76,11 @@ reads those.
 
 ## Source-derived only
 
-- `SchedulerPickResponse` with `Handled: true`, `AuthID` or `DelegateBuiltin`
-  set: the probe declines every pick, so an accepted pick is unexercised, and
-  the two `SchedulerBuiltin*` values are never sent.
+- `SchedulerPickResponse.DelegateBuiltin` and the two `SchedulerBuiltin*`
+  values, which nothing sends. The probe declines every pick;
+  `TestE2EHeldTopTierThroughRealHost` covers an accepted `AuthID`, candidate
+  priorities and `scheduler_across_priorities` on v7.3.7, v7.3.10,
+  v8.1.27 and v8.1.40.
 - `UsageRecord.ResponseHeaders` and non-zero `Detail` counters: the test
   refuses upstream traffic, so its capture is a failed record with zero
   tokens and null headers.
@@ -100,4 +102,5 @@ reads those.
   `provider` and `status`, which are the ones the probe's report reads back,
   and `unavailable` and `next_retry_after`, which
   `TestE2ECooldownResetThroughRealHost` drives on v8.0.20 and v8.0.35 by
-  cooling a credential and having the plugin reset it.
+  cooling a credential and having the plugin reset it. The tier test also
+  reads `priority` back through the page's status.

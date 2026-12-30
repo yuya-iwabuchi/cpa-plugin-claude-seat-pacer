@@ -233,18 +233,23 @@ func resetsOf(r *model.ResetGrants, now time.Time) []SeatsResponseReset {
 }
 
 // nextOf is the credential id of the seat a new conversation goes to: the one
-// the pick ranks first among the top priority tier the host offers. A seat the
-// host holds back never takes a conversation, whatever its priority.
+// the pick ranks first on the serving tier, the highest priority with a seat
+// the host offers and the operator neither paused nor capped. A seat the host
+// holds back never takes a conversation, whatever its priority.
 func nextOf(st model.Status) (string, bool) {
-	top, hasTop := 0, false
+	family := model.FamilyOf(st.Model)
+	free := func(a model.AuthStatus) bool {
+		return a.Score.Reason != model.ReasonNotCandidate && !a.Held(family, st.Now)
+	}
+	serving, found := 0, false
 	for _, a := range st.Auths {
-		if a.Score.Reason != model.ReasonNotCandidate && (!hasTop || a.Priority > top) {
-			top, hasTop = a.Priority, true
+		if free(a) && (!found || a.Priority > serving) {
+			serving, found = a.Priority, true
 		}
 	}
 	var scores []model.Score
 	for _, a := range st.Auths {
-		if hasTop && a.Priority == top {
+		if found && a.Priority == serving {
 			scores = append(scores, a.Score)
 		}
 	}

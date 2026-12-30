@@ -455,6 +455,7 @@ section { margin-top: 24px; border-radius: 12px; }
 }
 .sec-idx { font: 600 10.5px/1 var(--mono); color: var(--ink-3); letter-spacing: .1em; }
 .sec-sub { font: 400 12px/1.35 var(--sans); color: var(--ink-2); }
+.sec-sub:empty { display: none; }
 svg.tl rect.row-down:is([data-down="held"], [data-down="host"]) { fill: var(--down-held); }
 svg.tl rect.row-down[data-down="unread"] { fill: var(--down-unread); }
 svg.tl rect.row-down[data-down="ceiling"] { fill: var(--down-ceiling); }
@@ -465,7 +466,6 @@ svg.tl text.down-note .dn-when { fill: var(--ink-2); }
 /* A phone's note keeps its lines as it counts down, which takes digits of one
    width. */
 #timeline[data-phone] text.down-note { font-variant-numeric: tabular-nums; }
-#seats-sub .sub-host { color: var(--ink-1); }
 .sec-line { flex: 1 1 40px; height: 1px; background: var(--rule); }
 .sec-tools { display: flex; gap: 8px; align-items: center; margin-left: auto; }
 .sec-tools button { padding: 5px 9px; font-size: 10.5px; }
@@ -788,7 +788,6 @@ svg.tl g.fam[data-lead] .fam-plate {
   fill: color-mix(in srgb, var(--info) 15%, var(--surface-1));
   stroke: color-mix(in srgb, var(--info) 42%, transparent);
 }
-#seats-sub .sub-resets { color: var(--ink-2); }
 svg.tl g.rst-icon { stroke: var(--ink-2); }
 svg.tl rect.rs-cover { fill: var(--track); stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 2; pointer-events: none; }
 svg.tl g.rst-icon path { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -1397,7 +1396,6 @@ th[aria-sort] button { color: var(--ink-1); }
   margin-top: 56px; padding: 14px 0 0;
   border-top: 1px solid var(--rule);
 }
-.foot-what { margin: 0 0 6px; max-width: 104ch; font: 400 12px/1.5 var(--sans); color: var(--ink-2); }
 .foot-facts {
   font: 500 10.5px/1.7 var(--mono);
   letter-spacing: .06em; color: var(--ink-3);
@@ -1725,7 +1723,6 @@ time[data-ts] { cursor: help; }
         <span class="ld-spin" aria-hidden="true"></span>
         <div>
           <h2>Reading the seat pool</h2>
-          <p>Asking the plugin for each seat's quota and the next pick. Requests keep flowing while this page loads.</p>
           <ul class="ld-steps">
             <li class="done">Page loaded</li>
             <li class="on" id="load-reply">Waiting on the status reply<span class="ld-why" id="load-why">First attempt</span></li>
@@ -1797,11 +1794,11 @@ time[data-ts] { cursor: help; }
          than as four sections that failed. -->
     <div id="empty-state" class="card empty" hidden style="margin-top:24px">
       <p><strong>No seats yet.</strong>
-      The host has no Claude OAuth credential loaded, or the first usage poll
-      has not returned. Requests still flow meanwhile.</p>
-      <p>Still empty after one poll interval? Check that the host&rsquo;s auth
-      directory has a Claude OAuth credential, that the plugin is enabled, and
-      the host log for <code>claude-seat-pacer</code> warnings.</p>
+      Either the host has no Claude sign-in loaded, or the first usage check
+      has not come back yet.</p>
+      <p>If no seats appear after a few minutes, check that the host&rsquo;s auth
+      directory has a Claude credential and that the plugin is on, and look for
+      <code>claude-seat-pacer</code> warnings in the host log.</p>
     </div>
 
     <!-- Every seat hidden is not an empty pool, and the card above would say
@@ -1818,7 +1815,7 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#sec-pace">skip to next section</a>
         <span class="sec-idx"></span>
         <h2>Seats</h2>
-        <span class="sec-sub" id="seats-sub">seats by name &middot; #1 is the next pick</span>
+        <span class="sec-sub" id="seats-sub"></span>
         <span class="sec-line"></span>
       </div>
       <div class="card tl-card">
@@ -1841,7 +1838,6 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#sec-hist">skip to next section</a>
         <span class="sec-idx"></span>
         <h2>Current window</h2>
-        <span class="sec-sub">each seat's use so far in its current window</span>
         <span class="sec-line"></span>
       </div>
       <div class="card pace-card">
@@ -1909,7 +1905,6 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#sec-bindings">skip to next section</a>
         <span class="sec-idx"></span>
         <h2>Over time</h2>
-        <span class="sec-sub" id="hist-sub">one window across recorded cycles, per seat or stacked into the pool</span>
         <span class="sec-line"></span>
       </div>
       <div class="card pace-card">
@@ -1939,7 +1934,7 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#sec-decisions">skip to next section</a>
         <span class="sec-idx"></span>
         <h2>Bindings</h2>
-        <span class="sec-sub">conversations bound to a seat</span>
+        <span class="sec-sub">a conversation stays on its seat, even when full, to keep its prompt cache</span>
         <span class="sec-line"></span>
       </div>
       <div class="card tbl-card" id="bindings"></div>
@@ -1950,7 +1945,7 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#page-foot">skip to end of page</a>
         <span class="sec-idx"></span>
         <h2>Routing log</h2>
-        <span class="sec-sub">newest first &middot; open one to see each seat's cost</span>
+        <span class="sec-sub">open a row to see every seat's cost at the time</span>
         <span class="sec-line"></span>
       </div>
       <div class="card log-card">
@@ -1965,7 +1960,6 @@ time[data-ts] { cursor: help; }
        It stays out of the document until it has something to say, so a page
        that has never fetched carries no empty rule. -->
   <footer class="foot" id="page-foot" hidden>
-    <p class="foot-what">Uses up each seat's weekly quota before it resets. Each conversation stays on its first seat, so its prompt cache keeps working.</p>
     <div class="foot-facts" id="plugin-facts"></div>
   </footer>
 </div>
@@ -2145,7 +2139,7 @@ time[data-ts] { cursor: help; }
   }
 
   /* The sentence the Seats legend gives for what a signed gap means. */
-  var SIGN_KEY = "gap to target: + over, \u2212 under";
+  var SIGN_KEY = "gap to target";
   /* A meter's target tick, the chevron that stands for a target past full,
      and the curve tick of a window the cost does not weigh, at the meter's
      own measures. */
@@ -2264,12 +2258,12 @@ time[data-ts] { cursor: help; }
     return names.length < 3 ? names.join(" and ") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
   }
 
-  /* What the family windows add to the Standard ones, for the legend and
-     the notes: each gates its own family's requests on top of them. */
-  function onTopText(fams) {
-    var own = fams.filter(function (f) { return f !== STANDARD; }).map(capShort);
-    return own.length === 1 ? own[0] + " applies to its family's requests on top"
-      : andList(own) + " apply to their own families' requests on top";
+  /* The families' own weekly windows, as the key under the Seats chart adds
+     them to the Standard ones. */
+  function ownWindowText(fams) {
+    return andList(fams.filter(function (f) { return f !== STANDARD; }).map(function (f) {
+      return rankLabel(f) + " requests use " + capShort(f) + " too";
+    }));
   }
 
   /* Whom a window gates and the provider's own name for it. The Standard
@@ -2404,7 +2398,7 @@ time[data-ts] { cursor: help; }
      head and the routing log's "other credential" mark share the definition. */
   var OVERFLOW_TEXT = "no seat eligible · using another credential";
   var OVERFLOW_TIP = "A credential outside this plugin, usually an API key in the host's next " +
-    "priority tier. The host sends requests to it when no seat can take them. It is not ranked here.";
+    "priority tier. Requests go to it when no seat can take them. It is not ranked here.";
 
   function reasonText(reason) {
     return REASON_TEXT[reason] || reason || "ineligible";
@@ -2479,7 +2473,7 @@ time[data-ts] { cursor: help; }
     over:    { color: "var(--serious)",  glyph: "+", label: "over target" },
     spent:   { color: "var(--critical)", glyph: PAUSE_GLYPH, label: "full", pattern: "hatch" },
     limit:   { color: "var(--ink-1)",    glyph: "◇", label: "weighs nothing in the cost",
-               legend: "not paced" },
+               legend: "not counted in cost" },
     blocked: { color: "var(--critical)", glyph: PAUSE_GLYPH, label: "refused", pattern: "hatch" },
     unknown: { color: "var(--ink-3)",    glyph: "?", label: "not scored" }
   };
@@ -2487,11 +2481,11 @@ time[data-ts] { cursor: help; }
   /* An ineligible seat's windows that do not hold it off: drawn in one
      opaque neutral, so the window that holds it is the only one whose bar,
      meter and glyph keep a state's colour. */
-  var HELD_META = { color: "color-mix(in srgb, var(--ink-3) 55%, var(--track))", legend: "windows of a held seat" };
+  var HELD_META = { color: "color-mix(in srgb, var(--ink-3) 55%, var(--track))", legend: "seat held for another reason" };
 
   /* A window at its seat's ceiling that holds the seat off: the ceiling's
      ink, so it reads as the operator's limit rather than the provider's. */
-  var CEIL_META = { color: "color-mix(in srgb, var(--ceil) 70%, var(--track))", legend: "held at its seat's ceiling" };
+  var CEIL_META = { color: "color-mix(in srgb, var(--ceil) 70%, var(--track))", legend: "window at its ceiling" };
 
   function laneState(w, ws) {
     /* A provider rejection and a full reading are readings rather than
@@ -2586,15 +2580,19 @@ time[data-ts] { cursor: help; }
      same colours in every browser and on every host. Renaming a seat, or a
      seat joining or leaving the pool, can move seats to another slot. */
   var seatNameByID = Object.create(null);
+  /* Each seat's place in the payload, which lists seats by credential id. */
+  var seatOrderByID = Object.create(null);
   var seatColorByID = Object.create(null);
 
   function indexSeats(st) {
     seatNameByID = Object.create(null);
+    seatOrderByID = Object.create(null);
     seatColorByID = Object.create(null);
     var auths = (st.auths || []).slice();
     var count = Object.create(null);
     auths.forEach(function (a) { var l = a.label || ""; if (l) count[l] = (count[l] || 0) + 1; });
-    auths.forEach(function (a) {
+    auths.forEach(function (a, i) {
+      seatOrderByID[a.auth_id] = i;
       var l = a.label || "";
       if (!l) l = a.auth_id || "(unnamed)";
       else if (count[l] > 1) l += " #" + String(a.auth_id || "").slice(0, 4);
@@ -2682,18 +2680,21 @@ time[data-ts] { cursor: help; }
     return count > DENSE_AT;
   }
 
-  /* Mirrors internal/pace ranking for one request family: eligible first,
+  /* Mirrors internal/pace ranking for one request family: eligible first, a
+     hold just saved counting before the scores that carry it arrive,
      then a boosted seat, then a SessionOnly seat for the family, then the
-     lowest Cost, then id. Rank #1 is the seat the next new conversation of
+     lowest Cost, then credential id, which the published id does not sort
+     by. Rank #1 is the seat the next new conversation of
      the family lands on. */
   function rankAuths(auths, fam) {
     return (auths || []).slice().sort(function (x, y) {
       var a = famScore(x, fam) || {}, b = famScore(y, fam) || {};
-      if (!!a.eligible !== !!b.eligible) return a.eligible ? -1 : 1;
+      var xe = !!a.eligible && !opHeld(x, fam), ye = !!b.eligible && !opHeld(y, fam);
+      if (xe !== ye) return xe ? -1 : 1;
       if (!!a.boosted !== !!b.boosted) return a.boosted ? -1 : 1;
       if (sessionOnly(a) !== sessionOnly(b)) return sessionOnly(a) ? -1 : 1;
       if ((a.cost || 0) !== (b.cost || 0)) return (a.cost || 0) - (b.cost || 0);
-      return String(x.auth_id).localeCompare(String(y.auth_id));
+      return seatOrderByID[x.auth_id] - seatOrderByID[y.auth_id];
     });
   }
 
@@ -2864,16 +2865,16 @@ time[data-ts] { cursor: help; }
   }
 
   function firstEligible(ranked, fam) {
-    return ranked.filter(function (a) { var sc = famScore(a, fam); return sc && sc.eligible; })[0] || null;
+    return ranked.filter(function (a) { var sc = famScore(a, fam); return sc && sc.eligible && !opHeld(a, fam); })[0] || null;
   }
 
-  /* The host offers a request only to the highest-priority credentials it
-     can use for the requested model, and the plugin paces across those alone.
-     A seat the host does not offer cannot serve, nor can one the provider
-     refuses or reports full for the family, so each family's serving tier is
-     the highest priority holding a seat that can serve it, else the top one.
-     The host takes a refused or full seat out only after a request to it
-     fails, so for those this is the page's reading of the host's choice. A
+  /* The plugin paces a request across one priority tier: the highest with a
+     seat the host offers for the model and the operator neither pauses nor
+     caps. A seat the provider refuses or reports full for the family cannot
+     serve either, so each family's serving tier is the highest priority
+     holding a seat that can serve it, else the top one. The host takes a
+     refused or full seat out only after a request to it fails, so for those
+     this is the page's reading of the host's choice. A
      seat with no score for the family, as when that family's fetch failed, is
      not counted as serving it. Tiers are read from every seat the host can
      offer, hidden or not, as the ranks are. */
@@ -3013,12 +3014,10 @@ time[data-ts] { cursor: help; }
   function tierText(p, ranks, fams) {
     var t = ranks.tier, r = tierRoleOf(p, fams, t);
     var n = (t.on[p] || []).filter(function (a) {
-      return r.fams.some(function (fam) { var sc = famScore(a, fam); return !!(sc && sc.eligible); });
+      return r.fams.some(function (fam) { var sc = famScore(a, fam); return !!(sc && sc.eligible) && !opHeld(a, fam); });
     }).length;
     if (r.role === "serving") {
-      var some = r.fams.length < fams.filter(function (fam) { return !t.none[fam]; }).length;
-      if (t.list[0] !== p) return "no higher tier can take " + (some ? andList(r.fams.map(rankLabel)) + " " : "") + "requests";
-      return n > 1 ? "paced across " + n + " seats" : n ? "one seat takes every new conversation" : "no seat eligible";
+      return n > 1 ? n + " seats can take new conversations" : n ? "only one seat can take new conversations" : "no seat can take new conversations now";
     }
     if (r.role === "fallback") return "takes requests when no higher tier can";
     return skipText(t.on[p] || [], fams);
@@ -3041,7 +3040,7 @@ time[data-ts] { cursor: help; }
       if (!sc) return "unscored";
       if (sc.reason === "provider-rejected") return "refused";
       if (sc.reason === "spent") return "full";
-      if (sc.reason === "at-ceiling") return "ceiling";
+      if (sc.reason === "at-ceiling" || ceilReached(a, fams[i])) return "ceiling";
     }
     return "unscored";
   }
@@ -3055,7 +3054,8 @@ time[data-ts] { cursor: help; }
 
   /* Every seat's rank per family, by id, and the seat each family's next new
      conversation lands on, both within that family's serving tier. A family
-     whose ranking is unknown ranks no one. */
+     whose ranking is unknown ranks no one. capped marks a family every seat
+     the host offers is paused or at its ceiling for, whatever its tier. */
   function rankSeats(st) {
     var fams = familiesOf(st), byFam = Object.create(null), lead = Object.create(null), known = Object.create(null);
     var capped = Object.create(null);
@@ -3069,42 +3069,17 @@ time[data-ts] { cursor: help; }
       var ranked = rankAuths(pool, fam);
       ranked.forEach(function (a, i) { byFam[fam][a.auth_id] = i; });
       var first = firstEligible(ranked, fam);
-      if (first && !hostPicks(seats, fam)) lead[fam] = first.auth_id;
-      var offered = pool.filter(function (a) { var sc = famScore(a, fam); return !sc || sc.reason !== "not-a-candidate"; });
-      if (offered.length && offered.every(function (a) { return opHeld(a, fam); }) && !hostPicks(seats, fam)) capped[fam] = true;
+      if (first) lead[fam] = first.auth_id;
+      var offered = offeredSeats(seats, fam);
+      if (offered.length && offered.every(function (a) { return opHeld(a, fam); })) capped[fam] = true;
     });
-    var host = Object.create(null);
-    fams.forEach(function (fam) { if (hostPicks(seats, fam)) host[fam] = heldBy(seats, fam); });
-    return { fams: fams, byFam: byFam, lead: lead, known: known, tier: tier, host: host, capped: capped };
+    return { fams: fams, byFam: byFam, lead: lead, known: known, tier: tier, capped: capped };
   }
 
-  /* Whether the host's own selector, not the plugin, picks family fam's
-     next new conversation: every seat on the highest tier the host offers
-     (one it does not hold) is paused or at its ceiling for fam, so the
-     plugin declines with them excluded and the host picks among a lower
-     tier's seats, of which one at least the operator leaves free. */
-  function hostPicks(seats, fam) {
-    var offered = offeredSeats(seats, fam);
-    if (!offered.length) return false;
-    var top = offered[0].priority || 0;
-    return offered.every(function (a) { return (a.priority || 0) === top ? opHeld(a, fam) : true; }) &&
-      offered.some(function (a) { return (a.priority || 0) < top && !opHeld(a, fam); });
-  }
-
-  /* The seats the host can offer family fam's requests, highest tier first,
-     as seats is ordered: every one it does not hold itself. */
+  /* The seats the host can offer family fam's requests, on any tier: every
+     one it does not hold itself. */
   function offeredSeats(seats, fam) {
     return seats.filter(function (a) { var sc = famScore(a, fam); return !sc || sc.reason !== "not-a-candidate"; });
-  }
-
-  /* What holds the top tier the host offers off family fam, as hostPicks
-     reads it, in the page's words: "paused", "at its ceiling", or both. */
-  function heldBy(seats, fam) {
-    var offered = offeredSeats(seats, fam);
-    var top = offered.length ? offered[0].priority || 0 : 0;
-    var tier = offered.filter(function (a) { return (a.priority || 0) === top; });
-    var paused = tier.some(function (a) { return !!pauseOf(a); }), capped = tier.some(function (a) { return !pauseOf(a); });
-    return paused && capped ? "paused or at its ceiling" : paused ? "paused" : "at its ceiling";
   }
 
   /* The families whose next new conversation this seat takes. */
@@ -3134,7 +3109,7 @@ time[data-ts] { cursor: help; }
   function rankText(a, ranks) {
     var fams = ranks.fams.filter(function (fam) {
       var sc = famScore(a, fam);
-      return !offTier(a, fam, ranks) && !ranks.host[fam] && (!sc || sc.eligible);
+      return !offTier(a, fam, ranks) && !opHeld(a, fam) && (!sc || sc.eligible);
     });
     function textOf(fam) {
       var r = ranks.byFam[fam][a.auth_id];
@@ -3350,9 +3325,6 @@ time[data-ts] { cursor: help; }
       Object.assign(spec, { type: "rank", tone: "var(--ink-2)", label: "fallback", when: "" });
     } else if (rank) {
       Object.assign(spec, { type: "rank", tone: lead ? "var(--info)" : "var(--ink-2)", label: rank, when: lead });
-    } else if (fams.some(function (fam) { var sc = famScore(a, fam); return ranks.host[fam] && sc && sc.eligible; })) {
-      var why = fams.map(function (fam) { return ranks.host[fam]; }).filter(Boolean)[0];
-      Object.assign(spec, { type: "rank", tone: "var(--ink-2)", label: "host picks", when: "top tier " + why });
     } else {
       Object.assign(spec, { type: "limit", label: "ineligible", when: holdsText(a, ranks) || (hs !== "active" ? "host " + hs : "") });
     }
@@ -3385,9 +3357,8 @@ time[data-ts] { cursor: help; }
     }
     if (hs !== "active" && !hostHolds(a)) spec.lines.push({ b: "host", t: hs });
     if (!obs) {
-      spec.lines.push({ t: "not read yet; " + (pauseOf(a) ? "it takes no conversation while paused"
-        : "it takes a new conversation only while no seat is eligible") + "; it is usually read within one poll interval, " +
-        "and if it stays, check the host log for \u201Cusage fetch failed\u201D" });
+      spec.lines.push({ t: pauseOf(a) ? "not read yet, and it takes no requests while paused"
+        : "not read yet, so new conversations go to it only as a last resort" });
     } else if (a.score && a.score.reason === "stale-snapshot") {
       spec.lines.push({ t: "read " + relText(obs, now) });
     }
@@ -3640,8 +3611,12 @@ time[data-ts] { cursor: help; }
        shade; NOW names itself on the axis. */
     var marks = $("timeline-marks");
     marks.textContent = "";
+    var disc = legendIcon("-8 -8 16 16");
+    svg("circle", { r: 7, fill: "color-mix(in srgb, var(--info) 40%, var(--surface-1))", stroke: "color-mix(in srgb, var(--info) 85%, transparent)" }, disc);
+    svgText(disc, 0, 3.2, "1", "", { "font-size": 9, "font-weight": 700, "text-anchor": "middle", fill: "var(--ink-1)" });
+    legendRow(marks, disc, "seat's turn for the next new conversation").id = "tl-disc-key";
     legendRow(marks, SW_TICK, "target");
-    var past = legendRow(marks, SW_PAST_TICK, "target past full");
+    var past = legendRow(marks, SW_PAST_TICK, "target above 100%");
     past.id = "tl-past-key";
     past.hidden = true;
     legendRow(marks, SW_SIGN, SIGN_KEY);
@@ -3692,7 +3667,7 @@ time[data-ts] { cursor: help; }
     fams.forEach(function (fam) {
       var v = famVerdict(a, fam, now);
       if (v.ok) {
-        if (offTier(a, fam, ranks) || ranks.host[fam]) return;
+        if (offTier(a, fam, ranks) || opHeld(a, fam)) return;
         var r = ranks.byFam[fam][a.auth_id];
         ranked.push({ ok: true, text: r === undefined ? "#?" : "#" + (r + 1), lead: leads.indexOf(fam) >= 0, fam: fam });
         return;
@@ -4023,7 +3998,7 @@ time[data-ts] { cursor: help; }
        not hold. */
     var unscored = reason === "no-snapshot" || reason === "stale-snapshot";
     return paused.concat(named ? out : [{ label: v.word, lift: v.lift, window: false, seat: unscored, known: !!sc, pause: lifts, hue: by,
-      note: unscored ? "not scored \u00b7 " + unscoredChance(a, familiesOf(state.data)) : "" }].concat(out));
+      note: unscored ? unscoredChance(a, familiesOf(state.data)) : "" }].concat(out));
   }
 
   /* A seat's holds as one phrase, each with when it lifts: its hold chips'
@@ -4141,10 +4116,9 @@ time[data-ts] { cursor: help; }
     }
     if (b) {
       var bfams = boostFams(b, fams);
-      var acts = anyEligible(a, bfams.filter(function (f) { return !ranks.host[f] && !offTier(a, f, ranks); }));
+      var acts = anyEligible(a, bfams.filter(function (f) { return !offTier(a, f, ranks); }));
       var idle = acts ? "" : pauseOf(a) ? "no effect while the seat is paused"
         : !anyEligible(a, bfams) ? "no effect while the seat is held" + (bfams.length < fams.length ? " off " + andList(bfams.map(rankLabel)) : "")
-        : bfams.some(function (f) { return ranks.host[f]; }) ? "no effect while the host picks"
         : "no effect off the serving tier";
       out.push({ kind: "boost", label: boostWord(b), word: boostWord(b), on: acts,
         when: (b.until ? "until " + clockAt(b.until, now) : "until you end it") + (idle ? " \u00b7 " + idle : "") });
@@ -4337,7 +4311,7 @@ time[data-ts] { cursor: help; }
      back to it, or not for the families its ceiling holds. */
   function unscoredChance(a, fams) {
     var held = fams.filter(function (fam) { return ceilReached(a, fam); });
-    return !held.length ? "may still be picked" : held.length === fams.length ? "held at its ceiling"
+    return !held.length ? "picked only if no other seat can be" : held.length === fams.length ? "held at its ceiling"
       : "held at its ceiling for " + andList(held.map(rankLabel)) + " requests";
   }
 
@@ -4352,10 +4326,9 @@ time[data-ts] { cursor: help; }
         : down.back ? downEnd(down)(down.back, now) : down.waits ? "until you end it" : "no return time known") };
     }
     var chance = down.chance;
-    if (!down.obs) return { what: "not scored", when: chance };
+    if (!down.obs) return { what: "not read yet", when: chance };
     var ago = Math.max(0, Math.floor((now - down.obs.getTime()) / 1000));
-    return { what: "last read " + down.obs.toLocaleDateString(undefined, { month: "short", day: "numeric" }) +
-      " (" + durText(ago) + " ago)", when: "not scored \u00b7 " + chance };
+    return { what: "last read " + durText(ago) + " ago", when: chance };
   }
 
   /* How a down seat's return reads, by what holds it: a ceiling or a pause
@@ -4850,7 +4823,8 @@ time[data-ts] { cursor: help; }
     $("tl-cut-key").hidden = !anyCut;
     var stdKey = $("tl-std-key");
     stdKey.hidden = ranks.fams.length < 2;
-    stdKey.textContent = "Standard windows apply to every request on a seat that has them; " + onTopText(ranks.fams);
+    stdKey.textContent = "every request uses the Standard windows, and " + ownWindowText(ranks.fams);
+    $("tl-disc-key").hidden = !ranks.fams.some(function (f) { return ranks.lead[f]; });
     $("tl-held-key").hidden = !anyHeld;
     $("tl-ceil-key").hidden = !seats.some(function (a) { return !!ceilOf(a); });
     $("tl-ceilheld-key").hidden = !seats.some(function (a) { return ceilHeldWindows(a).length > 0; });
@@ -5541,7 +5515,7 @@ time[data-ts] { cursor: help; }
   var UNRECORDED_KEY = "not recorded after an early reset";
   var SW_LOCK = "box-sizing:border-box;width:16px;height:6px;border-radius:3px;border:1.25px solid var(--ink-2);" +
     "background:repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink-2) 75%, transparent) 0 1.1px, transparent 1.1px 3px)";
-  var LOCK_KEY = "refused or full";
+  var LOCK_KEY = "full or refused";
   /* Stacked, a refused or full seat's band, struck through in the card's colour. */
   /* Stacked's stripes over refused or full stretches: their period and
      width in px, which the swatch repeats. */
@@ -5550,11 +5524,11 @@ time[data-ts] { cursor: help; }
     "var(--ink-3) " + HS_HATCH_W + "px " + HS_HATCH_P + "px)";
   var SW_ALL_REFUSED = "height:10px;background:linear-gradient(var(--critical) 0 2px, " +
     "color-mix(in srgb, var(--critical) 14%, transparent) 2px)";
-  var ALL_REFUSED_KEY = "every seat refused or full";
+  var ALL_REFUSED_KEY = "every seat full or refused";
   var SW_SIGN = "height:0;border-top:2px dotted var(--ink-2)";
   var EST_KEY = "estimated from token spend";
   var SW_CURVE = "height:0;border-top:1.5px dashed var(--ink-1);opacity:.5";
-  var CURVE_KEY = "reference curve";
+  var CURVE_KEY = "time passed in the window";
   /* Over time's keys. */
   var SW_TARGET = "height:0;border-top:1.5px dashed var(--ink-2);opacity:.7";
   var SW_HELD = "height:10px;background:var(--ink-3);opacity:.3";
@@ -6948,19 +6922,10 @@ time[data-ts] { cursor: help; }
   var paceLegendEl = null;
   function paceLegend() { return paceLegendEl || (paceLegendEl = $("pace-legend")); }
 
-  /* What both charts' notes say about a line's stretches, given the idle
-     gap, in words, that ends a usage stretch. */
-  function sectionsText(idle) {
-    return "Point at a stretch of a line to see what happened in it: usage (rises less than " + idle +
-      " apart), idle, not recorded (a climb after an early reset that no reading covers), or refused or full (a " +
-      "hatched sleeve around the line, badged with the window that refused or read full). A rise the first reading of a " +
-      "refusal shows is use from before it, and counts as usage, unless the window read full up to the refusal. " +
-      "A mark with a pause where its dot would be is " +
-      "a seat held now (refused, full, at its ceiling, paused or held by host); a mark with a cross is a seat the host has disabled. " +
-      "\u21bb marks an early reset. \u2912 marks where a boost began, and the line glows above for as long as it " +
-      "lasted, to the present mark for a live one: a boosted seat takes every new conversation it is eligible for, or " +
-      "every new one of the family its boost is for, so its line climbs ahead of its pace.";
-  }
+  /* What a chart line's marks mean, for both notes. */
+  var LINES_TEXT = "Dashed lines are estimated from token spend, and hatched sleeves show full or refused stretches. " +
+    "A \u201cnot recorded\u201d climb follows an early reset (\u21bb). \u2912 marks a boost start, and the line glows while it lasts. " +
+    "A pause mark means a seat is held now, and a cross means the host disabled it. Point at any stretch for times and use.";
 
   /* One entry of a note: the term that names the topic, and the definition
      the caller fills. */
@@ -6980,99 +6945,35 @@ time[data-ts] { cursor: help; }
     var dl = h("dl", "");
     note.appendChild(dl);
 
-    var p = def(dl, "the marks");
-    /* A cap has a view only where its weight puts it in a cost, which is the
-       same test the formula line gives it a clause on, so the note claims a
-       view the switch offers and a term the list carries. */
-    p.appendChild(document.createTextNode("Each mark is a seat's reading now on the window the view shows." +
-      (!fams.length ? ""
-        : termShown(wts.scoped_weight)
-          ? " The " + fams.map(capShort).join(" or ") + " window is on the same target curve, counted" +
-            weightTag(wts.scoped_weight) + " in its own family's cost and not in Standard's."
-          : " The " + fams.map(capShort).join(" or ") + " window weighs nothing, so it has no view; refused or full, it " +
-            "still makes a seat ineligible for that family's requests.") +
-      " Point at a seat, on the chart or in the list, or focus its mark, to see its gap: a dotted line from " +
-      "the mark to a ring on the curve, labelled in points: + over target, \u2212 under."));
+    var say = function (term, parts) {
+      def(dl, term).appendChild(document.createTextNode(parts.filter(Boolean).join(" ")));
+    };
+    var caps = fams.map(capShort).join(" or "), kinds = andList(fams.map(rankLabel));
+    var boosted = (st.auths || []).some(function (a) { return !!boostOf(a); });
 
-    var t = def(dl, "the target curve");
-    var land = wts.shape === "points" ? curveTop(wts) : landingOf(wts), held = heldAtFull(wts);
-    t.appendChild(document.createTextNode("The curve is "));
-    t.appendChild(h("code", "", curveText(wts)));
-    t.appendChild(document.createTextNode("." + (full !== null
-      ? (land > 1 + 1e-9 ? " It aims at " + pct(land, 0) + " by the reset, more than a week holds, so it reaches 100% on day "
-        : " It reaches 100% on day ") +
-        (full * PACE_DAYS).toFixed(1) + (held ? " and stays flat. " : " and keeps climbing. ") +
-        "Budget left at the reset is lost, so aiming past full tilts the pick toward the seat nearest its reset" +
-        (held ? "; held at 100%, a seat past day " + (full * PACE_DAYS).toFixed(1) +
-          " is scored by the budget it has left."
-          : ", and past 100% that tilt keeps growing until the reset. A full seat is ineligible however far the curve climbs.")
+    say("how the next pick is chosen", [
+      "New conversations go to the seat with the lowest cost. Cost is the weighted gap in points between a seat's use and its target, so a seat behind its target goes first.",
+      boosted && "A boosted seat goes ahead of the rest until its boost ends.",
+      anySessionOnly(st) && "Seats with no weekly cap on that kind of request go ahead of seats with one, because " + SESSION_SHORT + " is all they have.",
+      fams.length && termShown(wts.scoped_weight) && "{f} requests have their own order because {w} counts in their cost, while other requests ignore it.".replace("{f}", kinds).replace("{w}", caps),
+      tiersOf(routingAuths(st), familiesOf(st)).multi && "This ranking runs only within the serving priority tier."]);
+
+    say("when a seat is out", [
+      "A seat is out if a window is full (100%, not 99.9%) or Anthropic refused it, you paused it, it hit a ceiling, the host stopped offering it, or it has no recent reading. " +
+      "Paused or at a ceiling, it takes nothing. Conversations stay on a full seat and move off a refused seat if another can take them.",
+      fams.length && "A full " + caps + " window stops only " + kinds + " requests."]);
+
+    var land = wts.shape === "points" ? curveTop(wts) : landingOf(wts), day = full === null ? "" : (full * PACE_DAYS).toFixed(1);
+    say("the target line", [full !== null && heldAtFull(wts)
+      ? "The target reaches 100% on day " + day + " and stays there until the reset, because quota left at the reset is lost. A seat with quota left close to its reset goes first."
+      : land > 1 + 1e-9
+      ? "The target reaches 100% on day " + day + " and climbs to " + pct(land, 0) + " at the reset, because quota left at the reset is lost. So a seat close to its reset with quota left goes first."
       : land < 1
-        ? " It aims at " + pct(land, 0) + " by the reset, so it leaves " + pct(1 - land, 0) +
-          " in reserve even at the close."
-        : " It reaches 100% exactly at the reset.")));
+      ? "The target reaches " + pct(land, 0) + " at the reset, keeping " + pct(1 - land, 0) + " back on purpose."
+      : "The target reaches 100% at the reset to spend the window steadily across the week."]);
 
-    var r = def(dl, "the recorded line");
-    r.appendChild(document.createTextNode("The thin line behind each mark is the seat's use this week; steeper " +
-      "than the curve means spending faster than pace. Dashed stretches are estimated, and the mark is always " +
-      "a reading."));
-
-    var sec = def(dl, "stretches, refusals and resets");
-    sec.appendChild(document.createTextNode(sectionsText(PACE_IDLE_MS / 3600000 + " hours") +
-      " Reset marks and refused or full stretches take keyboard focus."));
-
-    var q = def(dl, "cost and ranking");
-    /* The sum the formula line states, in words: one clause per term the
-       running weights actually put in the cost, on the same test that gives
-       the window its clause there. A window a zero weight retires is named
-       where it is retired and claimed as a term nowhere. */
-    var terms = [];
-    if (termShown(wts.weekly_weight)) terms.push("the " + WEEKLY_SHORT + " gap" + weightTag(wts.weekly_weight));
-    if (fams.length && termShown(wts.scoped_weight)) {
-      terms.push("the " + fams.map(capShort).join(" or ") + " gap" + weightTag(wts.scoped_weight) + " for that family's requests");
-    }
-    /* No seat shown with a 5-hour window leaves the session weight nothing
-       to weigh. */
-    var shown = stableAuths(st.auths), noSession = noSessionPool(shown);
-    var sessionTerm = termShown(wts.session_weight) && !noSession;
-    if (sessionTerm) terms.push("the " + SESSION_SHORT + " gap" + weightTag(wts.session_weight));
-    /* The note names SessionOnly seats only while a serving tier holds one. */
-    var hasSessionOnly = anySessionOnly(st);
-    q.appendChild(document.createTextNode(
-      (terms.length
-        ? "A seat's cost is " + terms.join(", plus ") + ", in points: over target raises it and under target " +
-          "lowers it."
-        : hasSessionOnly
-          ? "No window carries weight on a capped seat, so every capped seat costs 0 and they rank by seat id."
-          : "No window carries weight, so every cost is 0 and seats rank by seat id.") +
-      (sessionTerm
-        ? (hasSessionOnly ? " On a capped seat, the " : " The ") + SESSION_SHORT +
-          " gap is a short-horizon term that separates seats whose weekly gaps tie" +
-          (shown.some(noSessionLimit) ? "; a seat with no " + SESSION_SHORT + " limit has no such term." : ".")
-        : noSession
-          ? " No seat shown reports a " + SESSION_SHORT + " window."
-        : hasSessionOnly
-          ? " On a capped seat the " + SESSION_SHORT + " window weighs nothing: it resets several times " +
-            "a day, so it only gates, and the weekly window is the quota lost at reset."
-          : " The " + SESSION_SHORT + " window weighs nothing: it resets several times a day, so its headroom is " +
-            "not budget to pace.") +
-      " The eligible seat with the lowest cost takes the next new conversation" +
-      (fams.length ? " of its family, so each family has its own ranking: " + fams.join(" and ") +
-        " for models with their own 7d window, Standard for the rest. The Standard windows apply to every " +
-        "request on a seat that has them; " + onTopText(fams) : "") +
-      "." +
-      (hasSessionOnly
-        ? " A seat with no weekly cap on a family's requests ranks ahead of every capped seat that is not boosted, for those " +
-          "requests, whatever the costs, and is paced against its " + SESSION_SHORT + " window: the gap is its whole cost."
-        : "") +
-      " A seat boosted from the sliders in its row on the Seats chart ranks ahead of every other eligible seat, whatever the costs, until " +
-      "the boost ends: for every model, or for one family's requests when the boost is for that family."));
-
-    var g = def(dl, "what makes a seat ineligible");
-    g.appendChild(document.createTextNode("A seat takes no new conversation while a window that applies to the " +
-      "request is refused, reads full or gives a reading that is not a number; when no window applies; or when " +
-      "its usage has never been read or its reading is too old. These are readings, not forecasts: full means " +
-      "100% or more, and a window at 99.9% still takes work." +
-      (fams.length ? " A seat ineligible on its " + fams.map(capShort).join(" or ") + " window can still take Standard requests." : "")));
+    say("the \u201con course\u201d forecast", ["The \u201con course\u201d note takes a seat's use over the last 24 hours and carries that rate forward to the reset."]);
+    say("lines and marks", [LINES_TEXT]);
   }
 
   /* ----------------------------------------------- Current window, 5h */
@@ -7244,7 +7145,7 @@ time[data-ts] { cursor: help; }
     if (onTarget) capRunMark(root, paceCfg, function (e) { return X(e * SESSION_HOURS); }, Y, { opacity: .78 });
     var curveLabel = svgText(root, X(SESSION_HOURS) - 4, onTarget ? curveLabelY(paceCfg, Y, m.t) : Math.max(m.t + 1, Y(1)) - 5,
       onTarget ? curveLabelText(paceCfg, counts ? "target" : "target, no weekly cap",
-        function (e) { return (e * SESSION_HOURS).toFixed(1) + " h"; }) : "reference curve, not paced",
+        function (e) { return (e * SESSION_HOURS).toFixed(1) + " h"; }) : "time passed in the window",
       "t-muted curve-label", { "font-size": 10.5, "text-anchor": "end", "font-weight": 600 });
 
     var plotted = 0, labels = [], anyEst = false, anyUnrec = false, anyLock = false, holds = {}, anyReset = false, anyBoost = false;
@@ -7380,50 +7281,17 @@ time[data-ts] { cursor: help; }
     var dl = h("dl", "");
     note.appendChild(dl);
     var hasSessionOnly = anySessionOnly(st, STANDARD);
-    var p = def(dl, "the marks and the curve");
-    p.appendChild(document.createTextNode("Each mark is a seat's " + SESSION_SHORT + " window, with its recorded line " +
-      "behind it. "));
-    if (termShown(wts.session_weight)) {
-      p.appendChild(document.createTextNode("The curve is the weekly one, "));
-      p.appendChild(h("code", "", curveText(wts)));
-      p.appendChild(document.createTextNode(", over five hours. Point at a seat for its gap, a dotted line to a ring on " +
-        "the curve; under the curve here means headroom."));
-    } else if (hasSessionOnly) {
-      p.appendChild(document.createTextNode("The curve is the weekly one, "));
-      p.appendChild(h("code", "", curveText(wts)));
-      p.appendChild(document.createTextNode(", over five hours: the target of a seat with no weekly cap, which is " +
-        "paced against this window. Point at such a seat for its gap, a dotted line to a ring on the curve. A " +
-        "capped seat is not paced against this window, so its mark has no gap."));
-    } else {
-      p.appendChild(document.createTextNode("No seat is paced against this window, so the curve is a straight " +
-        "reference line from 0% to 100% across the five hours, with no gaps."));
-    }
-    var l = def(dl, "the list");
-    l.appendChild(document.createTextNode("Each row is a seat's use of the window now. The meter runs solid to that " +
-      "and faint to where the seat's last hour's rate takes it by the reset, which the line under it gives with " +
-      "the time left." + (stableAuths(st.auths).some(noSessionLimit) ? " A seat whose usage read reports no " +
-      SESSION_SHORT + " window has no limit here: its row says so, last in its priority tier." : "")));
-    var capped = termShown(wts.session_weight)
-      ? " Its gap counts" + weightTag(wts.session_weight) + " in " + (hasSessionOnly ? "that seat's cost" : "the cost of every seat with the window") +
-        " and separates seats whose weekly gaps tie."
-      : " It weighs nothing in " + (hasSessionOnly ? "that seat's cost." : "the cost.");
-    var r = def(dl, hasSessionOnly ? "a rate limit, or the only quota" : "a rate limit, not a budget");
-    r.appendChild(document.createTextNode((hasSessionOnly
-      ? "On a capped seat the " + SESSION_SHORT + " window resets several times a day, so it is a " +
-        "rate limit and the weekly window is the quota lost at reset." + capped +
-        " On a seat with no weekly cap it is the only quota, and capacity left unused is lost at each reset, so " +
-        "it is paced: its gap is that seat's whole cost."
-      : "The " + SESSION_SHORT + " window resets several times a day, so unused capacity is gone at each reset " +
-        "and there is no budget to pace." + capped) +
-      " It still makes a seat ineligible while the provider refuses it, reports it full or sends a reading that " +
-      "is not a number. When a pick went elsewhere for no reason the 7-day views show, look here."));
-    var sec = def(dl, "stretches, refusals and resets");
-    sec.appendChild(document.createTextNode(sectionsText(SESSION_IDLE_MS / 60000 + " minutes") +
-      " Usage stretches, reset marks and refused or full stretches take keyboard focus."));
-    var q = def(dl, "which conversation used it");
-    q.appendChild(document.createTextNode("Use is counted per seat, not per conversation, so no line belongs to " +
-      "one conversation. A steep stretch with one conversation on it is that conversation; with several, any of " +
-      "them could be. The routing log is bounded, so an older stretch may fall outside it."));
+    var say = function (term, text) { def(dl, term).appendChild(document.createTextNode(text)); };
+    var counted = termShown(wts.session_weight);
+    say("why check the 5-hour window", (counted
+      ? "The 5h Standard window is set to count in cost, so it adds its gap to a seat's cost. If it is full or refused, it still takes a seat out, so check here when a pick makes no sense from the 7-day windows."
+      : "The " + SESSION_SHORT + " window resets several times a day, so it doesn't count in cost. If it is full or refused, it still takes a seat out, so check here when a pick makes no sense in the 7-day views.") +
+      (hasSessionOnly && !counted ? " A seat with no weekly cap on a kind of request is the exception: " + SESSION_SHORT + " is all it has, so its cost uses that window." : ""));
+    say(counted || hasSessionOnly ? "the target line and meters" : "the straight line and meters", counted || hasSessionOnly
+      ? "The line is the target, the same weekly plan squeezed into five hours. On each seat's meter, the solid part is use so far and the faint part is where the last hour's rate would take it."
+      : "The straight line shows time passing in the window. On each seat's meter, the solid part is use so far and the faint part is where the last hour's rate would take it.");
+    say("lines and marks", LINES_TEXT);
+    say("who drove a steep stretch", "Use is measured per seat, not per conversation, so a steep stretch may come from any conversation on that seat at the time. The routing log keeps only recent decisions.");
   }
 
   /* ---------------------------------------------------------- seat outlook */
@@ -8319,7 +8187,7 @@ time[data-ts] { cursor: help; }
         lines.push({ t: t.hits ? "full " + t.hits + "\u00D7" : "never full" });
       }
       var none = spanTime(pool, t0, t1);
-      if (none >= 60000) lines.push({ t: "every seat refused or full for " + durText(Math.round(none / 1000)), tone: "critical" });
+      if (none >= 60000) lines.push({ t: "every seat full or refused for " + durText(Math.round(none / 1000)), tone: "critical" });
       return { label: "All seats", figure: (t.est ? "~" : "") + pct(t.used, 0), lines: lines };
     }
 
@@ -8510,7 +8378,7 @@ time[data-ts] { cursor: help; }
       var fam = list.appendChild(h("div", "rank-fam", ""));
       var head = fam.appendChild(h("p", "rank-fam-head pin", ""));
       head.appendChild(h("span", "rank-fam-name", view.label));
-      head.appendChild(h("span", "rank-fam-note", "used now · what each reset brings back if no more is used; 100% is one full window"));
+      head.appendChild(h("span", "rank-fam-note", "each seat is 100%, with what each reset gives back if nothing more is used"));
       var bal = fam.appendChild(h("div", "bal", ""));
       var fig = bal.appendChild(h("span", "bal-fig", pct(spent, 0)));
       if (share < BAL_LOW) fig.setAttribute("data-tone", share < BAL_LOW / 2 ? "critical" : "serious");
@@ -8769,7 +8637,7 @@ time[data-ts] { cursor: help; }
       if (stacked) balanceList();
       else {
         var rangeRows = data.map(function (sd) { return rangeRow(sd, t0, t1); });
-        seatList(list, view.label, "use in view, summed across resets; 100% is one full window",
+        seatList(list, view.label, "each seat's use over this span, added up across resets, each full window counting as 100%",
           rangeRows, function () { return histGeo && histGeo.root; }, rangeTotal(rangeRows, t0, t1));
       }
       if (limitless.length) {
@@ -8817,8 +8685,8 @@ time[data-ts] { cursor: help; }
        line, NOW and the day lines read on their own. */
     function fillLegend(leg, stk) {
       (stk ? [
-        [SW_HELD, "held until its reset, if no more is used"],
-        [SW_POOL, "what the pool holds"],
+        [SW_HELD, "counted until its reset if no more is used"],
+        [SW_POOL, "pool total"],
         [SW_WEEKEND, "weekend"]
       ] : [
         [SW_CURVE, CURVE_KEY],
@@ -8838,7 +8706,7 @@ time[data-ts] { cursor: help; }
         legendRow(leg, stk ? SW_STACK_LOCK : SW_LOCK, LOCK_KEY);
       }
       if (pool.length) legendRow(leg, SW_ALL_REFUSED, ALL_REFUSED_KEY);
-      if (view.weekly) legendRow(leg, SW_BRACKET, "use per day or week" + (stk ? "; +N% is a seat's share" : ""));
+      if (view.weekly) legendRow(leg, SW_BRACKET, stk ? "use per day or week, +N% from one seat" : "use per day or week");
     }
     fillLegend(legend, stacked);
     /* The legend holds the height of the taller form's at this width, so
@@ -9154,21 +9022,17 @@ time[data-ts] { cursor: help; }
       line("no weekly cap", "= " + termClause(SESSION_SHORT, 1));
     }
     /* The close says who wins, and with no seat eligible in the family shown
-       it says that: the ranking then orders seats that cannot take work.
-       While the host picks for the family, it says that instead. */
+       it says that: the ranking then orders seats that cannot take work. */
     var anyLead = !!ranks.lead[view];
     var boostedHere = (st.auths || []).some(function (a) {
       var sc = famScore(a, view);
       return sc && sc.boosted && sc.eligible && ranks.byFam[view] && ranks.byFam[view][a.auth_id] !== undefined;
     });
-    if (ranks.host[view]) {
-      host.appendChild(document.createTextNode(" · "));
-      host.appendChild(tipOnly(h("span", "", "host picks"), HOST_PICK_TIP));
-      return;
-    }
-    host.appendChild(document.createTextNode(" · " + (!anyLead ? "no seat eligible"
-      : (boostedHere ? "a boosted seat first, " : "") +
-        (sessionOnlyHere || boostedHere ? "then lowest eligible cost wins" : "lowest eligible cost wins"))));
+    host.appendChild(document.createTextNode(" · " + (!anyLead ? "no seat can take new conversations now"
+      : boostedHere && sessionOnlyHere ? "a boosted seat first, then seats with no weekly cap, then lowest cost"
+      : boostedHere ? "a boosted seat first, then lowest cost"
+      : sessionOnlyHere ? "seats with no weekly cap first, then lowest cost"
+      : "lowest cost goes first")));
   }
 
   /* The legend's state mark: the state's colour, its pattern, and its glyph,
@@ -9197,15 +9061,12 @@ time[data-ts] { cursor: help; }
        goes: the other credential where the log shows traffic on one, else
        the seat the scheduler's least-bound pick takes. */
     if (!known) head.appendChild(h("span", "rank-fam-note", "ranking unknown · fetch failed"));
-    else if (ranks.host[fam]) head.appendChild(tipOnly(h("span", "rank-fam-note", hostPickText(ranks, fam)), HOST_PICK_TIP));
-    else if (ranks.capped[fam]) head.appendChild(h("span", "rank-fam-note", "every offered seat paused or at its ceiling · the plugin declines, " +
-      "leaving them out, and the host routes the request elsewhere or answers that none is available " +
-      "(a host before CLIProxyAPI 8.0.71 can still pick one)"));
+    else if (ranks.capped[fam]) head.appendChild(tipOnly(h("span", "rank-fam-note", "every seat the host offers is paused or at its ceiling, so requests need another credential"),
+      "The plugin picks none of these seats. With no other credential it declines, and a host before CLIProxyAPI 8.0.71 can still pick one."));
     else if (!ranks.lead[fam]) {
       head.appendChild(overflowInLog(st)
         ? tipOnly(h("span", "rank-fam-note", OVERFLOW_TEXT), OVERFLOW_TIP)
-        : h("span", "rank-fam-note", "no seat eligible · new conversations go to the offered seat neither paused nor at its ceiling " +
-          "with the fewest live ones, refused and full seats last"));
+        : h("span", "rank-fam-note", "no seat is free, so new conversations go to the one with the fewest, or a full or refused one as a last resort"));
     }
     block.appendChild(head);
     if (!known) return block;
@@ -9289,15 +9150,15 @@ time[data-ts] { cursor: help; }
       var sc = famScore(a, fam);
       return !sc || !sc.eligible ? "held-off" : sc.boosted ? "boosted" : sessionOnly(sc) ? "session-only" : "capped";
     };
-    var byGroup = !ranks.host[fam] && order.some(function (a) {
+    var byGroup = order.some(function (a) {
       var g = !offTier(a, fam, ranks) && groupOf(a);
       return g === "session-only" || g === "boosted";
     });
     var GROUP_HEAD = {
-      boosted: { name: "boosted", tip: "boosted from the sliders in its row on the Seats chart: ranked ahead of every other eligible seat while the boost lasts" },
-      "session-only": { name: "no weekly cap", tip: "no weekly cap on " + rankLabel(fam) + " requests: ranked ahead of every capped seat that is not boosted, paced against " + SESSION_SHORT },
-      capped: { name: "weekly cap", tip: "a weekly cap on " + rankLabel(fam) + " requests: ranked by cost, after every seat with none" },
-      "held-off": { name: "held off", tip: "takes no new " + rankLabel(fam) + " conversation while held off" }
+      boosted: { name: "boosted", tip: "picked first for new conversations until the boost ends" },
+      "session-only": { name: "no weekly cap", tip: "picked before seats with a weekly cap because " + SESSION_SHORT + " is all they have" },
+      capped: { name: "weekly cap", tip: "ordered by lowest cost, so the seat furthest behind its target goes next" },
+      "held-off": { name: "held off", tip: "skipped for new conversations, though existing conversations may stay" }
     };
     var lastTier = null, lastGroup = null;
     order.forEach(function (a) {
@@ -9335,7 +9196,7 @@ time[data-ts] { cursor: help; }
         var cr = $("pace-curve").querySelector("svg.pace");
         if (cr) focusSeat(cr, seatOn(cr, document.activeElement));
       });
-      li.appendChild(h("span", "rank-no", elig && rank !== undefined && !ranks.host[fam] ? "#" + (rank + 1) : ""));
+      li.appendChild(h("span", "rank-no", elig && !opHeld(a, fam) && rank !== undefined ? "#" + (rank + 1) : ""));
       var outside = offTier(a, fam, ranks);
       var mark = seatMark(a);
       /* A seat the host does not offer, or one its ceiling or pause holds,
@@ -9435,7 +9296,7 @@ time[data-ts] { cursor: help; }
   var KIND_META = {
     "affinity-hit": { tone: "good", glyph: "↻", label: "kept seat" },
     "cold-pick":    { tone: "info", glyph: "◆", label: "new pick" },
-    "failover":     { tone: "serious", glyph: "↱", label: "failover" },
+    "failover":     { tone: "serious", glyph: "↱", label: "moved" },
     "declined":     { tone: "muted", glyph: "–", label: "declined" }
   };
 
@@ -9528,7 +9389,7 @@ time[data-ts] { cursor: help; }
           route.appendChild(prev);
         }
       } else {
-        route.appendChild(h("span", "prev", "host selector"));
+        route.appendChild(h("span", "prev", "left to the host"));
       }
       sum.appendChild(route);
 
@@ -9651,7 +9512,7 @@ time[data-ts] { cursor: help; }
     { key: "auth_id", label: "Seat", n: false },
     { key: "bound_at", label: "Bound", n: false },
     { key: "last_seen", label: "Last seen", n: false },
-    { key: "hits", label: "Hits", n: true }
+    { key: "hits", label: "Requests", n: true }
   ];
 
   function renderBindings(st) {
@@ -9785,31 +9646,7 @@ time[data-ts] { cursor: help; }
 
     renderPicks(st, ranks);
 
-    renderSeatsSub(st, ranks);
-    var held = poolResetsText(st, nowMs());
-    if (held) $("seats-sub").appendChild(h("span", "sub-resets", " · " + held));
-  }
-
-  /* The Seats subtitle: how the rows are ordered and what the disc numbered
-     1 marks, or that the host picks while the top tier is at its ceiling,
-     naming the families it picks for where those are not every family.
-     While no row carries a 1 only the order is left; the top bar says why. */
-  function renderSeatsSub(st, ranks) {
-    var el = $("seats-sub"), order = ranks.tier.multi ? "seats by priority, then name · " : "seats by name · ";
-    var off = !!(st.config && st.config.enabled === false);
-    el.textContent = "";
-    var hosted = ranks.fams.filter(function (f) { return ranks.host[f]; });
-    if (ranks.host[STANDARD] && !off) {
-      el.textContent = order;
-      el.appendChild(tipOnly(h("span", "sub-host", hostPickText(ranks, STANDARD)), HOST_PICK_TIP));
-      return;
-    }
-    var led = off || !stableAuths(st.auths).length || ranks.fams.some(function (f) { return ranks.lead[f]; });
-    el.textContent = !led ? order.replace(/ \u00b7 $/, "") : order + (scopedFamilies(st).length ? "#1 is each family\u2019s next pick" : "#1 is the next pick");
-    if (hosted.length && !off) {
-      el.appendChild(document.createTextNode(" \u00b7 "));
-      el.appendChild(tipOnly(h("span", "sub-host", "host picks " + andList(hosted.map(rankLabel))), HOST_PICK_TIP));
-    }
+    $("seats-sub").textContent = poolResetsText(st, nowMs());
   }
 
   /* A hold in the page's words, with the instant it lifts where one is known,
@@ -9939,8 +9776,8 @@ time[data-ts] { cursor: help; }
   }
 
   /* Whether a family is waiting on a seat: a seat on its serving tier, or
-     any seat while no tier can serve it, since the host takes the first tier
-     with a seat back. */
+     any seat while no tier can serve it, since the first tier with a seat
+     back takes it. */
   function waitsOn(a, fam, ranks) {
     return !!ranks.tier.none[fam] || !offTier(a, fam, ranks);
   }
@@ -9963,12 +9800,6 @@ time[data-ts] { cursor: help; }
      so in the place a reader looks for the pick, so a ranking the plugin
      still computes is never mistaken for one it applies. */
   var DISABLED_TEXT = "plugin disabled · host routes every request";
-  /* Where a family's next conversation goes while every seat on the tier
-     the host offers first is paused or at its ceiling, naming which. */
-  function hostPickText(ranks, fam) { return "host picks \u00b7 top tier " + ranks.host[fam]; }
-  var HOST_PICK_TIP = "Every seat on the highest priority tier the host offers is paused or at its ceiling, so the plugin " +
-    "declines and names those seats for the host to leave out. CLIProxyAPI's own selector then picks among the free " +
-    "seats on a lower tier. A host before CLIProxyAPI 8.0.71 ignores that exclusion and can still pick a paused seat or one at its ceiling.";
   var DISABLED_TIP = "plugins.configs.claude-seat-pacer.enabled is false, or that block does not parse. " +
     "The host routes every request without this plugin, which binds nothing; this page still ranks the seats.";
 
@@ -9982,8 +9813,7 @@ time[data-ts] { cursor: help; }
      routing log's to say. Every seat's login expired is the one cause that
      no countdown ends, so the entry names it instead. A seat hidden on this
      page that takes the family's next conversation is named all the same,
-     marked hidden. While every seat on the tier the host offers first is at
-     its ceiling, the entry says the host picks, since the plugin declines. */
+     marked hidden. */
   function renderPicks(st, ranks) {
     var next = $("next-pick"), byID = Object.create(null), picks = [];
     (st.auths || []).forEach(function (a) { byID[a.auth_id] = a; });
@@ -10028,7 +9858,6 @@ time[data-ts] { cursor: help; }
     if (st.config && st.config.enabled === false) return { key: "off", text: DISABLED_TEXT, tip: DISABLED_TIP };
     var seated = stableAuths(st.auths).length > 0;
     if (!ranks.known[fam] && seated) return { key: "unknown", text: "unknown" };
-    if (ranks.host[fam]) return { key: "host:" + ranks.host[fam], text: hostPickText(ranks, fam), tip: HOST_PICK_TIP };
     if (ranks.lead[fam]) return { key: "seat:" + ranks.lead[fam], seat: ranks.lead[fam] };
     if (!seated) return { key: "empty", text: "\u2014" };
     if (loginFacts(st).all) return { key: "logins", none: true, text: "every login expired" };
@@ -13676,7 +13505,7 @@ time[data-ts] { cursor: help; }
     put("live-say", say);
     put("live-read", newest ? relText(newest, now) : "none yet");
     put("live-next", !next ? "\u2014" : next - now < 1000 ? "due now" : "in " + durText(Math.floor((next - now) / 1000)));
-    put("live-how", every ? "Usage updates after each reply. The server checks all seats with the provider every " + everyText(every) + "." : "Usage updates after each reply. The server checks all seats with the provider at regular intervals.");
+    put("live-how", every ? "Use updates after each reply, and the plugin checks all seats with Anthropic every " + everyText(every) + "." : "Use updates after each reply, and the plugin checks all seats with Anthropic regularly.");
     if (!warnAway && document.activeElement === $("view-warnings")) liveBtn.focus();
     $("view-warnings").hidden = !warnAway;
     put("refresh-toggle", state.paused ? "Resume page" : "Pause page");
@@ -13719,7 +13548,7 @@ time[data-ts] { cursor: help; }
       else if (!newest && routingAuths(st).length) drawLive("behind", "No readings", "No seat has a usage reading yet.");
       else if (newest && every && age > 2 * every) drawLive("behind", "Stale", "The newest usage reading is " + durText(Math.floor(age / 1000)) + " old.");
       else if (warnAway) drawLive("behind", plural(warnCount, "warning", "warnings"), "This page is up to date, with " + (warnCount === 1 ? "a warning" : "warnings") + " at the top.");
-      else drawLive("live", "Live", "This page checks the server for updates about every " + REFRESH_MS / 1000 + " seconds.");
+      else drawLive("live", "Live", "");
     }
     renderLoading();
   }

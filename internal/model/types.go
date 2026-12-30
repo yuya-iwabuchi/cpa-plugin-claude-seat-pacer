@@ -636,6 +636,12 @@ type AuthStatus struct {
 	Pause *Pause `json:"pause,omitempty"`
 }
 
+// Held reports whether the operator holds the credential off family's requests
+// at now: it is paused, or its reading stands at its ceiling.
+func (a AuthStatus) Held(family string, now time.Time) bool {
+	return a.Pause != nil || a.Ceiling != nil && a.Ceiling.Reached(a.Snapshot.Windows, family, now)
+}
+
 // Ceiling bounds, as fractions of a window.
 const (
 	CeilingMin = 0.01
@@ -998,7 +1004,7 @@ type Status struct {
 	BindingsTotal int        `json:"bindings_total,omitempty"`
 	Decisions     []Decision `json:"decisions"`
 	// Warnings are operator-facing conditions that leave the plugin inert or
-	// degraded, such as a single-candidate pool or host session affinity
+	// degraded, such as a seat not read yet or host session affinity
 	// still enabled.
 	Warnings []string `json:"warnings"`
 	// Preview marks a status scored against draft pace settings rather than

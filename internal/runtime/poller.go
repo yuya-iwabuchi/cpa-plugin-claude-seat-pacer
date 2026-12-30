@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -422,7 +421,6 @@ func (p *Plugin) pollLocked(ctx context.Context) (wait time.Duration, cutShort b
 	}
 	p.loadHistory(cfg)
 	defer p.saveHistory(cfg)
-	p.warnSingleCandidate()
 
 	entries, err := p.host.authList(ctx)
 	if err != nil {
@@ -640,36 +638,6 @@ func (p *Plugin) wait(ctx context.Context, d time.Duration) bool {
 		return false
 	case <-t.C:
 		return true
-	}
-}
-
-// warnSingleCandidate logs once per provider that spreading cannot work: the
-// host offers only the highest priority tier it can use, so a seat alone on
-// that tier is the single candidate. A provider that starts offering more
-// again is logged afresh the next time it collapses.
-// The pick that observes the condition only records it, because a host call on
-// the pick path has no timeout and would park the request's goroutine for
-// good.
-func (p *Plugin) warnSingleCandidate() {
-	p.mu.Lock()
-	pending := make([]string, 0, len(p.singleCandidates))
-	for provider, count := range p.singleCandidates {
-		switch {
-		case count != 1:
-			delete(p.singleLogged, provider)
-		case !p.singleLogged[provider]:
-			p.singleLogged[provider] = true
-			pending = append(pending, provider)
-		}
-	}
-	p.mu.Unlock()
-
-	sort.Strings(pending)
-	for _, provider := range pending {
-		p.host.log("warn", "claude-seat-pacer: a single candidate was offered; spreading cannot work", map[string]any{
-			"provider": provider,
-			"hint":     "give the seats you want paced together the same priority",
-		})
 	}
 }
 

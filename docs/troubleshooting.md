@@ -58,16 +58,18 @@ entirely, or another scheduler plugin ranks first: the host consults only one,
 the first by plugin priority, then id. Nothing the plugin receives says which,
 so the page cannot warn about it.
 
-**Every new conversation lands on one seat.** Either that seat is alone on the
-top `priority` tier, or the other seats on its tier, or every seat on the
-tiers above it, are unavailable to the host or refused upstream. The status
-page warns which, and names the seats when it is the tier layout. It can also
-be by design: a seat boosted for the model, or for every model, ranks ahead
-of every other until its boost ends, a seat with no weekly cap on the model
-ranks ahead of every capped seat that is not boosted, and a seat with no
-5-hour limit is the only one with room while the others wait out a full
-5-hour window. The Seats chart lists every live boost under it, and Current
-window shows the rest.
+**Every new conversation lands on one seat.** Check the
+[serving tier](status-page.md#priority-tiers) first. That seat may be alone on
+its tier, or the only one there the host can still use. To spread conversations
+across seats, give them the same `priority`. If a fallback tier is serving, the
+headings of the tiers above it say why.
+
+One seat can also rank first by design. A boost for the model or for all models
+puts a seat first until the boost ends. A seat with no weekly cap on the model
+outranks every unboosted seat with a cap. And a seat with no 5-hour limit can
+be the only one with room while the others wait out a full 5-hour window. Look
+below the Seats chart for active boosts and in Current window for usage
+limits.
 
 **A seat shows as ineligible.** The page gives the reason on its row:
 

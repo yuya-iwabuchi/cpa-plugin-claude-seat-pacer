@@ -61,7 +61,7 @@ func TestAPausedSeatsConversationsMove(t *testing.T) {
 		t.Fatalf("response = %+v, want the binding moved off the paused seat-b", resp)
 	}
 	d := tp.lastDecision(t)
-	if d.Kind != model.DecisionFailover || d.PreviousAuthID != "seat-b" || !strings.Contains(d.Note, "bound seat is paused") {
+	if d.Kind != model.DecisionFailover || d.PreviousAuthID != "seat-b" || !strings.Contains(d.Note, "its seat is paused") {
 		t.Errorf("decision = %+v, want a failover from the paused seat", d)
 	}
 
@@ -96,7 +96,7 @@ func TestAPausedSeatIsExcludedFromEveryFallback(t *testing.T) {
 		t.Fatalf("response = %+v, want a decline excluding seat-a and seat-b, then the unoffered paused seat-c", resp)
 	}
 	d := tp.lastDecision(t)
-	for _, want := range []string{"every seat offered is paused or at its ceiling", "2 paused seats excluded", "1 seat at its ceiling excluded"} {
+	for _, want := range []string{"every seat the host offered is paused or at its ceiling", "2 paused seats excluded", "1 seat at its ceiling excluded"} {
 		if !strings.Contains(d.Note, want) {
 			t.Errorf("decision note %q, want %q", d.Note, want)
 		}

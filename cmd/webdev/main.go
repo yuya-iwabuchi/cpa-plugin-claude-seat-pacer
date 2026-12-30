@@ -34,12 +34,12 @@ import (
 
 // failoverNote is the note the scheduler records on a failover away from a
 // credential the host stopped offering.
-const failoverNote = "bound credential not offered"
+const failoverNote = "the host didn't offer its seat"
 
 func main() {
 	port := flag.Int("port", 8377, "loopback port to serve the status app on")
 	scenario := flag.String("scenario", "full",
-		"fixture scenario: full, single, stale, degraded, throttled, many, boosts, ceilings, pauses, tiers, tiers-down, collide, session-only, no-session, "+
+		"fixture scenario: full, single, stale, degraded, throttled, many, boosts, ceilings, pauses, tiers, tiers-down, tiers-capped, collide, session-only, no-session, "+
 			"cleared, exhausted, resets, logins, logins-all, logins-network, replay or empty")
 	historyPath := flag.String("history", "", "history file the replay scenario draws its seats from")
 	locksPath := flag.String("locks", "",
@@ -131,9 +131,13 @@ func main() {
 		src.pauseSeats(time.Now())
 	case "tiers", "tiers-down":
 		// Four seats on the top priority tier and a personal seat one tier
-		// below, which the host offers only while no top-tier seat can serve;
+		// below, which takes requests only while no top-tier seat can serve;
 		// tiers-down has the provider refusing every top-tier seat.
 		src.tiered(*scenario == "tiers-down")
+	case "tiers-capped":
+		// One seat alone on the top tier, at the ceiling on its weekly window,
+		// above two eligible seats and a full one on the serving tier.
+		src.tierCapped(time.Now())
 	case "collide":
 		// Two seats a few hours apart in their weeks at near-equal utilization,
 		// so their four pace-curve labels contend for one patch of the plot;
@@ -820,8 +824,7 @@ func withSessionUtil(s model.AuthSnapshot, util float64, status, severity string
 }
 
 // rebuildWarnings is the warning list runtime.Status would build for whichever
-// credentials and config the scenario leaves in place. A pool of one stands in
-// for the single-candidate pick the plugin only learns about from the host.
+// credentials and config the scenario leaves in place.
 func (f *fixture) rebuildWarnings() {
 	rows := append([]model.AuthStatus(nil), f.auths...)
 	sort.Slice(rows, func(i, j int) bool { return rows[i].AuthID < rows[j].AuthID })
@@ -840,11 +843,7 @@ func (f *fixture) rebuildWarnings() {
 			LoginExpired: row.Login != nil && row.Login.State == model.LoginExpired,
 		}
 	}
-	var single []string
-	if len(f.auths) == 1 {
-		single = []string{"claude"}
-	}
-	f.warnings = runtime.Warnings(f.cfg.Enabled, nil, f.listErr, single, rows, seats)
+	f.warnings = runtime.Warnings(f.cfg.Enabled, nil, f.listErr, rows, seats)
 	if f.saveErr != "" {
 		f.warnings = append(f.warnings, runtime.UnsavedBoostsWarning+": "+f.saveErr)
 	}
@@ -1088,7 +1087,7 @@ func (f *fixture) buildDecisions() []model.Decision {
 		{ago: 9 * time.Minute, kind: model.DecisionColdPick, key: "e30c95814bf7a2d6", modelID: modelOpus, chosen: seatAID, scored: true},
 		{ago: 11 * time.Minute, kind: model.DecisionAffinityHit, key: "a91d33e0c7b45f28", modelID: modelFable, chosen: seatAID},
 		{ago: 12 * time.Minute, kind: model.DecisionDeclined, key: "0a5f7ce2b4318d9f", modelID: modelFable,
-			note: "no eligible candidate"},
+			note: "no seat could be ranked, and the request names no conversation to keep on a seat"},
 		{ago: 13 * time.Minute, kind: model.DecisionAffinityHit, key: "77b0fe4c1a8d6392", modelID: modelFable, chosen: seatBID},
 		{ago: 14 * time.Minute, kind: model.DecisionColdPick, key: "1de77a2b98c30541", modelID: modelSonnet, chosen: seatAID, scored: true},
 		{ago: 16 * time.Minute, kind: model.DecisionAffinityHit, key: "c4408b1ef6d92a70", modelID: modelOpus, chosen: seatBID, subagent: true},
@@ -1100,7 +1099,7 @@ func (f *fixture) buildDecisions() []model.Decision {
 		{ago: 26 * time.Minute, kind: model.DecisionAffinityHit, key: "a91d33e0c7b45f28", modelID: modelFable, chosen: seatAID, subagent: true},
 		{ago: 28 * time.Minute, kind: model.DecisionAffinityHit, key: "6c2a90f31be8d574", modelID: modelOpus, chosen: seatAID},
 		{ago: 31 * time.Minute, kind: model.DecisionDeclined, key: "9f01c73de5a8b204", modelID: modelFable,
-			note: "the host offered a single candidate; nothing to spread across"},
+			note: "every seat the host offered is paused or at its ceiling"},
 		{ago: 34 * time.Minute, kind: model.DecisionColdPick, key: "8ac41f60d97b2e53", modelID: modelSonnet, chosen: seatBID, scored: true},
 		{ago: 36 * time.Minute, kind: model.DecisionAffinityHit, key: "5f2c0b7d4a19e83c", modelID: modelFable, chosen: seatAID},
 		{ago: 38 * time.Minute, kind: model.DecisionColdPick, key: "5f2c0b7d4a19e83c", modelID: modelFable, chosen: seatAID, scored: true},
@@ -1480,8 +1479,7 @@ func (f *fixture) growTo(n int) {
 // tiered builds the tiers scenarios: the first four manySeats rows on
 // priority 10 and a personal seat on priority 9, nearly unused and so furthest
 // behind its plan, holding no conversation. With down set the provider
-// refuses every top-tier seat and the host reports two of them unavailable,
-// so it offers the personal seat alone: each conversation bound to a top-tier
+// refuses every top-tier seat and the host holds them all in cooldown, so it offers the personal seat alone: each conversation bound to a top-tier
 // seat fails over to it on its next request, and new ones land on it.
 func (f *fixture) tiered(down bool) {
 	f.growTo(4)
@@ -1500,17 +1498,15 @@ func (f *fixture) tiered(down bool) {
 		snap.Windows[0].Utilization = 1
 		snap.Windows[0].Status, snap.Windows[0].Severity = model.StatusRejected, model.SeverityCritical
 		f.snapshots[id] = snap
-		if i < 2 {
-			// The host cools a refused credential until the reset the
-			// refusal names.
-			f.auths[i].HostStatus = "unavailable"
-			if f.heldUntil == nil {
-				f.heldUntil, f.heldBy = make(map[string]time.Time), make(map[string]heldSpan)
-			}
-			reset := snap.Windows[0].ResetsAt
-			f.heldUntil[id] = reset
-			f.heldBy[id] = heldSpan{kind: snap.Windows[0].Kind, lock: model.Lock{From: f.anchor.Add(-30 * time.Minute).Unix(), To: reset.Unix()}}
+		// The host cools a refused credential until the reset the
+		// refusal names.
+		f.auths[i].HostStatus = "unavailable"
+		if f.heldUntil == nil {
+			f.heldUntil, f.heldBy = make(map[string]time.Time), make(map[string]heldSpan)
 		}
+		reset := snap.Windows[0].ResetsAt
+		f.heldUntil[id] = reset
+		f.heldBy[id] = heldSpan{kind: snap.Windows[0].Kind, lock: model.Lock{From: f.anchor.Add(-30 * time.Minute).Unix(), To: reset.Unix()}}
 		f.auths[i].Bindings = 0
 	}
 	offered := []string{personal.id}
@@ -1527,6 +1523,23 @@ func (f *fixture) tiered(down bool) {
 		b.AuthID = personal.id
 	}
 	f.auths[len(f.auths)-1].Bindings = len(f.bindings)
+}
+
+// tierCapped builds the tiers-capped scenario: a personal seat on priority 10
+// at the ceiling on its all-models weekly window, holding no conversation, and
+// the first three manySeats rows on priority 9.
+func (f *fixture) tierCapped(now time.Time) {
+	f.growTo(3)
+	for i := range f.auths {
+		f.auths[i].Priority = 9
+	}
+	personal := manySeat{id: "claude-personal.json", label: "personal", name: "claude-personal.json",
+		session: 0.12, weekly: 0.97, scoped: 0.34, elapsedDays: 2.4}
+	f.addManySeat(len(f.auths), personal)
+	f.bindings = slices.DeleteFunc(f.bindings, func(b model.Binding) bool { return b.AuthID == personal.id })
+	f.auths[len(f.auths)-1].Bindings = 0
+	f.ceilings = map[string]model.Ceiling{personal.id: model.Ceiling{AuthID: personal.id}.WithLevel(
+		string(model.WindowWeekly), model.CeilingLevel{Level: 0.95}, now.Add(-20*time.Hour))}
 }
 
 func (f *fixture) addManySeat(i int, ms manySeat) {
@@ -1663,7 +1676,7 @@ func (f *fixture) manyDecisions(ids []string) []model.Decision {
 		switch kind {
 		case model.DecisionDeclined:
 			d.Model = requested
-			d.Note = "no eligible candidate"
+			d.Note = "no seat could be ranked, and the request names no conversation to keep on a seat"
 		case model.DecisionColdPick:
 			d.Model = requested
 			d.Scores = f.rankAt(f.snapshots, ids, d.Model, at)

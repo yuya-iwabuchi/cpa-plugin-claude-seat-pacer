@@ -28,11 +28,9 @@ plugins:
 - The status page reads through the management API, which the host serves only
   once `management.secret-key` is set (`remote-management.secret-key` before
   8.0).
-- The host offers each request only to the highest-priority credentials it
-  can currently use, and the plugin paces conversations across the seats in
-  that tier. Give the seats you want paced together the same `priority`; a
-  seat on a lower priority takes requests only while no seat above it can
-  take them.
+- Give seats the same `priority` to pace them together. Higher priorities go
+  first. A [fallback tier](how-it-picks.md#ceilings) takes requests only while
+  no seat above it can take them.
 - On CLIProxyAPI 8.1.1 and newer, the plugin can run beside another scheduler
   plugin, such as one for Codex accounts. The host asks scheduler plugins in
   order of their `priority` in `plugins.configs`, highest first, then by plugin

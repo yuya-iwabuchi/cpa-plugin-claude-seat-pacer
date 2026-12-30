@@ -51,18 +51,11 @@ the countdown to the next seat all include it. Visible seats keep the
 ranks the plugin gives them. When a hidden seat is first, Next pick names
 it and marks it "hidden".
 
-When every seat on the tier the host offers first is paused or at its
-ceiling and a lower tier has a seat free of both, the plugin declines the
-request and CLIProxyAPI's own selector picks a seat on the lower tier.
-Next pick reads "host picks" for that family and gives the reason:
-"top tier paused", "top tier at its ceiling" or "top tier paused or at
-its ceiling". The Seats subtitle and the Current window ranking also
-show that the host picks. That family's ranks disappear from both the
-seats and the ranking.
+When every seat on a priority tier is paused or at its ceiling, the next tier
+down takes over, and Next pick and the ranks move to its seats.
 
-When every seat on a family's serving tier is paused or at its ceiling
-and no lower tier can take the request, the Current window ranking says
-the plugin declines.
+When every seat on every tier is paused or at its ceiling, Current window
+shows that requests need another credential.
 
 If a save fails after the seat menu closes, the reason appears beside the
 Live button for 20 seconds or until you save the seat again.
@@ -145,9 +138,9 @@ reset time still opens the reset dialog.
   known" stands where nothing says, "until you end it" for a pause with no
   end, after how long it has held ("on for 2d"), and "until you log in"
   where a sign-in is due ("until you log in and end the pause" on a paused
-  seat). Amber, with "not scored" and "may still be picked", or the age of
-  the reading it is stuck on, when the plugin cannot score it; "held at its
-  ceiling" replaces "may still be picked" when a window of that reading
+  seat). Amber, with "not read yet" or the age of the reading it is stuck on,
+  then "picked only if no other seat can be", when the plugin cannot score it;
+  "held at its ceiling" replaces that when a window of that reading
   stands at the seat's ceiling, since the scheduler then leaves the seat
   out, and "held at its ceiling for Fable requests", naming the families,
   when the ceiling holds it off only some.
@@ -156,22 +149,25 @@ reset time still opens the reset dialog.
   window's tooltip.
 - A seat still eligible for some family keeps its plain row.
 
-The section's subtitle gives the seat order and says that #1 is the next
-pick, or each family's next pick. When no family has an eligible seat, the subtitle shows only the
-seat order and any remaining limit resets, since the top bar says no seat
-is eligible. While no seat can take a Standard request, the scheduler can
-still send a new conversation to a seat the host offers, preferring one
-Anthropic has not refused or reported full.
+The section's subtitle counts the limit resets you have left. A numbered disc
+beside a window is the seat's turn for the next new conversation, 1 first: the
+one beside `7d Fable` is for Fable requests, the one beside `7d Standard` for
+the rest. While no seat can take a Standard request, the scheduler can still
+send a new conversation to a seat the host offers, preferring one Anthropic
+has not refused or reported full.
 
 ### Priority tiers
 
-When seats differ in `priority`, the page groups them by tier, marks the tier
-taking requests as **serving**, and ranks only its seats. A tier below it is
-marked **fallback**. A tier none of whose seats can take requests is skipped,
-with the reason: disabled in the host, held by host, paused, refused by the
-provider, full, at its ceiling, or not scored. A warning shows while the host offers the plugin a
-single seat, whether the tier holds one seat or the host has lost the others,
-since the plugin then has nothing to choose between.
+When seats have different `priority` values, the page groups them by tier. It
+marks the tier taking requests as **serving** and ranks only its seats. Lower
+tiers are marked **fallback**. For each skipped tier, the page shows why its
+seats cannot take requests: disabled or held by the host, paused, refused by
+the provider, full, at their ceiling, or not scored. A full or refused tier
+shows as skipped at once, though the plugin still tries it until CLIProxyAPI
+stops offering its seats.
+
+The serving tier's heading says how many of its seats can take new
+conversations.
 
 A seat the host has disabled ("host disabled"), or holds in a cooldown that
 covers every model ("held by host", with the time it comes back), ranks below
@@ -211,8 +207,7 @@ A chip's colour says who it is about: red the provider or the host, purple
 the operator's ceiling, slate the operator's pause, blue a boost, orange a login to renew. A
 filled chip is in effect now; an outlined one is set or coming, and a boost is outlined,
 with the reason in its tooltip, while it has no effect: on a paused seat, on
-a seat that takes nothing, while the host picks, or on a seat off the serving
-tier.
+a seat that takes nothing, or on a seat off the serving tier.
 The countdown appears beside the timeline, or below the seat's name on
 a phone. No chip counts down.
 Every chip but a rank or `fallback` has a tooltip with the levels, ends and
@@ -386,7 +381,8 @@ window shown.
   boost's span and, for an ended one, how long it lasted and whether it ran
   out, was cleared or was replaced.
 
-**How to read this chart**, under the plot, walks through the marks.
+**How to read this chart**, under the plot, explains how the next pick is
+chosen, what takes a seat out, the target line, the forecast and the marks.
 
 ### Tune the plan
 
@@ -457,21 +453,22 @@ under the list.
 
 ## Bindings and the routing log
 
-**Bindings** lists the conversations held on each seat: session, provider,
-model, seat, when it was bound, when it was last seen and how many times its
-binding has been looked up (Hits), sortable by any column. It shows up to 200
-rows, drawn from the 500 conversations seen last, and names the full count.
+**Bindings** lists the conversations bound to each seat: session, provider,
+model, seat, when it was bound, when it was last seen and how many requests it
+has made there, its subagents' included, sortable by any column. It shows up
+to 200 rows, drawn from the 500 conversations seen last, and names the full
+count.
 
 **Routing log** lists the recent decisions, newest first: **new pick**, **kept
-seat**, **failover** and **declined**. Each new pick and each move opens to
-show every seat's cost at that moment.
+seat**, **moved** and **declined**. Each new pick and each move opens to show
+every seat's cost at that moment.
 
 ## Warnings and logins
 
-A warning banner names anything that leaves the plugin inert or degraded,
-such as a seat alone on its tier, a seat not read yet, a failing usage poll,
-a setting out of bounds, a seat the host keeps cooled after its quota came
-back, or boosts, pauses and ceilings not saved to disk or not read from it.
+A warning banner names anything that leaves the plugin inert or degraded, such
+as a seat not read yet, a failing usage poll, a setting out of bounds, a seat
+the host keeps cooled after its quota came back, or boosts, pauses and
+ceilings not saved to disk or not read from it.
 [Troubleshooting](troubleshooting.md) covers each.
 
 <img src="login-cards.png" width="900" alt="The warnings banner with four login cards: two seats whose login expired and whose conversations moved, one whose renewal is failing and stops serving at 4:30 PM, and one whose login is 28 days old, each with a Log in button.">

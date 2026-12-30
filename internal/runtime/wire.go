@@ -103,6 +103,14 @@ const (
 	// own. The host reads it from v8.0.44, under SchemaVersionOmitBody.
 	// Source: CLIProxyAPI v8.0.44 internal/pluginhost/adapters_interceptors.go:388.
 	CapabilityRequestInterceptorOmitBodyAfter = "request_interceptor_omit_body_after"
+
+	// CapabilitySchedulerAcrossPriorities has the host offer scheduler.pick the
+	// usable candidates of every priority tier rather than the highest alone,
+	// so choosing the tier falls to the plugin. The host reads it from v7.3.7,
+	// the oldest this plugin supports. After a decline
+	// the host's own selector makes a fresh choice on the highest tier left.
+	// Source: CLIProxyAPI v8.1.27 sdk/cliproxy/auth/conductor_selection.go:1151.
+	CapabilitySchedulerAcrossPriorities = "scheduler_across_priorities"
 )
 
 // Keys observed in SchedulerOptions.Metadata and RequestInterceptRequest.Metadata.
@@ -309,8 +317,9 @@ type RequestInterceptResponse struct {
 //
 // Provider is empty for a multi-provider route, which is what an inbound
 // /v1/messages produces; Providers is the field to read. Candidates are
-// already filtered to the eligible, untried, highest-priority tier, so the
-// plugin never sees a disabled, cooling, or model-incompatible credential.
+// already filtered to the eligible and untried, so the plugin never sees a
+// disabled, cooling, or model-incompatible credential. They span every
+// priority tier under CapabilitySchedulerAcrossPriorities.
 type SchedulerPickRequest struct {
 	// Plugin is this plugin's own metadata, filled in by the host.
 	Plugin Metadata `json:"Plugin"`

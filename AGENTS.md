@@ -1,10 +1,10 @@
 # Agent brief
 
-Host line references are to CLIProxyAPI v7.2.149 source (tag `v7.2.149`, commit
-`2a6b87ac`) unless they name another version. The host-driven tests pass
-against v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20, v8.0.35, v8.0.44
-and v8.1.36. The deployment target is 7.2.145+, a lower bound nothing in this
-repository tests.
+Host line references are to CLIProxyAPI v7.2.149 source (tag `v7.2.149`,
+commit `2a6b87ac`) unless they name another version. The host-driven tests
+pass against v7.3.7, v7.3.10, v7.3.15, v8.0.4, v8.0.13, v8.0.15, v8.0.20,
+v8.0.35, v8.0.44, v8.1.27, v8.1.36 and v8.1.40. The deployment target is
+7.3.7+, the first host to offer a scheduler every priority tier.
 
 ## What this plugin is
 
@@ -33,11 +33,11 @@ An operator's ceiling (kept in the same store) is a level on any of a seat's
 windows, each lasting its own span, and makes the seat unusable for any
 request a window at or above its level bears on: the seat starts no
 conversation, its bound conversations move, a subagent does not follow its
-parent there, and when no other candidate remains the pick declines with the
-capped seats, offered or on a lower tier, in `ExcludeCandidates` rather than
-choose one. An operator's pause, in the same store, holds a seat the same way
-for every request the plugin governs, whatever its windows read, until it
-ends.
+parent there, a priority tier held whole gives way to the next one down, and
+when every seat offered is held the pick declines with them in
+`ExcludeCandidates` rather than choose one. An operator's pause, in the same
+store, holds a seat the same way for every request the plugin governs,
+whatever its windows read, until it ends.
 
 The preference is a policy, not a bug to fix: `LandingTarget` defaults above
 full on purpose, because weekly quota left at reset is lost. 1.0 removes only
@@ -114,22 +114,27 @@ the run. Do not remove that test.
   change with its file write, and `claimMu`, which runs one limit-reset claim
   at a time, are held across that work, host callbacks and bounded waits
   included; the pick never takes them.
-- **Candidates are pre-filtered and capped at the highest priority tier.**
+- **Candidates are pre-filtered, and the plugin picks the priority tier.**
   Disabled, cooling, model-incompatible and already-tried credentials are gone
-  before the plugin is asked, and lower tiers are never offered, so the plugin
-  paces only across the seats sharing the highest usable `priority`; a lower
-  tier is a fallback the host reaches on its own. On host 8.1.1+ the cap
-  applies to what earlier scheduler plugins' `ExcludeCandidates` leave, so
-  one that excludes every top-tier seat leaves this plugin the next tier. The status view applies the
-  same filter where it can see it: `runtime.ApplyHostState` scores a seat the
-  host has disabled, or holds in a credential-wide cooldown, as
-  `not-a-candidate`, taking a cooldown to be credential-wide when it names no
-  end or ends at the reset of a refusal the plugin recorded. Any other
-  unavailable seat keeps its score: the host lists a seat unavailable once it
-  cools every model the seat has served, and still offers it for other models.
-  A refusal under `upstream.claude.model-level-cooling` matches a recorded
-  refusal, so that seat is held off every family. The page groups seats by
-  tier and warns while the pick sees a single candidate.
+  before the plugin is asked. The plugin registers
+  `scheduler_across_priorities`, so the host offers the usable seats of every
+  tier. `servingTier` narrows them to the highest `priority` with a seat the
+  operator neither paused nor capped, counting another provider's credentials
+  as free, and the plugin paces only across that tier. A tier whose seats are
+  all refused or full still serves until the host cools them. After a decline
+  the host's own selector makes a fresh choice on the highest tier left after
+  `ExcludeCandidates`; its session affinity can keep a conversation on a lower
+  one. The status view applies the same filter where it can see it:
+  `runtime.ApplyHostState` scores a seat the host has disabled, or holds in a
+  credential-wide cooldown, as `not-a-candidate`, taking a cooldown to be
+  credential-wide when it names no end or ends at the reset of a refusal the
+  plugin recorded. Any other unavailable seat keeps its score: the host lists
+  a seat unavailable once it cools every model the seat has served, and still
+  offers it for other models. A refusal under
+  `upstream.claude.model-level-cooling` matches a recorded refusal, so that
+  seat is held off every family. In a pool of several tiers the page groups
+  seats by tier, and the serving tier's heading says how many seats it is
+  paced across.
 - **The plugin owns affinity for what it routes.** The host asks the plugin
   before its own selector, and a plugin that answers `Handled: true` skips
   that selector, `SessionAffinitySelector` included, so
@@ -312,7 +317,11 @@ and unit-testable without the host.
   declarations and those on their lines. `TestPagePhoneNoteFits` lifts `phoneNote`,
   `downGlyph` and the texts a note counts down in, with `NOTE_H`'s line and
   `DOWN_ENDS`, and stubs `svg`, `svgText`, `pauseGlyph`, `CROSS_GLYPH`,
-  `downText` and `STAMP_MODES`. `TestPageFocusFollowsAFoldedChip` lifts
+  `downText` and `STAMP_MODES`. `TestPageRanksBreakTiesInPayloadOrder` lifts
+  `rankAuths` and `firstEligible`, with `seatOrderByID` defined and
+  `famScore`, `sessionOnly` and `opHeld` stubbed. `TestPageTierHeadings` lifts
+  `tierText` and the functions it calls, with `SKIP_CAUSES`, and stubs the
+  score and hold lookups. `TestPageFocusFollowsAFoldedChip` lifts
   `restoreFocus`, with a stub `document`.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps

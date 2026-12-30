@@ -231,3 +231,59 @@ if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
 		}
 	}
 }
+
+// TestPageRanksBreakTiesInPayloadOrder holds the page to the pick's last tie
+// break, the credential id: the payload lists seats by it, while the id the
+// page is given is a digest that sorts another way. A seat whose hold was just
+// saved ranks last although its score, read before, still says eligible.
+func TestPageRanksBreakTiesInPayloadOrder(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var seatOrderByID = { z9: 0, a1: 1, m5: 2 };
+function famScore(a) { return a.score; }
+function sessionOnly() { return false; }
+function opHeld(a) { return !!a.held; }
+`+pageFunctions(t, "rankAuths", "firstEligible")+`
+var tie = { eligible: true, cost: 0.5 };
+var seats = [{ auth_id: "a1", score: tie }, { auth_id: "m5", score: { eligible: true, cost: 0.1 } }, { auth_id: "z9", score: tie }];
+function order() { return rankAuths(seats).map(function (a) { return a.auth_id; }).join(" "); }
+var got = order();
+/* A seat just paused still carries its eligible score. */
+seats[1].held = true;
+got += ", then " + order() + " led by " + firstEligible(rankAuths(seats)).auth_id;
+var want = "m5 z9 a1, then z9 a1 m5 led by z9";
+console.log(got === want ? "ok" : "ranked " + got + ", want " + want);
+`)
+}
+
+// TestPageTierHeadings holds a tier's heading to the holds in force: a seat
+// paused since its score was read is not counted, and a capped seat whose
+// reading is too old to score names its ceiling.
+func TestPageTierHeadings(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var STANDARD = "", CANNOT_SERVE = {};
+function famScore(a) { return a.score; }
+function opHeld(a) { return !!(a.paused || a.capped); }
+function pauseOf(a) { return a.paused; }
+function ceilReached(a) { return !!a.capped; }
+function hostDisabled() { return false; }
+function hostHolds() { return false; }
+`+pageVars(t, `SKIP_CAUSES = [^;]+`)+
+		pageFunctions(t, "servesFamily", "tiersOf", "tierServers", "tierRoleOf", "tierText", "skipCause", "skipText")+`
+var ok = { eligible: true }, stale = { eligible: false, reason: "stale-snapshot" };
+function heading(p, seats) { return tierText(p, { tier: tiersOf(seats, [STANDARD]) }, [STANDARD]); }
+var a = { priority: 9, score: ok }, b = { priority: 9, score: ok }, top = { priority: 10, score: stale, capped: true };
+var got = [heading(10, [top, a, b]), heading(9, [top, a, b])];
+b.paused = true;
+got.push(heading(9, [top, a, b]));
+var want = "at its ceiling / 2 seats can take new conversations / only one seat can take new conversations";
+console.log(got.join(" / ") === want ? "ok" : got.join(" / ") + ", want " + want);
+`)
+}

@@ -106,8 +106,8 @@ the name the page shows. A field that does not apply is left out.
 | `binding.model` | The model the binding is for. |
 | `binding.last_seen` | When the session last sent a request on it. |
 | `binding.expires_at` | When the binding ends if the session sends no further request: `affinity.ttl` after `last_seen`. For a binding to another model it is `last_seen` itself, since the session's next request on `model` gets a fresh pick. |
-| `next` | The seat a new conversation on `model` goes to. Absent when no seat of the highest priority the host offers is eligible; a new conversation then still gets one of those seats, as [How it picks](how-it-picks.md) describes. |
-| `seats[].priority` | The seat's priority. Only the highest priority among the seats the host offers takes conversations; see [How it picks](how-it-picks.md). |
+| `next` | The plugin's pick on the serving tier for a new conversation on `model`. Absent when no seat there is eligible, even if one of them still takes the conversation. See [How it picks](how-it-picks.md) for selection without a ranking and [Ceilings](how-it-picks.md#ceilings) for fallback behaviour. |
+| `seats[].priority` | The seat's priority. Seats with the same value share a priority tier, and higher values go first. See [How it picks](how-it-picks.md). |
 | `seats[].host_status` | The credential's state as the host reports it, such as `active`, `error`, `unavailable` or `disabled`. The status page hides a `disabled` seat. |
 | `seats[].eligible` | Whether the seat can take a new conversation on `model`. |
 | `seats[].reason` | Why it cannot: `spent`, `provider-rejected`, `stale-snapshot`, `no-snapshot`, `fetch-failed`, `no-bearing-window`, `bad-reading`, `not-a-candidate`, `at-ceiling`, for a window bearing on `model` at the level of the operator's ceiling, or `paused`, for a seat the operator paused. |

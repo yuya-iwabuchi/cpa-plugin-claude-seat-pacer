@@ -200,6 +200,19 @@ func (s *boostStore) paused(authID string, now time.Time) (model.Pause, bool) {
 func (s *boostStore) pauseTable(now time.Time) map[string]model.Pause {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.pausesAt(now)
+}
+
+// holdTables returns pauseTable and ceilingTable as of one instant of the
+// store, so a seat whose pause gives way to a ceiling is held in the pair.
+func (s *boostStore) holdTables(now time.Time) (map[string]model.Pause, map[string]model.Ceiling) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pausesAt(now), s.ceilingsAt(now)
+}
+
+// pausesAt is pauseTable under a held mu.
+func (s *boostStore) pausesAt(now time.Time) map[string]model.Pause {
 	out := make(map[string]model.Pause, len(s.pauses))
 	for id, pause := range s.pauses {
 		if pause.Active(now) {
@@ -448,6 +461,11 @@ func (s *boostStore) endAtResets(reset resetAt, now time.Time) bool {
 func (s *boostStore) ceilingTable(now time.Time) map[string]model.Ceiling {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.ceilingsAt(now)
+}
+
+// ceilingsAt is ceilingTable under a held mu.
+func (s *boostStore) ceilingsAt(now time.Time) map[string]model.Ceiling {
 	out := make(map[string]model.Ceiling, len(s.ceilings))
 	for id, c := range s.ceilings {
 		if c, ok := c.At(now); ok {
@@ -460,13 +478,10 @@ func (s *boostStore) ceilingTable(now time.Time) map[string]model.Ceiling {
 // ceilingList returns each ceiling with a level that holds at now, holding
 // only those levels, ordered by credential id.
 func (s *boostStore) ceilingList(now time.Time) []model.Ceiling {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]model.Ceiling, 0, len(s.ceilings))
-	for _, c := range s.ceilings {
-		if c, ok := c.At(now); ok {
-			out = append(out, c)
-		}
+	table := s.ceilingTable(now)
+	out := make([]model.Ceiling, 0, len(table))
+	for _, c := range table {
+		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].AuthID < out[j].AuthID })
 	return out
