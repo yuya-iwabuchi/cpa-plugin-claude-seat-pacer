@@ -230,7 +230,7 @@ func TestFallbackSkipsASeatAtItsCeiling(t *testing.T) {
 		t.Fatalf("response = %+v, want the refused seat-a over the capped seat-b", resp)
 	}
 	d := tp.lastDecision(t)
-	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "picked a fallback") || !strings.Contains(d.Note, "at its ceiling excluded") {
+	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "likeliest to serve") || !strings.Contains(d.Note, "at its ceiling excluded") {
 		t.Errorf("decision = %+v", d)
 	}
 }

@@ -466,10 +466,10 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 			return p.declineWithScores(in, joinNotes(note, "every seat the host offered is paused or at its ceiling"))
 		}
 		if in.identity.Key == "" {
-			return p.declineWithScores(in, joinNotes(note, "no seat it could pick was free, and without a conversation id the plugin picks no fallback"))
+			return p.declineWithScores(in, joinNotes(note, "no seat it could pick was free, and without a conversation id the plugin picks none"))
 		}
 		chosen = in.leastBound(p.bindingStore().CountByAuth(in.now))
-		note = joinNotes(note, "no seat it could pick was free, so the plugin picked a fallback")
+		note = joinNotes(note, "no seat it could pick was free, so the plugin chose the likeliest to serve")
 	}
 	note = joinNotes(note, in.heldNote(in.heldCandidates()))
 

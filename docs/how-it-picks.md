@@ -150,16 +150,23 @@ tier is paused or at its ceiling, the next tier down takes over. A ceiling on
 a model family's window, such as Fable's, moves only that family's requests
 down.
 
-The plugin paces the fallback tier just like the top one: new conversations
-go out in [the same order](#who-goes-first), and each conversation stays on
-its seat. When a seat on a higher tier is free again, each conversation moves
-back up on its next request and loses its prompt cache.
+The plugin paces the fallback tier just like the top one: new conversations go
+out in [the same order](#who-goes-first), and each conversation stays on its
+seat. When a seat on a higher tier is free again, each conversation moves back
+up on its next request and loses its prompt cache. A ceiling close to a seat's
+current use can move conversations down and up again as readings cross it.
 
 When every seat on every tier is paused or at its ceiling, requests go to
 another Claude credential, such as an API key, if the host has one. Otherwise
 the plugin declines and asks CLIProxyAPI to exclude those seats. From 8.0.71,
 CLIProxyAPI honours the exclusion and the request fails because no seat is
 available. Older versions can still pick an excluded seat.
+
+The plugin can also pick an API key set in CLIProxyAPI's config, when no seat
+on the key's tier is free and no higher tier is serving. The host doesn't list
+such a key as a seat, so the status page and the local API leave it out. A
+conversation that starts on one stays there until a higher tier is free, so
+give paid keys a lower `priority` than your seats.
 
 Each level lasts the span you pick for it: an hour, four hours, until that
 window's next reset (early resets included, as for a [boost](#boosts)), or

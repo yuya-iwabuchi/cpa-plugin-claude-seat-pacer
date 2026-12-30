@@ -340,7 +340,7 @@ func TestAllStaleWithKeyBindsLeastBound(t *testing.T) {
 		t.Fatalf("response = %+v, want seat-b, which carries the fewest conversations", resp)
 	}
 	d := tp.lastDecision(t)
-	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "picked a fallback") {
+	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "likeliest to serve") {
 		t.Errorf("decision = %+v", d)
 	}
 	for _, s := range d.Scores {

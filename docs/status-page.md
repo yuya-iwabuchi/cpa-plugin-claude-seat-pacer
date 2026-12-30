@@ -169,8 +169,8 @@ stops offering its seats.
 
 The serving tier's heading counts its free seats: those that aren't full,
 refused, paused, at their ceiling or stopped by the host, and have a recent
-reading. When none is free, a conversation still goes to one of them as a
-fallback, unless you hold them all.
+reading. When none is free, a conversation still goes to one of them, unless
+you hold them all.
 
 A seat the host has disabled ("host disabled"), or holds in a cooldown that
 covers every model ("held by host", with the time it comes back), ranks below
@@ -459,7 +459,9 @@ under the list.
 **Bindings** lists the conversations bound to each seat: session, provider,
 model, seat, when it was bound, when it was last seen and how many times its
 binding has been looked up (Hits), sortable by any column. It shows up to 200
-rows, drawn from the 500 conversations seen last, and names the full count.
+rows, drawn from the 500 conversations seen last, and names the full count. A
+row says "moves on next request" when its seat is paused or at its ceiling, or
+when a seat on a higher tier is free again.
 
 **Routing log** lists the recent decisions, newest first: **new pick**, **kept
 seat**, **moved** and **declined**. Each new pick and each move opens to show

@@ -288,6 +288,38 @@ console.log(got.join(" / ") === want ? "ok" : got.join(" / ") + ", want " + want
 `)
 }
 
+// TestPageBindingsSayWhatMoves holds the Bindings table's "moves on next
+// request" to the pick: a paused or capped seat's conversations, and those
+// below a tier that can serve their family again.
+func TestPageBindingsSayWhatMoves(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var STANDARD = "", CANNOT_SERVE = { spent: true };
+function famScore(a) { return { reason: a.full ? "spent" : "" }; }
+function pauseOf(a) { return a.paused; }
+function ceilReached(a, fam) { return a.capped === "all" || !!fam && a.capped === fam; }
+function opHeld(a, fam) { return !!pauseOf(a) || ceilReached(a, fam); }
+function rankedFamilies() { return ["Fable"]; }
+`+pageFunctions(t, "servesFamily", "tiersOf", "familyOf", "bindMoves")+`
+function moves(top, low) {
+  top.auth_id = "top"; top.priority = 10; low.auth_id = "low"; low.priority = 9;
+  var st = { auths: [top, low] }, t = tiersOf(st.auths, [STANDARD, "Fable"]);
+  return ["top", "low", "gone"].map(function (id) {
+    return ["claude-opus-5-5", "claude-fable-5-1"].map(function (m) { return bindMoves(st, { auth_id: id, model: m }, t) || "stays"; }).join("+");
+  }).join(" ");
+}
+var got = [moves({}, {}), moves({ capped: "Fable" }, {}), moves({ paused: true }, {}), moves({ capped: "all" }, { capped: "all" }),
+  moves({ full: true }, {}), moves({ full: true }, { full: true })].join(" / ");
+var want = "stays+stays tier+tier stays+stays / stays+ceiling tier+stays stays+stays / " +
+  "pause+pause stays+stays stays+stays / ceiling+ceiling ceiling+ceiling stays+stays / " +
+  "stays+stays stays+stays stays+stays / stays+stays stays+stays stays+stays";
+console.log(got === want ? "ok" : got + ", want " + want);
+`)
+}
+
 // TestPageKeysReadTheSeatsTheyDescribe covers three texts that hold only for
 // some pools: the key naming which window counts which request, the families a
 // ranking is fetched for, and whether conversations keep their seat.

@@ -1934,7 +1934,7 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#sec-decisions">skip to next section</a>
         <span class="sec-idx"></span>
         <h2>Bindings</h2>
-        <span class="sec-sub" id="bindings-sub">a conversation stays on its seat, even when full, to keep its prompt cache</span>
+        <span class="sec-sub" id="bindings-sub">a conversation stays on its seat while it can, even a full one, to keep its prompt cache</span>
         <span class="sec-line"></span>
       </div>
       <div class="card tbl-card" id="bindings"></div>
@@ -2417,7 +2417,7 @@ time[data-ts] { cursor: help; }
      and what that credential is. The ranking's head prints the state; the
      head and the routing log's "other credential" mark share the definition. */
   var OVERFLOW_TEXT = "no seat eligible · using another credential";
-  var OVERFLOW_TIP = "A credential outside this plugin, usually an API key in the host's next " +
+  var OVERFLOW_TIP = "A credential the host doesn't list as a seat, usually an API key in its next " +
     "priority tier. Requests go to it when no seat can take them. It is not ranked here.";
 
   function reasonText(reason) {
@@ -2870,12 +2870,13 @@ time[data-ts] { cursor: help; }
     });
   }
 
-  /* What moves binding b's conversation on its next request: "pause" for a
-     paused seat, "ceiling" for one at its ceiling for the binding's model,
-     else "". */
-  function bindMoves(st, b) {
-    var a = (st.auths || []).filter(function (x) { return x.auth_id === b.auth_id; })[0];
-    return !a ? "" : pauseOf(a) ? "pause" : ceilReached(a, familyOf(b.model || "", scopedFamilies(st))) ? "ceiling" : "";
+  /* What moves a binding off its seat on its conversation's next request, for
+     a pool on tiers t: a pause, a ceiling reached for its family, or a higher
+     priority tier that can serve again; "" where it stays. */
+  function bindMoves(st, b, t) {
+    var a = (st.auths || []).filter(function (x) { return x.auth_id === b.auth_id; })[0], fam = familyOf(b.model || "", rankedFamilies(st));
+    return !a ? "" : pauseOf(a) ? "pause" : ceilReached(a, fam) ? "ceiling"
+      : !t.none[fam] && (a.priority || 0) < t.serving[fam] ? "tier" : "";
   }
 
   function visibleBindings(st) {
@@ -9533,7 +9534,8 @@ time[data-ts] { cursor: help; }
 
   function renderBindings(st) {
     $("bindings-sub").hidden = !keepsSeats(st);
-    if (!regionChanged("bindings", [visibleBindings(st), st.bindings_total, state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
+    var tiers = tiersOf(routingAuths(st), familiesOf(st));
+    if (!regionChanged("bindings", [visibleBindings(st), st.bindings_total, state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b, tiers); })])) return;
     var host = $("bindings");
     /* The table scrolls inside its card; a rebuild puts the reader back where
        they were. */
@@ -9621,7 +9623,7 @@ time[data-ts] { cursor: help; }
       tr.appendChild(h("td", "mono", b.model || "—"));
       var seatTd = h("td", "");
       seatTd.appendChild(byID[b.auth_id] ? seatMark(byID[b.auth_id]) : h("span", "mono", b.auth_id || "—"));
-      var moves = bindMoves(st, b);
+      var moves = bindMoves(st, b, tiers);
       if (moves) seatTd.appendChild(h("span", "bind-moves" + (moves === "pause" ? " pause" : ""), "moves on next request"));
       tr.appendChild(seatTd);
       var bd = h("td", "");
