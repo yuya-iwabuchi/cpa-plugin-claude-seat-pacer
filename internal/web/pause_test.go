@@ -287,7 +287,7 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 		"function sortedWindows(list) { return (list || []).slice(); }\n" +
 		"var STAMP_MODES = { lift: function () { return \"lift\"; }, reset: function () { return \"reset\"; }, back: function () { return \"back\"; } };\n" +
 		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
-			"pauseOf", "opHeld", "opHoldEnd", "famScore", "hostDisabled", "anyEligible", "loginOf", "loginIs", "holdsBack",
+			"pauseOf", "opHeld", "opHoldEnd", "famScore", "hostDisabled", "anyEligible", "isFree", "loginOf", "loginIs", "holdsBack",
 			"ceilHolds", "holdingWindows", "holdEndsAt", "seatReturn", "seatDown", "downText", "downEnd", "pauseAge", "durText") +
 		"\nconsole.log(JSON.stringify([" + strings.Join(seats, ",\n") + "].map(function (a) {\n" +
 		"  var d = seatDown(a, { fams: [STANDARD] }), t = downText(d, NOW);\n" +

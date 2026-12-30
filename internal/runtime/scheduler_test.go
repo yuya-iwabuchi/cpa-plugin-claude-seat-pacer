@@ -299,7 +299,7 @@ func TestEverySeatRejectedKeepsTheBinding(t *testing.T) {
 			t.Fatalf("pick %d = %+v, want the binding kept on seat-a", i, resp)
 		}
 		d := tp.lastDecision(t)
-		if d.Kind != model.DecisionAffinityHit || !strings.Contains(d.Note, "no other seat can take this model") {
+		if d.Kind != model.DecisionAffinityHit || !strings.Contains(d.Note, "no other seat on its priority tier can take this model") {
 			t.Fatalf("decision %d = %+v", i, d)
 		}
 	}
@@ -340,7 +340,7 @@ func TestAllStaleWithKeyBindsLeastBound(t *testing.T) {
 		t.Fatalf("response = %+v, want seat-b, which carries the fewest conversations", resp)
 	}
 	d := tp.lastDecision(t)
-	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "fewest conversations") {
+	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "picked a fallback") {
 		t.Errorf("decision = %+v", d)
 	}
 	for _, s := range d.Scores {
@@ -589,7 +589,7 @@ func TestSoleRejectedCandidateKeepsTheBindingAndSaysItIsTheOnlySeat(t *testing.T
 		t.Fatalf("response = %+v, want the binding kept on seat-a", resp)
 	}
 	d := tp.lastDecision(t)
-	if !strings.Contains(d.Note, "it is the only seat offered") {
+	if !strings.Contains(d.Note, "offered no other seat") {
 		t.Errorf("note = %q, want the single-candidate pool named", d.Note)
 	}
 	if d.Kind != model.DecisionAffinityHit {

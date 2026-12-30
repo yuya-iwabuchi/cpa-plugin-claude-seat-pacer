@@ -387,3 +387,5 @@ the seat one conversation is on, and each seat's use per dollar.
    within about an hour; the operator applies it with Update, and the new file
    loads without a host restart; a macOS host older than 8.0.31 then needs
    one, as `docs/install.md` says.
+5. When the release raises the oldest supported CLIProxyAPI, update the
+   "Minimum host" the plugin registry's README gives.

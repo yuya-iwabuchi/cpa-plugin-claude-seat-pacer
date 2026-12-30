@@ -409,7 +409,7 @@ func TestAnUnreadSeatsWarningNamesItsPause(t *testing.T) {
 	rows := []model.AuthStatus{{AuthID: "a"}, {AuthID: "b", Pause: &model.Pause{AuthID: "b"}}}
 	got := Warnings(true, nil, "", rows, seats)
 	want := []string{
-		"The plugin has not read a yet. Until it does, new conversations go to it only as a last resort.",
+		"The plugin has not read a yet. Until it does, the seat comes after every free seat on its priority tier.",
 		"The plugin has not read b yet. The seat is paused, so it takes no requests until the pause ends.",
 	}
 	if !slices.Equal(got, want) {

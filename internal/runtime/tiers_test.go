@@ -106,7 +106,7 @@ func TestAHeldTopTierPacesTheNextOne(t *testing.T) {
 			if resp := tp.pick(t, tierRequest("bound")); resp.AuthID != "seat-top" {
 				t.Errorf("bound conversation = %+v after the hold, want seat-top", resp)
 			}
-			if d := tp.lastDecision(t); !strings.Contains(d.Note, "a seat in a higher priority tier is free again") {
+			if d := tp.lastDecision(t); !strings.Contains(d.Note, "a higher priority tier is serving again") {
 				t.Errorf("decision note %q", d.Note)
 			}
 		})
@@ -138,6 +138,10 @@ func TestTiersThePluginLeavesToTheHost(t *testing.T) {
 	if resp.Handled || !slices.Equal(resp.ExcludeCandidates, []string{"seat-a", "seat-top", "seat-b"}) {
 		t.Errorf("response = %+v, want a decline excluding every seat", resp)
 	}
+	tp.pick(t, tierRequest(""))
+	if d := tp.lastDecision(t); !strings.Contains(d.Note, "every seat the host offered is paused or at its ceiling") {
+		t.Errorf("keyless decision note %q, want the hold named", d.Note)
+	}
 
 	tp = tierPlugin(t)
 	tp.pause(t, "seat-top")
@@ -147,7 +151,7 @@ func TestTiersThePluginLeavesToTheHost(t *testing.T) {
 	if resp.Handled || !slices.Equal(resp.ExcludeCandidates, []string{"seat-top"}) {
 		t.Errorf("response = %+v, want a decline to the other provider's seat on the top tier", resp)
 	}
-	if d := tp.lastDecision(t); !strings.Contains(d.Note, "another provider holds the highest priority tier") {
+	if d := tp.lastDecision(t); !strings.Contains(d.Note, "belongs to another provider") {
 		t.Errorf("decision note %q", d.Note)
 	}
 	mixed.Candidates[3].Priority = 11
@@ -183,9 +187,10 @@ func TestTheNextTierDownTakesOver(t *testing.T) {
 		}
 	})
 	t.Run("stale capped seat", func(t *testing.T) {
-		tp := tierPlugin(t)
-		stale, _ := tp.quota.Get("seat-top")
-		stale.ObservedAt = testNow.Add(-time.Hour)
+		tp := newTestPlugin(t, testConfigYAML)
+		tp.seats(t)
+		stale := seatB(t)
+		stale.AuthID, stale.ObservedAt = "seat-top", testNow.Add(-time.Hour)
 		tp.quota.Put(stale)
 		tp.ceil(t, "seat-top", 0.1)
 		if resp := tp.pick(t, tierLadder("k")); resp.AuthID != "seat-a" {
@@ -194,43 +199,72 @@ func TestTheNextTierDownTakesOver(t *testing.T) {
 	})
 }
 
-// A seat whose pause gives way to a ceiling, and back, is held at every
-// instant, so no pick and no status view finds it free.
+// A seat over its ceiling is paused, reads under it, reads over it again and
+// has its pause ended. It is held at every instant, so no pick finds it free
+// and no status view shows it so. A pause that gives way to a ceiling and back
+// is held the same way.
 func TestTheHoldsAreReadAtOneInstant(t *testing.T) {
-	tp := tierPlugin(t)
-	tp.pause(t, "seat-top")
-	tp.ceilWindow(t, "seat-top", "seven_day", 0.01)
-	store := tp.boosts
-	paused, ceilings := store.holdTables(testNow)
-	pause, ceiling := paused["seat-top"], ceilings["seat-top"]
-	step := func(change func()) {
-		store.mu.Lock()
-		defer store.mu.Unlock()
-		change()
-	}
-	var stop atomic.Bool
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		for !stop.Load() {
-			step(func() { delete(store.pauses, "seat-top") })
-			step(func() { store.pauses["seat-top"] = pause })
-			step(func() { delete(store.ceilings, "seat-top") })
-			step(func() { store.ceilings["seat-top"] = ceiling })
-		}
-	}()
-	defer func() { stop.Store(true); <-done }()
-	req := tierRequest("")
-	for i := range 10000 {
-		if resp := tp.Plugin.pick(req); resp.AuthID == "seat-top" {
-			t.Fatal("a pick chose a held seat")
-		}
-		if i%10 == 0 {
-			for _, a := range tp.Scores(testNow, fableModel).Auths {
-				if a.AuthID == "seat-top" && a.Pause == nil && a.Ceiling == nil {
-					t.Fatal("the status view shows a held seat free")
+	over := seatB(t)
+	over.AuthID = "seat-top"
+	under := over
+	under.Windows = slices.Clone(over.Windows)
+	under.Windows[1].Utilization = 0.03
+	for name, steps := range map[string]func(*testPlugin, model.Pause, model.Ceiling) []func(){
+		"usage falls under a pause": func(tp *testPlugin, pause model.Pause, _ model.Ceiling) []func() {
+			return []func(){
+				func() { tp.held(func(s *boostStore) { s.pauses["seat-top"] = pause }) },
+				func() { tp.quota.Put(under) },
+				func() { tp.quota.Put(over) },
+				func() { tp.held(func(s *boostStore) { delete(s.pauses, "seat-top") }) },
+			}
+		},
+		"pause and ceiling trade places": func(tp *testPlugin, pause model.Pause, ceiling model.Ceiling) []func() {
+			return []func(){
+				func() { tp.held(func(s *boostStore) { s.pauses["seat-top"] = pause }) },
+				func() { tp.held(func(s *boostStore) { delete(s.ceilings, "seat-top") }) },
+				func() { tp.held(func(s *boostStore) { s.ceilings["seat-top"] = ceiling }) },
+				func() { tp.held(func(s *boostStore) { delete(s.pauses, "seat-top") }) },
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tp := tierPlugin(t)
+			tp.pause(t, "seat-top")
+			tp.ceilWindow(t, "seat-top", "seven_day", 0.5)
+			paused, ceilings := tp.boosts.holdTables(testNow, func() {})
+			cycle := steps(tp, paused["seat-top"], ceilings["seat-top"])
+			var stop atomic.Bool
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for !stop.Load() {
+					for _, step := range cycle {
+						step()
+					}
+				}
+			}()
+			defer func() { stop.Store(true); <-done }()
+			req := tierRequest("")
+			for i := range 20000 {
+				if resp := tp.Plugin.pick(req); resp.AuthID == "seat-top" {
+					t.Fatal("a pick chose a held seat")
+				}
+				if i%20 != 0 {
+					continue
+				}
+				for _, a := range tp.Scores(testNow, fableModel).Auths {
+					if a.AuthID == "seat-top" && a.Score.Eligible {
+						t.Fatal("the status view shows a held seat eligible")
+					}
 				}
 			}
-		}
+		})
 	}
+}
+
+// held runs change under the boost store's lock.
+func (tp *testPlugin) held(change func(*boostStore)) {
+	tp.boosts.mu.Lock()
+	defer tp.boosts.mu.Unlock()
+	change(tp.boosts)
 }

@@ -205,9 +205,13 @@ func (s *boostStore) pauseTable(now time.Time) map[string]model.Pause {
 
 // holdTables returns pauseTable and ceilingTable as of one instant of the
 // store, so a seat whose pause gives way to a ceiling is held in the pair.
-func (s *boostStore) holdTables(now time.Time) (map[string]model.Pause, map[string]model.Ceiling) {
+// read runs under the same lock, for the usage readings the ceilings are held
+// to: no pause or ceiling changes between them. It may take the quota store's
+// lock, which nothing holds while asking for this one.
+func (s *boostStore) holdTables(now time.Time, read func()) (map[string]model.Pause, map[string]model.Ceiling) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	read()
 	return s.pausesAt(now), s.ceilingsAt(now)
 }
 

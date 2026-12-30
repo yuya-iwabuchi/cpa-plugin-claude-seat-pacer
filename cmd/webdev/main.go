@@ -1086,14 +1086,14 @@ func (f *fixture) buildDecisions() []model.Decision {
 		{ago: 8 * time.Minute, kind: model.DecisionAffinityHit, key: "5f2c0b7d4a19e83c", modelID: modelFable, chosen: seatAID, subagent: true},
 		{ago: 9 * time.Minute, kind: model.DecisionColdPick, key: "e30c95814bf7a2d6", modelID: modelOpus, chosen: seatAID, scored: true},
 		{ago: 11 * time.Minute, kind: model.DecisionAffinityHit, key: "a91d33e0c7b45f28", modelID: modelFable, chosen: seatAID},
-		{ago: 12 * time.Minute, kind: model.DecisionDeclined, key: "0a5f7ce2b4318d9f", modelID: modelFable,
-			note: "no seat could be ranked, and the request names no conversation to keep on a seat"},
+		{ago: 12 * time.Minute, kind: model.DecisionDeclined, modelID: modelFable,
+			note: "no seat was free, and without a conversation id the plugin picks no fallback"},
 		{ago: 13 * time.Minute, kind: model.DecisionAffinityHit, key: "77b0fe4c1a8d6392", modelID: modelFable, chosen: seatBID},
 		{ago: 14 * time.Minute, kind: model.DecisionColdPick, key: "1de77a2b98c30541", modelID: modelSonnet, chosen: seatAID, scored: true},
 		{ago: 16 * time.Minute, kind: model.DecisionAffinityHit, key: "c4408b1ef6d92a70", modelID: modelOpus, chosen: seatBID, subagent: true},
 		{ago: 18 * time.Minute, kind: model.DecisionAffinityHit, key: "5f2c0b7d4a19e83c", modelID: modelFable, chosen: seatAID},
 		{ago: 20 * time.Minute, kind: model.DecisionFailover, key: "3b7fa1c05e29d846", modelID: modelFable, chosen: seatAID, previous: seatBID,
-			note: "the bound credential rejected the 5-hour window", scored: true},
+			note: "Anthropic refused this model on its seat", scored: true},
 		{ago: 22 * time.Minute, kind: model.DecisionAffinityHit, key: "77b0fe4c1a8d6392", modelID: modelFable, chosen: seatBID},
 		{ago: 24 * time.Minute, kind: model.DecisionColdPick, key: "d2f8410ba36c7e15", modelID: modelFable, chosen: seatBID, scored: true},
 		{ago: 26 * time.Minute, kind: model.DecisionAffinityHit, key: "a91d33e0c7b45f28", modelID: modelFable, chosen: seatAID, subagent: true},
@@ -1183,7 +1183,7 @@ func (f *fixture) exhaustedDecisions() []model.Decision {
 			// The host offers the overflow key alone, so it is the only
 			// candidate a cold pick has to score.
 			d.Kind = model.DecisionColdPick
-			d.Note = "no eligible candidate; least-bound fallback"
+			d.Note = "no seat on the serving priority tier was free, so the plugin picked a fallback"
 			d.Scores = []model.Score{{AuthID: overflowKeyID, Reason: model.ReasonNoSnapshot}}
 		}
 		out = append(out, d)
@@ -1194,7 +1194,7 @@ func (f *fixture) exhaustedDecisions() []model.Decision {
 		out = append(out, model.Decision{
 			At: at, SessionKey: keys[i], Model: modelFable, Provider: "claude",
 			ChosenAuthID: seat, Kind: model.DecisionAffinityHit,
-			Note:   "binding kept; no other seat can take this model",
+			Note:   "refused, but no other seat on its priority tier can take this model",
 			Scores: f.rankAt(f.snapshots, ids, modelFable, at),
 		})
 	}
@@ -1477,10 +1477,12 @@ func (f *fixture) growTo(n int) {
 }
 
 // tiered builds the tiers scenarios: the first four manySeats rows on
-// priority 10 and a personal seat on priority 9, nearly unused and so furthest
-// behind its plan, holding no conversation. With down set the provider
-// refuses every top-tier seat and the host holds them all in cooldown, so it offers the personal seat alone: each conversation bound to a top-tier
-// seat fails over to it on its next request, and new ones land on it.
+// priority 10 and a personal seat on priority 9, nearly unused and so
+// furthest behind its plan, holding no conversation. With down set the
+// provider refuses every top-tier seat and the host holds them all in
+// cooldown, so it offers the personal seat alone: each conversation bound to
+// a top-tier seat fails over to it on its next request, and new ones land on
+// it.
 func (f *fixture) tiered(down bool) {
 	f.growTo(4)
 	personal := manySeat{id: "claude-personal.json", label: "personal", name: "claude-personal.json",
@@ -1676,7 +1678,7 @@ func (f *fixture) manyDecisions(ids []string) []model.Decision {
 		switch kind {
 		case model.DecisionDeclined:
 			d.Model = requested
-			d.Note = "no seat could be ranked, and the request names no conversation to keep on a seat"
+			d.Note = "no seat was free, and without a conversation id the plugin picks no fallback"
 		case model.DecisionColdPick:
 			d.Model = requested
 			d.Scores = f.rankAt(f.snapshots, ids, d.Model, at)

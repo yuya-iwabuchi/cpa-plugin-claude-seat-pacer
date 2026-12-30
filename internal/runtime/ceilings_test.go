@@ -230,7 +230,7 @@ func TestFallbackSkipsASeatAtItsCeiling(t *testing.T) {
 		t.Fatalf("response = %+v, want the refused seat-a over the capped seat-b", resp)
 	}
 	d := tp.lastDecision(t)
-	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "fewest conversations") || !strings.Contains(d.Note, "at its ceiling excluded") {
+	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "picked a fallback") || !strings.Contains(d.Note, "at its ceiling excluded") {
 		t.Errorf("decision = %+v", d)
 	}
 }
@@ -278,10 +278,8 @@ func TestEveryCandidateAtItsCeilingDeclinesWithThemExcluded(t *testing.T) {
 	}
 }
 
-// A decline also names the seats at their ceiling that the host did not
-// offer, such as one an earlier scheduler plugin left out, since the host may
-// offer those to its own selector once this plugin declines; a seat below its ceiling stays open
-// to it.
+// A decline also names the held seats outside its candidates, and leaves a
+// seat below its ceiling to whatever picks next.
 func TestADeclineExcludesCappedSeatsBeyondTheCandidates(t *testing.T) {
 	tp := newTestPlugin(t, testConfigYAML)
 	tp.seats(t)

@@ -289,6 +289,7 @@ button {
 }
 .live-menu p { margin: 0; }
 .live-menu .lm-say { font-weight: 500; color: var(--ink-1); overflow-wrap: anywhere; }
+.lm-say:empty { display: none; }
 .live-menu dl { margin: 10px 0; padding: 10px 0; border: solid var(--rule); border-width: 1px 0; display: grid; grid-template-columns: 1fr auto; gap: 5px 14px; }
 .live-menu dd { margin: 0; font: 500 12px/1.55 var(--mono); color: var(--ink-1); text-align: right; }
 .live-menu .lm-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 12px; }
@@ -1187,7 +1188,6 @@ svg.pace text.tune-hlabel { fill: var(--ink-1); font-weight: 600; paint-order: s
 .pace-note dt { font: 600 12px/1.4 var(--sans); color: var(--ink-1); }
 .pace-note dt::first-letter { text-transform: uppercase; }
 .pace-note dd { margin: -4px 0 0; font: 400 12.5px/1.6 var(--sans); color: var(--ink-2); }
-.pace-note code { font: 500 12px var(--mono); color: var(--ink-1); background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
 
 /* -------------------------------------------------------------- over time */
 #hist-chart { min-width: 0; touch-action: pan-y pinch-zoom; user-select: none; }
@@ -1824,7 +1824,7 @@ time[data-ts] { cursor: help; }
              what Standard means where a family has a window of its own. The
              script fills all three: the states from STATE_META and HELD_META,
              the marks drawn as the meter draws them, and the Standard line
-             from onTopText. -->
+             from ownWindowText. -->
         <div class="tl-legend" id="timeline-legend">
           <ul class="legend" id="timeline-states" aria-label="Window states"></ul>
           <ul class="legend" id="timeline-marks" aria-label="Meter marks"></ul>
@@ -1934,7 +1934,7 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#sec-decisions">skip to next section</a>
         <span class="sec-idx"></span>
         <h2>Bindings</h2>
-        <span class="sec-sub">a conversation stays on its seat, even when full, to keep its prompt cache</span>
+        <span class="sec-sub" id="bindings-sub">a conversation stays on its seat, even when full, to keep its prompt cache</span>
         <span class="sec-line"></span>
       </div>
       <div class="card tbl-card" id="bindings"></div>
@@ -1945,7 +1945,7 @@ time[data-ts] { cursor: help; }
         <a class="skip" href="#page-foot">skip to end of page</a>
         <span class="sec-idx"></span>
         <h2>Routing log</h2>
-        <span class="sec-sub">open a row to see every seat's cost at the time</span>
+        <span class="sec-sub">&ldquo;new pick&rdquo; and &ldquo;moved&rdquo; rows open to show the costs compared</span>
         <span class="sec-line"></span>
       </div>
       <div class="card log-card">
@@ -2138,7 +2138,7 @@ time[data-ts] { cursor: help; }
     return pts(gap) + (gap >= 0 ? " under target" : " over target");
   }
 
-  /* The sentence the Seats legend gives for what a signed gap means. */
+  /* The Seats legend's label for the dotted line from a bar to its target. */
   var SIGN_KEY = "gap to target";
   /* A meter's target tick, the chevron that stands for a target past full,
      and the curve tick of a window the cost does not weigh, at the meter's
@@ -2262,7 +2262,7 @@ time[data-ts] { cursor: help; }
      them to the Standard ones. */
   function ownWindowText(fams) {
     return andList(fams.filter(function (f) { return f !== STANDARD; }).map(function (f) {
-      return rankLabel(f) + " requests use " + capShort(f) + " too";
+      return capShort(f) + " counts " + rankLabel(f) + " requests too";
     }));
   }
 
@@ -2439,7 +2439,7 @@ time[data-ts] { cursor: help; }
      page's one word for that state. Blocked is the provider's own refusal of
      the window, which the page calls refused, and it makes the seat
      ineligible the same way. Limit is a window the cost does not weigh,
-     which the legend calls not paced; its tooltip says whether it reads
+     which the legend calls not counted in cost; its tooltip says whether it reads
      under, on or above its curve. The usage endpoint's critical-headroom
      advisory is no state of its own: a window it is raised on keeps its pace
      verdict, and the advisory is on the window's tooltip. */
@@ -2689,7 +2689,7 @@ time[data-ts] { cursor: help; }
   function rankAuths(auths, fam) {
     return (auths || []).slice().sort(function (x, y) {
       var a = famScore(x, fam) || {}, b = famScore(y, fam) || {};
-      var xe = !!a.eligible && !opHeld(x, fam), ye = !!b.eligible && !opHeld(y, fam);
+      var xe = isFree(x, fam), ye = isFree(y, fam);
       if (xe !== ye) return xe ? -1 : 1;
       if (!!a.boosted !== !!b.boosted) return a.boosted ? -1 : 1;
       if (sessionOnly(a) !== sessionOnly(b)) return sessionOnly(a) ? -1 : 1;
@@ -2865,7 +2865,7 @@ time[data-ts] { cursor: help; }
   }
 
   function firstEligible(ranked, fam) {
-    return ranked.filter(function (a) { var sc = famScore(a, fam); return sc && sc.eligible && !opHeld(a, fam); })[0] || null;
+    return ranked.filter(function (a) { return isFree(a, fam); })[0] || null;
   }
 
   /* The plugin paces a request across one priority tier: the highest with a
@@ -3014,10 +3014,10 @@ time[data-ts] { cursor: help; }
   function tierText(p, ranks, fams) {
     var t = ranks.tier, r = tierRoleOf(p, fams, t);
     var n = (t.on[p] || []).filter(function (a) {
-      return r.fams.some(function (fam) { var sc = famScore(a, fam); return !!(sc && sc.eligible) && !opHeld(a, fam); });
+      return r.fams.some(function (fam) { return isFree(a, fam); });
     }).length;
     if (r.role === "serving") {
-      return n > 1 ? n + " seats can take new conversations" : n ? "only one seat can take new conversations" : "no seat can take new conversations now";
+      return n > 1 ? n + " seats free" : n ? "1 seat free" : "no seat is free";
     }
     if (r.role === "fallback") return "takes requests when no higher tier can";
     return skipText(t.on[p] || [], fams);
@@ -3087,8 +3087,22 @@ time[data-ts] { cursor: help; }
     return ranks.fams.filter(function (fam) { return ranks.lead[fam] === a.auth_id; });
   }
 
+  /* Whether a seat ranks for a family's new conversations: its score says so
+     and no pause or reached ceiling saved since holds it. */
+  function isFree(a, fam) {
+    var sc = famScore(a, fam);
+    return !!(sc && sc.eligible) && !opHeld(a, fam);
+  }
+
+  /* Why a seat is not free for a family: its score's reason, or the pause or
+     ceiling saved since the score was read; "" for a free seat. */
+  function reasonNow(a, fam) {
+    var sc = famScore(a, fam);
+    return !sc || isFree(a, fam) ? "" : !sc.eligible ? sc.reason : pauseOf(a) ? "paused" : "at-ceiling";
+  }
+
   function anyEligible(a, fams) {
-    return fams.some(function (fam) { var sc = famScore(a, fam); return !!(sc && sc.eligible); });
+    return fams.some(function (fam) { return isFree(a, fam); });
   }
 
   /* "takes the next new conversation", naming the families where the seat
@@ -3640,10 +3654,10 @@ time[data-ts] { cursor: help; }
   function famVerdict(a, fam, now) {
     var sc = famScore(a, fam);
     if (!sc) return { ok: false, word: "unknown", text: "unknown", lift: "" };
-    if (sc.eligible) return { ok: true, word: "eligible", text: "eligible", lift: "" };
-    var ret = seatReturn(a, fam, true);
-    var word = holdWord(a, sc.reason, fam, null, now).split(" \u00b7 ")[0];
-    var text = holdWord(a, sc.reason, fam, ret && ret.at, now, ret && ret.cause);
+    if (isFree(a, fam)) return { ok: true, word: "eligible", text: "eligible", lift: "" };
+    var reason = reasonNow(a, fam), ret = seatReturn(a, fam, true);
+    var word = holdWord(a, reason, fam, null, now).split(" \u00b7 ")[0];
+    var text = holdWord(a, reason, fam, ret && ret.at, now, ret && ret.cause);
     return { ok: false, word: word, text: text, lift: text.indexOf(word + " · ") === 0 ? text.slice(word.length + 3) : "" };
   }
 
@@ -3667,7 +3681,7 @@ time[data-ts] { cursor: help; }
     fams.forEach(function (fam) {
       var v = famVerdict(a, fam, now);
       if (v.ok) {
-        if (offTier(a, fam, ranks) || opHeld(a, fam)) return;
+        if (offTier(a, fam, ranks)) return;
         var r = ranks.byFam[fam][a.auth_id];
         ranked.push({ ok: true, text: r === undefined ? "#?" : "#" + (r + 1), lead: leads.indexOf(fam) >= 0, fam: fam });
         return;
@@ -3970,7 +3984,7 @@ time[data-ts] { cursor: help; }
      The operator's holds open the seat's menu. The scores read a paused seat
      not read yet as paused, so its "not read yet" follows the pause. */
   function holdChips(a, fam, v, now) {
-    var sc = famScore(a, fam), reason = sc && sc.reason, p = pauseOf(a);
+    var sc = famScore(a, fam), reason = reasonNow(a, fam), p = pauseOf(a);
     var paused = !p ? [] : [{ label: "paused", key: "pause", type: "pause",
       lift: pauseLift(p, now), window: false, seat: true, known: true, pause: true, menu: true, hue: "pause",
       note: "takes no requests; its conversations move on their next one" }];
@@ -4311,7 +4325,7 @@ time[data-ts] { cursor: help; }
      back to it, or not for the families its ceiling holds. */
   function unscoredChance(a, fams) {
     var held = fams.filter(function (fam) { return ceilReached(a, fam); });
-    return !held.length ? "picked only if no other seat can be" : held.length === fams.length ? "held at its ceiling"
+    return !held.length ? "goes after every free seat on its priority tier" : held.length === fams.length ? "held at its ceiling"
       : "held at its ceiling for " + andList(held.map(rankLabel)) + " requests";
   }
 
@@ -4823,7 +4837,7 @@ time[data-ts] { cursor: help; }
     $("tl-cut-key").hidden = !anyCut;
     var stdKey = $("tl-std-key");
     stdKey.hidden = ranks.fams.length < 2;
-    stdKey.textContent = "every request uses the Standard windows, and " + ownWindowText(ranks.fams);
+    stdKey.textContent = SESSION_SHORT + " and " + WEEKLY_SHORT + " count every request, and " + ownWindowText(ranks.fams);
     $("tl-disc-key").hidden = !ranks.fams.some(function (f) { return ranks.lead[f]; });
     $("tl-held-key").hidden = !anyHeld;
     $("tl-ceil-key").hidden = !seats.some(function (a) { return !!ceilOf(a); });
@@ -5277,21 +5291,6 @@ time[data-ts] { cursor: help; }
      and never above the top of the plot. */
   function curveLabelY(cfg, Y, top) {
     return Math.max(top + 1, Y(targetAt(cfg, 1))) - 5;
-  }
-
-  /* The curve as its own formula, in the shape the config names, or a
-     points curve as its points. */
-  function curveText(cfg) {
-    if (cfg.shape === "points" && cfg.points && cfg.points.length) return "points " + cfg.points.join(", ");
-    var land = pct(landingOf(cfg), 0), body = land + " × elapsed";
-    if (cfg.shape === "power") {
-      var gamma = num(cfg.curve_exponent) && cfg.curve_exponent > 0 ? cfg.curve_exponent : 1;
-      body = land + " × elapsed^" + gamma;
-    } else if (cfg.shape === "sigmoid") {
-      var k = num(cfg.steepness) && cfg.steepness > 0 ? cfg.steepness : 8;
-      body = land + " × sigmoid(elapsed, k=" + k + ")";
-    }
-    return cfg.hold_at_full ? "min(" + body + ", 100%)" : body;
   }
 
   /* The weekly all-models window is the budget the plugin paces against and
@@ -6923,9 +6922,9 @@ time[data-ts] { cursor: help; }
   function paceLegend() { return paceLegendEl || (paceLegendEl = $("pace-legend")); }
 
   /* What a chart line's marks mean, for both notes. */
-  var LINES_TEXT = "Dashed lines are estimated from token spend, and hatched sleeves show full or refused stretches. " +
+  var LINES_TEXT = "On a seat's line, dashes are estimated from token spend. Hatched sleeves show full or refused stretches. " +
     "A \u201cnot recorded\u201d climb follows an early reset (\u21bb). \u2912 marks a boost start, and the line glows while it lasts. " +
-    "A pause mark means a seat is held now, and a cross means the host disabled it. Point at any stretch for times and use.";
+    "A pause mark shows a seat held now, and a cross means the host disabled it. Point at a stretch for times and use.";
 
   /* One entry of a note: the term that names the topic, and the definition
      the caller fills. */
@@ -6952,25 +6951,21 @@ time[data-ts] { cursor: help; }
     var boosted = (st.auths || []).some(function (a) { return !!boostOf(a); });
 
     say("how the next pick is chosen", [
-      "New conversations go to the seat with the lowest cost. Cost is the weighted gap in points between a seat's use and its target, so a seat behind its target goes first.",
-      boosted && "A boosted seat goes ahead of the rest until its boost ends.",
-      anySessionOnly(st) && "Seats with no weekly cap on that kind of request go ahead of seats with one, because " + SESSION_SHORT + " is all they have.",
-      fams.length && termShown(wts.scoped_weight) && "{f} requests have their own order because {w} counts in their cost, while other requests ignore it.".replace("{f}", kinds).replace("{w}", caps),
-      tiersOf(routingAuths(st), familiesOf(st)).multi && "This ranking runs only within the serving priority tier."]);
+      "On the serving priority tier, the free seat with the lowest cost goes first. Cost is the weighted gap in points between use and target, so a seat behind its target goes ahead.",
+      boosted && "A boosted seat goes ahead of the rest, for the requests its boost covers, until the boost ends.",
+      anySessionOnly(st) && "After any boosted seat, seats with no weekly cap on that kind of request go ahead of seats with one, because " + SESSION_SHORT + " is all they have.",
+      fams.length && termShown(wts.scoped_weight) && "{f} requests have their own order because {w} counts in their cost, while other requests ignore it.".replace("{f}", kinds).replace("{w}", caps)]);
 
-    say("when a seat is out", [
-      "A seat is out if a window is full (100%, not 99.9%) or Anthropic refused it, you paused it, it hit a ceiling, the host stopped offering it, or it has no recent reading. " +
-      "Paused or at a ceiling, it takes nothing. Conversations stay on a full seat and move off a refused seat if another can take them.",
+    say("when a seat isn't free", [
+      "A seat isn't free if it is full at 100%, refused by Anthropic, paused by you, at its ceiling, stopped by the host, or has no recent reading. " +
+      "A paused seat takes nothing. A ceiling stops only the requests its window counts. Conversations stay on a full seat and leave a refused one if another on its priority tier can take them.",
       fams.length && "A full " + caps + " window stops only " + kinds + " requests."]);
 
     var land = wts.shape === "points" ? curveTop(wts) : landingOf(wts), day = full === null ? "" : (full * PACE_DAYS).toFixed(1);
-    say("the target line", [full !== null && heldAtFull(wts)
-      ? "The target reaches 100% on day " + day + " and stays there until the reset, because quota left at the reset is lost. A seat with quota left close to its reset goes first."
-      : land > 1 + 1e-9
-      ? "The target reaches 100% on day " + day + " and climbs to " + pct(land, 0) + " at the reset, because quota left at the reset is lost. So a seat close to its reset with quota left goes first."
-      : land < 1
-      ? "The target reaches " + pct(land, 0) + " at the reset, keeping " + pct(1 - land, 0) + " back on purpose."
-      : "The target reaches 100% at the reset to spend the window steadily across the week."]);
+    var why = ", because quota left at the reset is lost. That raises the target for a seat near its reset, so it falls further behind and tends to go sooner.";
+    say("the target line", [full === null ? "The target ends at " + pct(land, 0) + " at the reset."
+      : heldAtFull(wts) ? "The target reaches 100% on day " + day + " and stays there" + why
+      : "The target passes 100% on day " + day + " and ends at " + pct(land, 0) + why]);
 
     say("the \u201con course\u201d forecast", ["The \u201con course\u201d note takes a seat's use over the last 24 hours and carries that rate forward to the reset."]);
     say("lines and marks", [LINES_TEXT]);
@@ -8154,7 +8149,7 @@ time[data-ts] { cursor: help; }
       } else {
         lines.push({ t: hits ? "full " + hits + "\u00D7" : "never full" });
       }
-      if (refused >= 60000) lines.push({ t: "refused or full for " + durText(Math.round(refused / 1000)) });
+      if (refused >= 60000) lines.push({ t: "full or refused for " + durText(Math.round(refused / 1000)) });
       return { a: sd.a, figure: (est ? "~" : "") + pct(used, 0), meter: null, lines: lines,
         sum: { used: used, est: est, hits: hits, resets: resets, lost: lost, lostKnown: lostKnown } };
     }
@@ -8384,7 +8379,7 @@ time[data-ts] { cursor: help; }
       if (share < BAL_LOW) fig.setAttribute("data-tone", share < BAL_LOW / 2 ? "critical" : "serious");
       bal.appendChild(h("span", "bal-of", "of " + pct(size, 0) + " used"));
       bal.appendChild(h("span", "bal-left", pct(left, 0) + " left"));
-      if (off) fam.appendChild(h("p", "bal-off", off + (off === 1 ? " seat" : " seats") + " off, refused or full on " + WEEKLY_SHORT));
+      if (off) fam.appendChild(h("p", "bal-off", off + (off === 1 ? " seat" : " seats") + " off, full or refused on " + WEEKLY_SHORT));
       if (!schedule.length) {
         fam.appendChild(h("p", "bal-none", spent > 0.005 ? "no reset ahead on record" : "nothing spent"));
         list.scrollTop = top;
@@ -8424,7 +8419,7 @@ time[data-ts] { cursor: help; }
         if (!out) spent += u;
         var due = future && u > 0 && sd.resets && sd.resets.getTime() > t ? sd.resets.getTime() : null;
         rows.push({ col: sd.col, name: seatLabel(sd.a), on: sd.a.auth_id === on, value: out ? "off" : pct(u, 0),
-          note: out ? "refused or full on " + WEEKLY_SHORT : due ? "↻ " + spanClock(due, now) : "", tone: out ? "critical" : "" });
+          note: out ? "full or refused on " + WEEKLY_SHORT : due ? "↻ " + spanClock(due, now) : "", tone: out ? "critical" : "" });
       });
       var lines = [];
       if (future) {
@@ -8885,7 +8880,7 @@ time[data-ts] { cursor: help; }
         new Date(b.t1 - H_DAY).toLocaleDateString(undefined, { month: "short", day: "numeric" })
       : new Date(b.t0).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
     var lines = [];
-    if (b.none >= 60000) lines.push({ t: "every seat refused or full", alert: durText(Math.round(b.none / 1000)) });
+    if (b.none >= 60000) lines.push({ t: ALL_REFUSED_KEY, alert: durText(Math.round(b.none / 1000)) });
     return {
       seat: "All seats", win: view.label, type: "usage", label: unit, when: when,
       dur: live ? "so far" : b.partial ? "since the first reading" : "",
@@ -8894,7 +8889,7 @@ time[data-ts] { cursor: help; }
       rows: b.seats.filter(function (s) { return s.used > 0 || s.refused >= 60000; }).map(function (s) {
         return {
           col: s.u.col, name: seatLabel(s.u.a),
-          note: s.refused >= 60000 ? "refused or full " + durText(Math.round(s.refused / 1000)) : "", tone: s.refused >= 60000 ? "critical" : "",
+          note: s.refused >= 60000 ? "full or refused " + durText(Math.round(s.refused / 1000)) : "", tone: s.refused >= 60000 ? "critical" : "",
           value: (s.est ? "~" : "") + pct(s.used, 0)
         };
       }),
@@ -9016,7 +9011,7 @@ time[data-ts] { cursor: help; }
     var sessionOnlyHere = (view === STANDARD || fams.indexOf(view) >= 0) &&
       (st.auths || []).some(function (a) {
         var sc = famScore(a, view);
-        return sessionOnly(sc) && sc.eligible && ranks.byFam[view] && ranks.byFam[view][a.auth_id] !== undefined;
+        return sessionOnly(sc) && isFree(a, view) && ranks.byFam[view] && ranks.byFam[view][a.auth_id] !== undefined;
       });
     if (sessionOnlyHere) {
       line("no weekly cap", "= " + termClause(SESSION_SHORT, 1));
@@ -9026,9 +9021,9 @@ time[data-ts] { cursor: help; }
     var anyLead = !!ranks.lead[view];
     var boostedHere = (st.auths || []).some(function (a) {
       var sc = famScore(a, view);
-      return sc && sc.boosted && sc.eligible && ranks.byFam[view] && ranks.byFam[view][a.auth_id] !== undefined;
+      return sc && sc.boosted && isFree(a, view) && ranks.byFam[view] && ranks.byFam[view][a.auth_id] !== undefined;
     });
-    host.appendChild(document.createTextNode(" · " + (!anyLead ? "no seat can take new conversations now"
+    host.appendChild(document.createTextNode(" · " + (!anyLead ? "no seat is free"
       : boostedHere && sessionOnlyHere ? "a boosted seat first, then seats with no weekly cap, then lowest cost"
       : boostedHere ? "a boosted seat first, then lowest cost"
       : sessionOnlyHere ? "seats with no weekly cap first, then lowest cost"
@@ -9066,7 +9061,8 @@ time[data-ts] { cursor: help; }
     else if (!ranks.lead[fam]) {
       head.appendChild(overflowInLog(st)
         ? tipOnly(h("span", "rank-fam-note", OVERFLOW_TEXT), OVERFLOW_TIP)
-        : h("span", "rank-fam-note", "no seat is free, so new conversations go to the one with the fewest, or a full or refused one as a last resort"));
+        : h("span", "rank-fam-note", offeredSeats(seats, fam).length ? "no seat is free, so conversations go first to a seat not full or refused, then to the one with the fewest"
+          : "the host has stopped every seat, so requests go to another credential or fail"));
     }
     block.appendChild(head);
     if (!known) return block;
@@ -9099,7 +9095,7 @@ time[data-ts] { cursor: help; }
     var printing = Object.create(null), byRank = [];
     order.forEach(function (a) {
       var sc = famScore(a, fam);
-      if (!sc || !sc.eligible || !scored(sc) || !num(sc.cost)) return;
+      if (!isFree(a, fam) || !scored(sc) || !num(sc.cost)) return;
       if (ranks.byFam[fam][a.auth_id] === undefined) return;
       var key = printKey(sc);
       (printing[key] = printing[key] || []).push(a);
@@ -9132,7 +9128,7 @@ time[data-ts] { cursor: help; }
     var ul = h("ul", "rank-list");
     var shown = order.reduce(function (n, a) {
       var sc = famScore(a, fam), rank = ranks.byFam[fam][a.auth_id];
-      return sc && sc.eligible && rank !== undefined ? Math.max(n, rank + 1) : n;
+      return isFree(a, fam) && rank !== undefined ? Math.max(n, rank + 1) : n;
     }, 1);
     ul.style.setProperty("--rank-ch", String(1 + String(shown).length));
     var anyBoosted = byRank.some(function (x) { return !!famScore(x, fam).boosted; });
@@ -9148,7 +9144,7 @@ time[data-ts] { cursor: help; }
        so each heading opens where the group changes. */
     var groupOf = function (a) {
       var sc = famScore(a, fam);
-      return !sc || !sc.eligible ? "held-off" : sc.boosted ? "boosted" : sessionOnly(sc) ? "session-only" : "capped";
+      return !isFree(a, fam) ? "held-off" : sc.boosted ? "boosted" : sessionOnly(sc) ? "session-only" : "capped";
     };
     var byGroup = order.some(function (a) {
       var g = !offTier(a, fam, ranks) && groupOf(a);
@@ -9156,8 +9152,8 @@ time[data-ts] { cursor: help; }
     });
     var GROUP_HEAD = {
       boosted: { name: "boosted", tip: "picked first for new conversations until the boost ends" },
-      "session-only": { name: "no weekly cap", tip: "picked before seats with a weekly cap because " + SESSION_SHORT + " is all they have" },
-      capped: { name: "weekly cap", tip: "ordered by lowest cost, so the seat furthest behind its target goes next" },
+      "session-only": { name: "no weekly cap", tip: "after any boosted seat and before the rest, because " + SESSION_SHORT + " is all they have" },
+      capped: { name: "weekly cap", tip: "after any boosted seat or seat with no weekly cap, lowest cost first" },
       "held-off": { name: "held off", tip: "skipped for new conversations, though existing conversations may stay" }
     };
     var lastTier = null, lastGroup = null;
@@ -9184,7 +9180,7 @@ time[data-ts] { cursor: help; }
       lastGroup = group;
       var sc = famScore(a, fam), li = h("li", "rank-row");
       var rank = ranks.byFam[fam][a.auth_id];
-      var elig = !!(sc && sc.eligible);
+      var elig = isFree(a, fam);
       var verdict = famVerdict(a, fam, now);
       var meta = STATE_META[seatState(a, fam)];
       li.setAttribute("data-fk", "rank:" + fam + ":" + a.auth_id);
@@ -9196,7 +9192,7 @@ time[data-ts] { cursor: help; }
         var cr = $("pace-curve").querySelector("svg.pace");
         if (cr) focusSeat(cr, seatOn(cr, document.activeElement));
       });
-      li.appendChild(h("span", "rank-no", elig && !opHeld(a, fam) && rank !== undefined ? "#" + (rank + 1) : ""));
+      li.appendChild(h("span", "rank-no", elig && rank !== undefined ? "#" + (rank + 1) : ""));
       var outside = offTier(a, fam, ranks);
       var mark = seatMark(a);
       /* A seat the host does not offer, or one its ceiling or pause holds,
@@ -9512,10 +9508,12 @@ time[data-ts] { cursor: help; }
     { key: "auth_id", label: "Seat", n: false },
     { key: "bound_at", label: "Bound", n: false },
     { key: "last_seen", label: "Last seen", n: false },
-    { key: "hits", label: "Requests", n: true }
+    { key: "hits", label: "Reuses", n: true }
   ];
 
   function renderBindings(st) {
+    var aff = (st.config || {}).affinity;
+    $("bindings-sub").hidden = !!(aff && aff.enabled === false);
     if (!regionChanged("bindings", [visibleBindings(st), st.bindings_total, state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
     var host = $("bindings");
     /* The table scrolls inside its card; a rebuild puts the reader back where
@@ -13505,7 +13503,7 @@ time[data-ts] { cursor: help; }
     put("live-say", say);
     put("live-read", newest ? relText(newest, now) : "none yet");
     put("live-next", !next ? "\u2014" : next - now < 1000 ? "due now" : "in " + durText(Math.floor((next - now) / 1000)));
-    put("live-how", every ? "Use updates after each reply, and the plugin checks all seats with Anthropic every " + everyText(every) + "." : "Use updates after each reply, and the plugin checks all seats with Anthropic regularly.");
+    put("live-how", every ? "The plugin updates use from replies and checks seats with Anthropic about every " + everyText(every) + "." : "The plugin updates use from replies and checks seats with Anthropic regularly.");
     if (!warnAway && document.activeElement === $("view-warnings")) liveBtn.focus();
     $("view-warnings").hidden = !warnAway;
     put("refresh-toggle", state.paused ? "Resume page" : "Pause page");

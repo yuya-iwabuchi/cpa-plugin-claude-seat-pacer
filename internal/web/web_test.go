@@ -952,7 +952,7 @@ func idStatus() model.Status {
 				{AuthID: seatBID, Reason: model.ReasonSpent},
 			},
 		}},
-		Warnings: []string{"The plugin has not read " + seatBID + " yet. Until it does, new conversations go to it only as a last resort."},
+		Warnings: []string{"The plugin has not read " + seatBID + " yet. Until it does, the seat comes after every free seat on its priority tier."},
 	}
 }
 
@@ -1005,7 +1005,7 @@ func TestCredentialIDsArePublished(t *testing.T) {
 		{"bindings[0].session_key", got.Bindings[0].SessionKey, testID("5f2c0b7d")},
 		{"bindings[1].session_key", got.Bindings[1].SessionKey, testID("a91d33e0")},
 		{"decisions[0].session_key", got.Decisions[0].SessionKey, testID("5f2c0b7d")},
-		{"warnings[0]", got.Warnings[0], "The plugin has not read " + b + " yet. Until it does, new conversations go to it only as a last resort."},
+		{"warnings[0]", got.Warnings[0], "The plugin has not read " + b + " yet. Until it does, the seat comes after every free seat on its priority tier."},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s = %q, want %q", c.where, c.got, c.want)

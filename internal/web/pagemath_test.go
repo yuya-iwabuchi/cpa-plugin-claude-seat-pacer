@@ -246,7 +246,7 @@ func TestPageRanksBreakTiesInPayloadOrder(t *testing.T) {
 function famScore(a) { return a.score; }
 function sessionOnly() { return false; }
 function opHeld(a) { return !!a.held; }
-`+pageFunctions(t, "rankAuths", "firstEligible")+`
+`+pageFunctions(t, "rankAuths", "firstEligible", "isFree")+`
 var tie = { eligible: true, cost: 0.5 };
 var seats = [{ auth_id: "a1", score: tie }, { auth_id: "m5", score: { eligible: true, cost: 0.1 } }, { auth_id: "z9", score: tie }];
 function order() { return rankAuths(seats).map(function (a) { return a.auth_id; }).join(" "); }
@@ -276,14 +276,14 @@ function ceilReached(a) { return !!a.capped; }
 function hostDisabled() { return false; }
 function hostHolds() { return false; }
 `+pageVars(t, `SKIP_CAUSES = [^;]+`)+
-		pageFunctions(t, "servesFamily", "tiersOf", "tierServers", "tierRoleOf", "tierText", "skipCause", "skipText")+`
+		pageFunctions(t, "servesFamily", "tiersOf", "tierServers", "tierRoleOf", "tierText", "isFree", "skipCause", "skipText")+`
 var ok = { eligible: true }, stale = { eligible: false, reason: "stale-snapshot" };
 function heading(p, seats) { return tierText(p, { tier: tiersOf(seats, [STANDARD]) }, [STANDARD]); }
 var a = { priority: 9, score: ok }, b = { priority: 9, score: ok }, top = { priority: 10, score: stale, capped: true };
 var got = [heading(10, [top, a, b]), heading(9, [top, a, b])];
 b.paused = true;
 got.push(heading(9, [top, a, b]));
-var want = "at its ceiling / 2 seats can take new conversations / only one seat can take new conversations";
+var want = "at its ceiling / 2 seats free / 1 seat free";
 console.log(got.join(" / ") === want ? "ok" : got.join(" / ") + ", want " + want);
 `)
 }

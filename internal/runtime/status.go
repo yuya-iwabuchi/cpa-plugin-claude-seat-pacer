@@ -111,9 +111,11 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 		counts = bindings.CountByAuth(now)
 	}
 	snapshots := make(map[string]model.AuthSnapshot)
-	for _, snap := range p.quota.All() {
-		snapshots[snap.AuthID] = snap
-	}
+	paused, ceilings := p.boosts.holdTables(now, func() {
+		for _, snap := range p.quota.All() {
+			snapshots[snap.AuthID] = snap
+		}
+	})
 
 	// One row per credential the host lists, plus any the quota store holds a
 	// reading for, so a credential the host stops listing keeps its row until
@@ -140,7 +142,6 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 	if !scoresOnly {
 		seatLogin = seatLogins(auths, logins, polls, now)
 	}
-	paused, ceilings := p.boosts.holdTables(now)
 	rows := make([]model.AuthStatus, 0, len(ordered))
 	for _, id := range ordered {
 		entry, listed := entries[id]
@@ -373,10 +374,11 @@ const SetAsideKeptBoostsWarning = "boosts file could not be read and was moved a
 
 // Warnings is the operator warning list a status view carries: the plugin
 // being off, each setting Normalize raised to fit another, a failing
-// credential listing, a throttled usage endpoint, and per credential a failing poll, a missing reading, or
-// a host cooldown that outlasts a quota the provider gave back. A credential
-// the host no longer lists, or has disabled, warns about none of these:
-// the poller skips it, so it holds no reading by design.
+// credential listing, a throttled usage endpoint, and per credential a
+// failing poll, a missing reading, or a host cooldown that outlasts a quota
+// the provider gave back. A credential the host no longer lists, or has
+// disabled, warns about none of these: the poller skips it, so it holds no
+// reading by design.
 //
 // Order follows rows, so the same state renders the same list twice.
 func Warnings(enabled bool, configWarnings []string, listErr string, rows []model.AuthStatus, seats map[string]SeatWarningState) []string {
@@ -410,7 +412,7 @@ func Warnings(enabled bool, configWarnings []string, listErr string, rows []mode
 			warnings = append(warnings, fmt.Sprintf("quota poll failing for %s (%s): %s", row.AuthID, seat.PollCategory, seat.PollErr))
 		}
 		if !seat.HasSnapshot {
-			until := "Until it does, new conversations go to it only as a last resort."
+			until := "Until it does, the seat comes after every free seat on its priority tier."
 			if row.Pause != nil {
 				until = "The seat is paused, so it takes no requests until the pause ends."
 			}

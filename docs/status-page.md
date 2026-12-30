@@ -139,7 +139,8 @@ reset time still opens the reset dialog.
   end, after how long it has held ("on for 2d"), and "until you log in"
   where a sign-in is due ("until you log in and end the pause" on a paused
   seat). Amber, with "not read yet" or the age of the reading it is stuck on,
-  then "picked only if no other seat can be", when the plugin cannot score it;
+  then "goes after every free seat on its priority tier", when the plugin cannot
+  score it;
   "held at its ceiling" replaces that when a window of that reading
   stands at the seat's ceiling, since the scheduler then leaves the seat
   out, and "held at its ceiling for Fable requests", naming the families,
@@ -166,8 +167,10 @@ the provider, full, at their ceiling, or not scored. A full or refused tier
 shows as skipped at once, though the plugin still tries it until CLIProxyAPI
 stops offering its seats.
 
-The serving tier's heading says how many of its seats can take new
-conversations.
+The serving tier's heading counts its free seats: those that aren't full,
+refused, paused, at their ceiling or stopped by the host, and have a recent
+reading. When none is free, a conversation still goes to one of them as a
+fallback, unless you hold them all.
 
 A seat the host has disabled ("host disabled"), or holds in a cooldown that
 covers every model ("held by host", with the time it comes back), ranks below
@@ -428,7 +431,7 @@ scroll with Ctrl or ⌘ held, to zoom. **Back to now** returns.
 
 - **Stacked**, the default, piles the seats' use into the pool's total
   against what the pool holds: one full window per seat able to spend it. It
-  strikes through each seat's refused or full stretches, and runs past now to
+  strikes through each seat's full or refused stretches, and runs past now to
   show what comes back at each reset if no more is used.
 - **Lines** draws each seat's use, with refusals sleeved and boosts marked as
   on Current window, and its side list totals the pool's use in seats' worth
@@ -436,13 +439,13 @@ scroll with Ctrl or ⌘ held, to zoom. **Back to now** returns.
 
 <img src="over-time-lines.png" width="900" alt="The same chart in its Lines form: each seat's use of 7d Standard against its target over two weeks, with day brackets above and a side list giving the pool's total use, what it renewed and its seats' worth a week, then each seat's total.">
 
-Both shade the stretches in which every seat was refused or full at once, and
+Both shade the stretches in which every seat was full or refused at once, and
 mark each reset with ↻. On a weekly window, brackets over the plot give the
 pool's use per local day, or per week from Monday once days are too narrow;
 each bracket's tooltip sets that against what the pool renews and splits it
 by seat. With every seat on the same plan, these figures show whether the
 pool has enough seats, though use understates demand while every seat is
-refused or full.
+full or refused.
 
 Each section drops its `5h Standard` view while a seat it draws has a latest
 usage read reporting no 5-hour window and none of them has one. Over time
@@ -454,14 +457,15 @@ under the list.
 ## Bindings and the routing log
 
 **Bindings** lists the conversations bound to each seat: session, provider,
-model, seat, when it was bound, when it was last seen and how many requests it
-has made there, its subagents' included, sortable by any column. It shows up
-to 200 rows, drawn from the 500 conversations seen last, and names the full
-count.
+model, seat, when it was bound, when it was last seen and how many requests
+have found it there since the first, its subagents' included (Reuses),
+sortable by any column. It shows up to 200 rows, drawn from the 500
+conversations seen last, and names the full count.
 
 **Routing log** lists the recent decisions, newest first: **new pick**, **kept
 seat**, **moved** and **declined**. Each new pick and each move opens to show
-every seat's cost at that moment.
+the costs it compared, for the seats on the serving tier and any held one
+above it.
 
 ## Warnings and logins
 

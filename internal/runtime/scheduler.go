@@ -292,17 +292,21 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 	if !slices.ContainsFunc(offered, in.governs) {
 		return decline("no candidates for " + in.provider)
 	}
-	in.paused, in.ceilings = p.boosts.holdTables(now)
 	in.snaps = make(map[string]model.AuthSnapshot, len(offered))
-	for _, c := range offered {
-		if snap, ok := p.quota.Get(c.ID); ok && in.governs(c) {
-			in.snaps[c.ID] = snap
+	in.paused, in.ceilings = p.boosts.holdTables(now, func() {
+		for _, c := range offered {
+			if !in.governs(c) {
+				continue
+			}
+			if snap, ok := p.quota.Get(c.ID); ok {
+				in.snaps[c.ID] = snap
+			}
 		}
-	}
+	})
 	var serving int
 	serving, in.candidates = in.servingTier(offered)
-	if serving != math.MinInt && len(in.heldCandidates()) == len(in.candidates) {
-		return decline("another provider holds the highest priority tier")
+	if serving != math.MinInt && !slices.ContainsFunc(in.candidates, func(id string) bool { return !in.held(id) }) {
+		return decline("the host's top priority tier with a free credential belongs to another provider")
 	}
 	usable := slices.ContainsFunc(in.candidates, func(id string) bool {
 		snap, ok := in.snaps[id]
@@ -351,7 +355,7 @@ func (p *Plugin) pickByAffinity(in pickInput) (SchedulerPickResponse, bool) {
 		case bound.AuthID == in.retryOf:
 			note = "its seat failed this request"
 		case slices.ContainsFunc(in.req.Candidates, func(c SchedulerAuthCandidate) bool { return c.ID == bound.AuthID }):
-			note = "a seat in a higher priority tier is free again"
+			note = "a higher priority tier is serving again"
 		}
 		return p.pickCold(in, bound.AuthID, note), true
 	}
@@ -374,9 +378,9 @@ func (p *Plugin) pickByAffinity(in pickInput) (SchedulerPickResponse, bool) {
 	// exists.
 	if blockedFor(in.snaps[bound.AuthID], in.req.Model) {
 		if !in.hasAlternativeHome(bound.AuthID) {
-			note := "binding kept; no other seat can take this model"
+			note := "refused, but no other seat on its priority tier can take this model"
 			if len(in.candidates) == 1 {
-				note = "binding kept; it is the only seat offered on its priority tier"
+				note = "refused, but the host offered no other seat on its priority tier"
 			}
 			return p.decide(in, model.Decision{
 				ChosenAuthID: bound.AuthID,
@@ -451,14 +455,14 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 			note = joinNotes(note, p.boostNote(best.AuthID, in.now))
 		}
 	} else {
-		if in.identity.Key == "" {
-			return p.declineWithScores(in, joinNotes(note, "no seat could be ranked, and the request names no conversation to keep on a seat"))
-		}
 		chosen = in.leastBound(p.bindingStore().CountByAuth(in.now))
 		if chosen == "" {
 			return p.declineWithScores(in, joinNotes(note, "every seat the host offered is paused or at its ceiling"))
 		}
-		note = joinNotes(note, "every seat was out, so the seat with fewest conversations took it")
+		if in.identity.Key == "" {
+			return p.declineWithScores(in, joinNotes(note, "no seat was free, and without a conversation id the plugin picks no fallback"))
+		}
+		note = joinNotes(note, "no seat on the serving priority tier was free, so the plugin picked a fallback")
 	}
 	note = joinNotes(note, in.heldNote(in.heldCandidates()))
 

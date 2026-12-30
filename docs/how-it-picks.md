@@ -268,8 +268,8 @@ it keeps its own seat like any conversation, even after its parent moves.
 - moves once its seat is paused or reaches its ceiling, whatever that costs;
 - moves when a request on its seat fails, a refusal included, and the host
   retries it on another seat, since the retry no longer offers the failed one;
-- otherwise moves after a refusal for its model only when another seat can
-  take that model;
+- otherwise moves after a refusal for its model only when another seat on its
+  priority tier can take that model;
 - loses its binding once neither it nor, with `affinity.subagents` on, its
   subagents on the same model have sent a request for `affinity.ttl` (an hour
   by default).
