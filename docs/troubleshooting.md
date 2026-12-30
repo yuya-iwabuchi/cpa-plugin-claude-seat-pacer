@@ -54,9 +54,10 @@ the bounds.
 
 **The routing log stays empty under live traffic.** The plugin is never asked
 to pick. Either the host runs in home mode, which skips scheduler plugins
-entirely, or another scheduler plugin comes first and takes the requests: the
-host asks them by plugin priority, then id. Nothing the plugin receives says
-which, so the page cannot warn about it.
+entirely, or another scheduler plugin comes first, by plugin priority, then
+id. Before CLIProxyAPI 8.1.1 the host asks only that one; newer hosts ask the
+next when it passes. Nothing the plugin receives says which, so the page
+cannot warn about it.
 
 **Every new conversation lands on one seat.** Check the
 [serving tier](status-page.md#priority-tiers) first. That seat may be alone on

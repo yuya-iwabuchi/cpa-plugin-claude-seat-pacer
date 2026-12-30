@@ -273,6 +273,12 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 		{"ceiling reached on a full window",
 			fmt.Sprintf(`{score: {reason: "spent"}, ceiling: {levels: {seven_day: {level: 0.95}}}, snapshot: {windows: [%s]}}`, weekFull),
 			"held|takes no requests|reset"},
+		{"pause saved since the score was read",
+			fmt.Sprintf(`{score: {eligible: true}, pause: {span: "4h", until: %q}, snapshot: {windows: [%s]}}`, at(4*time.Hour), session),
+			"pause|takes no requests|lift"},
+		{"ceiling saved since the score was read",
+			fmt.Sprintf(`{score: {eligible: true}, ceiling: {levels: {five_hour: {level: 0.9}}}, snapshot: {windows: [%s]}}`, session),
+			"ceiling|takes no requests|lift"},
 		{"expired login under a pause",
 			fmt.Sprintf(`{score: {reason: "not-a-candidate"}, login: {state: "expired"}, pause: {span: "1h", until: %q}, snapshot: {windows: []}}`, at(time.Hour)),
 			"host|takes no new conversations|until you log in"},
@@ -287,7 +293,7 @@ func TestPageDownNoteNamesTheLongestHold(t *testing.T) {
 		"function sortedWindows(list) { return (list || []).slice(); }\n" +
 		"var STAMP_MODES = { lift: function () { return \"lift\"; }, reset: function () { return \"reset\"; }, back: function () { return \"back\"; } };\n" +
 		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
-			"pauseOf", "opHeld", "opHoldEnd", "famScore", "hostDisabled", "anyEligible", "isFree", "loginOf", "loginIs", "holdsBack",
+			"pauseOf", "opHeld", "opHoldEnd", "famScore", "hostDisabled", "anyEligible", "isFree", "reasonNow", "loginOf", "loginIs", "holdsBack",
 			"ceilHolds", "holdingWindows", "holdEndsAt", "seatReturn", "seatDown", "downText", "downEnd", "pauseAge", "durText") +
 		"\nconsole.log(JSON.stringify([" + strings.Join(seats, ",\n") + "].map(function (a) {\n" +
 		"  var d = seatDown(a, { fams: [STANDARD] }), t = downText(d, NOW);\n" +
@@ -399,7 +405,7 @@ func TestPageWarnsWhenNoOtherSeatIsFree(t *testing.T) {
 		"function sortedWindows(list) { return (list || []).slice(); }\n" +
 		"function routingAuths(st) { return st.auths; }\n" +
 		pageFunctions(t, "parseT", "ceilKey", "ceilOf", "ceilingFor", "windowRolled", "atCeiling", "appliesTo", "ceilReached",
-			"pauseOf", "opHeld", "famScore", "scopedFamilies", "familiesOf", "rankLabel", "andList",
+			"pauseOf", "opHeld", "famScore", "scopedFamilies", "rankedFamilies", "boostOf", "familiesOf", "rankLabel", "andList",
 			"hostHolds", "holdsBack", "holdingWindows", "loginOf", "loginIs", "loneNote") +
 		"\nconsole.log(JSON.stringify([" + strings.Join(rows, ",\n") + "].map(function (c) {\n" +
 		"  var seat = function (id, over) {\n" +

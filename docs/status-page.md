@@ -457,10 +457,9 @@ under the list.
 ## Bindings and the routing log
 
 **Bindings** lists the conversations bound to each seat: session, provider,
-model, seat, when it was bound, when it was last seen and how many requests
-have found it there since the first, its subagents' included (Reuses),
-sortable by any column. It shows up to 200 rows, drawn from the 500
-conversations seen last, and names the full count.
+model, seat, when it was bound, when it was last seen and how many times its
+binding has been looked up (Hits), sortable by any column. It shows up to 200
+rows, drawn from the 500 conversations seen last, and names the full count.
 
 **Routing log** lists the recent decisions, newest first: **new pick**, **kept
 seat**, **moved** and **declined**. Each new pick and each move opens to show

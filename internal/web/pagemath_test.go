@@ -287,3 +287,34 @@ var want = "at its ceiling / 2 seats free / 1 seat free";
 console.log(got.join(" / ") === want ? "ok" : got.join(" / ") + ", want " + want);
 `)
 }
+
+// TestPageKeysReadTheSeatsTheyDescribe covers three texts that hold only for
+// some pools: the key naming which window counts which request, the families a
+// ranking is fetched for, and whether conversations keep their seat.
+func TestPageKeysReadTheSeatsTheyDescribe(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var STANDARD = "";
+function sortedWindows(l) { return l || []; }
+function windowShort(w) { return w.kind === "five_hour" ? "5h Standard" : "7d Standard"; }
+function capShort(f) { return "7d " + f; }
+function rankLabel(f) { return f || "Standard"; }
+function hostDisabled() { return false; }
+function byName() { return 0; }
+function boostOf(a) { return a.boost; }
+`+pageFunctions(t, "andList", "windowKeyText", "keepsSeats", "routingAuths", "scopedFamilies", "rankedFamilies", "familiesOf")+`
+function seat(kinds, boost) {
+  return { boost: boost, snapshot: { windows: kinds.map(function (k) { return k === "Fable" ? { kind: "weekly_scoped", scope: k } : { kind: k }; }) } };
+}
+var all = seat(["five_hour", "seven_day", "Fable"]), noFive = seat(["seven_day", "Fable"]), plain = seat(["five_hour", "seven_day"]);
+var boosted = seat(["seven_day"], { family: "Fable" });
+var got = [windowKeyText([all]), windowKeyText([noFive]), windowKeyText([plain]) || "none", familiesOf({ auths: [boosted] }).length, familiesOf({ auths: [plain] }).length,
+  keepsSeats({ config: { affinity: { enabled: false } } }), keepsSeats({ config: { affinity: { enabled: true } } })].join(" / ");
+var want = "5h Standard and 7d Standard count every request, and 7d Fable counts Fable requests too / " +
+  "7d Standard counts every request, and 7d Fable counts Fable requests too / none / 2 / 1 / false / true";
+console.log(got === want ? "ok" : got + ", want " + want);
+`)
+}

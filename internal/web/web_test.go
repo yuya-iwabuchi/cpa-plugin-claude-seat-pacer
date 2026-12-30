@@ -255,13 +255,14 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode: %v\nbody: %s", err, rec.Body.String())
 	}
-	// This route serves the pace curve and the poll cadence for the whole
-	// config, and hashes credential ids and conversation keys; everything else
+	// This route serves the pace curve, the poll cadence and the affinity
+	// switch for the whole config, and hashes credential ids and conversation keys; everything else
 	// travels unchanged.
 	expect := want
 	expect.Config = model.Config{
-		Pace:  want.Config.Pace,
-		Quota: model.QuotaConfig{PollInterval: want.Config.Quota.PollInterval},
+		Pace:     want.Config.Pace,
+		Quota:    model.QuotaConfig{PollInterval: want.Config.Quota.PollInterval},
+		Affinity: model.AffinityConfig{Enabled: want.Config.Affinity.Enabled},
 	}
 	expect.Auths = []model.AuthStatus{want.Auths[0]}
 	expect.Auths[0].AuthID = testID("auth-a")
@@ -748,6 +749,7 @@ func TestConfigIsReducedToThePaceCurve(t *testing.T) {
 	st := richStatus()
 	st.Config.Quota.UsageURL = "https://usage.internal.example/api/oauth/usage"
 	st.Config.Quota.PollInterval = 2 * time.Minute
+	st.Config.Affinity = model.AffinityConfig{Enabled: true, MaxSessions: 7}
 
 	rec := get(t, testHandler(&stubSource{status: st}), "/api/status")
 	var got model.Status
@@ -758,11 +760,12 @@ func TestConfigIsReducedToThePaceCurve(t *testing.T) {
 		t.Errorf("pace = %+v, want %+v", got.Config.Pace, st.Config.Pace)
 	}
 	want := model.Config{
-		Pace:  st.Config.Pace,
-		Quota: model.QuotaConfig{PollInterval: st.Config.Quota.PollInterval},
+		Pace:     st.Config.Pace,
+		Quota:    model.QuotaConfig{PollInterval: st.Config.Quota.PollInterval},
+		Affinity: model.AffinityConfig{Enabled: true},
 	}
 	if !reflect.DeepEqual(got.Config, want) {
-		t.Errorf("the route serves config beyond the pace curve and poll cadence: %+v", got.Config)
+		t.Errorf("the route serves config beyond the pace curve, the poll cadence and the affinity switch: %+v", got.Config)
 	}
 	if strings.Contains(rec.Body.String(), "usage.internal.example") {
 		t.Errorf("the configured usage endpoint reached the body: %s", rec.Body.String())

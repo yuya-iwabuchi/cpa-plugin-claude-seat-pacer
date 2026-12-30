@@ -2258,13 +2258,23 @@ time[data-ts] { cursor: help; }
     return names.length < 3 ? names.join(" and ") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
   }
 
-  /* The families' own weekly windows, as the key under the Seats chart adds
-     them to the Standard ones. */
-  function ownWindowText(fams) {
-    return andList(fams.filter(function (f) { return f !== STANDARD; }).map(function (f) {
-      return capShort(f) + " counts " + rankLabel(f) + " requests too";
-    }));
+  /* Which windows count which requests, for the windows these seats report;
+     "" where none is a family's own. */
+  function windowKeyText(seats) {
+    var std = [], own = [];
+    seats.forEach(function (a) {
+      sortedWindows((a.snapshot || {}).windows).forEach(function (w) {
+        var into = w.kind === "weekly_scoped" ? own : std, name = w.kind === "weekly_scoped" ? w.scope : windowShort(w);
+        if (name && into.indexOf(name) < 0) into.push(name);
+      });
+    });
+    if (!own.length) return "";
+    return (std.length ? andList(std.sort()) + (std.length > 1 ? " count" : " counts") + " every request, and " : "") +
+      andList(own.sort().map(function (f) { return capShort(f) + " counts " + rankLabel(f) + " requests" + (std.length ? " too" : ""); }));
   }
+
+  /* Whether conversations keep their seat (affinity.enabled). */
+  function keepsSeats(st) { return ((st.config || {}).affinity || {}).enabled !== false; }
 
   /* Whom a window gates and the provider's own name for it. The Standard
      windows gate every request; a family's window gates that family's
@@ -2358,9 +2368,19 @@ time[data-ts] { cursor: help; }
     return (fam !== STANDARD && byFam && byFam[fam]) || (st && st.config && st.config.pace) || {};
   }
 
-  /* Standard plus every family cap the seats report: the request kinds a
-     ranking can differ by. */
-  function familiesOf(st) { return [STANDARD].concat(scopedFamilies(st || {})); }
+  /* The families whose requests can rank the seats another way than Standard:
+     each with a weekly window some seat reports, and each a live boost is for. */
+  function rankedFamilies(st) {
+    var fams = scopedFamilies(st);
+    routingAuths(st).forEach(function (a) {
+      var b = boostOf(a);
+      if (b && b.family && fams.indexOf(b.family) < 0) fams.push(b.family);
+    });
+    return fams.sort();
+  }
+
+  /* Standard plus every family a ranking can differ by. */
+  function familiesOf(st) { return [STANDARD].concat(rankedFamilies(st || {})); }
 
   /* Whether every family's value for a seat is one value, so a pair
      collapses to it. */
@@ -4305,7 +4325,7 @@ time[data-ts] { cursor: help; }
      requests at all. */
   function seatDown(a, ranks) {
     if (hostDisabled(a) || anyEligible(a, ranks.fams)) return null;
-    var sc = famScore(a, STANDARD), reason = sc && sc.reason, snap = a.snapshot || {};
+    var reason = reasonNow(a, STANDARD), snap = a.snapshot || {};
     if (reason === "at-ceiling" && !ceilReached(a, STANDARD) && !holdingWindows(a, STANDARD).length) return null;
     var p = pauseOf(a);
     if (reason === "paused" && !p && !holdingWindows(a, STANDARD).length) return null;
@@ -4836,8 +4856,8 @@ time[data-ts] { cursor: help; }
 
     $("tl-cut-key").hidden = !anyCut;
     var stdKey = $("tl-std-key");
-    stdKey.hidden = ranks.fams.length < 2;
-    stdKey.textContent = SESSION_SHORT + " and " + WEEKLY_SHORT + " count every request, and " + ownWindowText(ranks.fams);
+    stdKey.textContent = windowKeyText(seats);
+    stdKey.hidden = !stdKey.textContent;
     $("tl-disc-key").hidden = !ranks.fams.some(function (f) { return ranks.lead[f]; });
     $("tl-held-key").hidden = !anyHeld;
     $("tl-ceil-key").hidden = !seats.some(function (a) { return !!ceilOf(a); });
@@ -6958,14 +6978,15 @@ time[data-ts] { cursor: help; }
 
     say("when a seat isn't free", [
       "A seat isn't free if it is full at 100%, refused by Anthropic, paused by you, at its ceiling, stopped by the host, or has no recent reading. " +
-      "A paused seat takes nothing. A ceiling stops only the requests its window counts. Conversations stay on a full seat and leave a refused one if another on its priority tier can take them.",
+      "A paused seat takes nothing. A ceiling stops only the requests its window counts. " +
+      (keepsSeats(st) ? " Conversations stay on a full seat and leave a refused one if another on its priority tier can take them." : ""),
       fams.length && "A full " + caps + " window stops only " + kinds + " requests."]);
 
     var land = wts.shape === "points" ? curveTop(wts) : landingOf(wts), day = full === null ? "" : (full * PACE_DAYS).toFixed(1);
     var why = ", because quota left at the reset is lost. That raises the target for a seat near its reset, so it falls further behind and tends to go sooner.";
     say("the target line", [full === null ? "The target ends at " + pct(land, 0) + " at the reset."
-      : heldAtFull(wts) ? "The target reaches 100% on day " + day + " and stays there" + why
-      : "The target passes 100% on day " + day + " and ends at " + pct(land, 0) + why]);
+      : heldAtFull(wts) ? "The target reaches 100% on day " + day + " and stays there, because quota left at the reset is lost."
+      : "The target reaches 100% on day " + day + " and ends at " + pct(land, 0) + why]);
 
     say("the \u201con course\u201d forecast", ["The \u201con course\u201d note takes a seat's use over the last 24 hours and carries that rate forward to the reset."]);
     say("lines and marks", [LINES_TEXT]);
@@ -9061,7 +9082,7 @@ time[data-ts] { cursor: help; }
     else if (!ranks.lead[fam]) {
       head.appendChild(overflowInLog(st)
         ? tipOnly(h("span", "rank-fam-note", OVERFLOW_TEXT), OVERFLOW_TIP)
-        : h("span", "rank-fam-note", offeredSeats(seats, fam).length ? "no seat is free, so conversations go first to a seat not full or refused, then to the one with the fewest"
+        : h("span", "rank-fam-note", offeredSeats(routingAuths(st), fam).length ? "no seat is free, so conversations go first to a seat not full or refused, then to the one with the fewest"
           : "the host has stopped every seat, so requests go to another credential or fail"));
     }
     block.appendChild(head);
@@ -9508,12 +9529,11 @@ time[data-ts] { cursor: help; }
     { key: "auth_id", label: "Seat", n: false },
     { key: "bound_at", label: "Bound", n: false },
     { key: "last_seen", label: "Last seen", n: false },
-    { key: "hits", label: "Reuses", n: true }
+    { key: "hits", label: "Hits", n: true }
   ];
 
   function renderBindings(st) {
-    var aff = (st.config || {}).affinity;
-    $("bindings-sub").hidden = !!(aff && aff.enabled === false);
+    $("bindings-sub").hidden = !keepsSeats(st);
     if (!regionChanged("bindings", [visibleBindings(st), st.bindings_total, state.sort, seatMarks(st), visibleBindings(st).map(function (b) { return bindMoves(st, b); })])) return;
     var host = $("bindings");
     /* The table scrolls inside its card; a rebuild puts the reader back where
@@ -9752,10 +9772,10 @@ time[data-ts] { cursor: help; }
      where it names no instant, as for a pause with no end. noPause leaves the
      pause out. */
   function seatReturn(a, fam, noPause) {
-    var sc = famScore(a, fam);
-    if (!sc || !CANNOT_SERVE[sc.reason] || loginIs(a, "expired")) return null;
+    var reason = reasonNow(a, fam);
+    if (!CANNOT_SERVE[reason] || loginIs(a, "expired")) return null;
     var last = null, cause = "", unknown = false;
-    if (sc.reason === "not-a-candidate") {
+    if (reason === "not-a-candidate") {
       last = parseT(a.host_held_until);
       cause = "host";
       if (!last) return null;
@@ -10991,8 +11011,7 @@ time[data-ts] { cursor: help; }
     (u.preview.auths || []).forEach(function (a) { byId[a.auth_id] = a; });
     var now = ranks.byFam[STANDARD] || {};
     var pool = stableAuths(st.auths).filter(function (a) {
-      var sc = famScore(a, STANDARD);
-      return sc && sc.eligible && now[a.auth_id] !== undefined && byId[a.auth_id];
+      return isFree(a, STANDARD) && now[a.auth_id] !== undefined && byId[a.auth_id];
     });
     var drafted = rankAuths(pool.map(function (a) { return byId[a.auth_id]; }), STANDARD);
     if (!drafted.length) { box.appendChild(h("p", "tune-pending", "No seat is eligible for Standard.")); return; }
@@ -13880,7 +13899,7 @@ time[data-ts] { cursor: help; }
        route then leaves out. A family the last payload did not name (the
        first load, or a cap that just appeared) is fetched on its own once
        this answer lands. */
-    var fams = scopedFamilies(prior || {}), reps = Object.create(null), query = "";
+    var fams = rankedFamilies(prior || {}), reps = Object.create(null), query = "";
     fams.forEach(function (fam) {
       var m = representativeModel(fam, prior, fams);
       reps[m] = fam;
@@ -13910,7 +13929,7 @@ time[data-ts] { cursor: help; }
 
         var have = Object.create(null);
         others.forEach(function (o) { have[o.fam] = true; });
-        var late = scopedFamilies(data).filter(function (fam) { return !have[fam]; });
+        var late = rankedFamilies(data).filter(function (fam) { return !have[fam]; });
         /* The page renders once, with every family, rather than first
            without the late ones. */
         if (!late.length) { commit(data, others); return; }

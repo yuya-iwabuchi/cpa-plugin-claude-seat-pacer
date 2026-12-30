@@ -111,7 +111,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 		counts = bindings.CountByAuth(now)
 	}
 	snapshots := make(map[string]model.AuthSnapshot)
-	paused, ceilings := p.boosts.holdTables(now, func() {
+	paused, ceilings := p.boosts.holdTables(now, func(map[string]model.Ceiling) {
 		for _, snap := range p.quota.All() {
 			snapshots[snap.AuthID] = snap
 		}

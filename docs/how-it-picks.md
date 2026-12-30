@@ -296,4 +296,5 @@ A conversation still gets one stable seat: first one Anthropic has neither
 refused nor reported full, then the one with the fewest live conversations,
 never one paused or at its ceiling. A request with no conversation id and no
 eligible seat is declined, and the host routes it as it would without the
-plugin, leaving out the seats paused or at their ceiling.
+plugin, leaving out the seats paused or at their ceiling on CLIProxyAPI 8.0.71
+and newer.

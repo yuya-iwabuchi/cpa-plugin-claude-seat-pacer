@@ -201,8 +201,8 @@ func TestTheNextTierDownTakesOver(t *testing.T) {
 
 // A seat over its ceiling is paused, reads under it, reads over it again and
 // has its pause ended. It is held at every instant, so no pick finds it free
-// and no status view shows it so. A pause that gives way to a ceiling and back
-// is held the same way.
+// and every decline names it. A pause that gives way to a ceiling and back is
+// held the same way.
 func TestTheHoldsAreReadAtOneInstant(t *testing.T) {
 	over := seatB(t)
 	over.AuthID = "seat-top"
@@ -231,7 +231,7 @@ func TestTheHoldsAreReadAtOneInstant(t *testing.T) {
 			tp := tierPlugin(t)
 			tp.pause(t, "seat-top")
 			tp.ceilWindow(t, "seat-top", "seven_day", 0.5)
-			paused, ceilings := tp.boosts.holdTables(testNow, func() {})
+			paused, ceilings := tp.boosts.holdTables(testNow, func(map[string]model.Ceiling) {})
 			cycle := steps(tp, paused["seat-top"], ceilings["seat-top"])
 			var stop atomic.Bool
 			done := make(chan struct{})
@@ -244,21 +244,50 @@ func TestTheHoldsAreReadAtOneInstant(t *testing.T) {
 				}
 			}()
 			defer func() { stop.Store(true); <-done }()
-			req := tierRequest("")
-			for i := range 20000 {
-				if resp := tp.Plugin.pick(req); resp.AuthID == "seat-top" {
+			free := tierRequest("")
+			// seat-top sits below a free seat, so its hold shows in the
+			// exclusions a decline names.
+			below := tierRequest("")
+			below.Candidates = append(below.Candidates, SchedulerAuthCandidate{ID: "other", Provider: "gemini", Priority: 11})
+			for range 10000 {
+				if resp := tp.Plugin.pick(free); resp.AuthID == "seat-top" {
 					t.Fatal("a pick chose a held seat")
 				}
-				if i%20 != 0 {
-					continue
-				}
-				for _, a := range tp.Scores(testNow, fableModel).Auths {
-					if a.AuthID == "seat-top" && a.Score.Eligible {
-						t.Fatal("the status view shows a held seat eligible")
-					}
+				if resp := tp.Plugin.pick(below); !slices.Contains(resp.ExcludeCandidates, "seat-top") {
+					t.Fatalf("a decline left out a held seat: %+v", resp)
 				}
 			}
 		})
+	}
+}
+
+// The status view reads usage once it has the holds' lock: a view that began
+// while the seat was paused at 3%, and gets the lock after the seat went over
+// its ceiling and the pause ended, shows the seat held.
+func TestTheStatusViewReadsUsageWithTheHolds(t *testing.T) {
+	tp := tierPlugin(t)
+	tp.pause(t, "seat-top")
+	tp.ceilWindow(t, "seat-top", "seven_day", 0.5)
+	over, _ := tp.quota.Get("seat-top")
+	under := over
+	under.Windows = slices.Clone(over.Windows)
+	under.Windows[1].Utilization = 0.03
+	tp.quota.Put(under)
+	if snap, _ := tp.quota.Get("seat-top"); snap.Windows[1].Utilization != 0.03 {
+		t.Fatalf("reading = %+v, want the one under the ceiling", snap)
+	}
+
+	view := make(chan model.Status, 1)
+	tp.held(func(s *boostStore) {
+		go func() { view <- tp.Scores(testNow, fableModel) }()
+		time.Sleep(50 * time.Millisecond)
+		tp.quota.Put(over)
+		delete(s.pauses, "seat-top")
+	})
+	for _, a := range (<-view).Auths {
+		if a.AuthID == "seat-top" && a.Score.Eligible {
+			t.Errorf("score = %+v, want the seat at its ceiling", a.Score)
+		}
 	}
 }
 

@@ -174,7 +174,6 @@ func (p *Plugin) heldBeyond(in pickInput) []string {
 		offered[id] = true
 	}
 	offered[in.retryOf] = true
-	family := model.FamilyOf(in.req.Model)
 	ids := make(map[string]struct{}, len(in.ceilings)+len(in.paused))
 	for id := range in.ceilings {
 		ids[id] = struct{}{}
@@ -191,7 +190,7 @@ func (p *Plugin) heldBeyond(in pickInput) []string {
 			out = append(out, id)
 			continue
 		}
-		if snap, ok := p.quota.Get(id); ok && in.ceilings[id].Reached(snap.Windows, family, in.now) {
+		if in.capped(id) {
 			out = append(out, id)
 		}
 	}
@@ -293,13 +292,21 @@ func (p *Plugin) pick(req SchedulerPickRequest) SchedulerPickResponse {
 		return decline("no candidates for " + in.provider)
 	}
 	in.snaps = make(map[string]model.AuthSnapshot, len(offered))
-	in.paused, in.ceilings = p.boosts.holdTables(now, func() {
-		for _, c := range offered {
-			if !in.governs(c) {
-				continue
+	in.paused, in.ceilings = p.boosts.holdTables(now, func(ceilings map[string]model.Ceiling) {
+		read := func(id string) {
+			if snap, ok := p.quota.Get(id); ok {
+				in.snaps[id] = snap
 			}
-			if snap, ok := p.quota.Get(c.ID); ok {
-				in.snaps[c.ID] = snap
+		}
+		for _, c := range offered {
+			if in.governs(c) {
+				read(c.ID)
+			}
+		}
+		// heldBeyond holds the seats outside the offer to their ceilings.
+		for id := range ceilings {
+			if _, ok := in.snaps[id]; !ok {
+				read(id)
 			}
 		}
 	})
@@ -455,14 +462,14 @@ func (p *Plugin) pickCold(in pickInput, previous, note string) SchedulerPickResp
 			note = joinNotes(note, p.boostNote(best.AuthID, in.now))
 		}
 	} else {
-		chosen = in.leastBound(p.bindingStore().CountByAuth(in.now))
-		if chosen == "" {
+		if len(in.heldCandidates()) == len(in.candidates) {
 			return p.declineWithScores(in, joinNotes(note, "every seat the host offered is paused or at its ceiling"))
 		}
 		if in.identity.Key == "" {
-			return p.declineWithScores(in, joinNotes(note, "no seat was free, and without a conversation id the plugin picks no fallback"))
+			return p.declineWithScores(in, joinNotes(note, "no seat it could pick was free, and without a conversation id the plugin picks no fallback"))
 		}
-		note = joinNotes(note, "no seat on the serving priority tier was free, so the plugin picked a fallback")
+		chosen = in.leastBound(p.bindingStore().CountByAuth(in.now))
+		note = joinNotes(note, "no seat it could pick was free, so the plugin picked a fallback")
 	}
 	note = joinNotes(note, in.heldNote(in.heldCandidates()))
 

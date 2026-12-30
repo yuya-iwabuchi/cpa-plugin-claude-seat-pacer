@@ -321,7 +321,9 @@ and unit-testable without the host.
   `rankAuths` and `firstEligible`, with `seatOrderByID` defined and
   `famScore`, `sessionOnly` and `opHeld` stubbed. `TestPageTierHeadings` lifts
   `tierText` and the functions it calls, with `SKIP_CAUSES`, and stubs the
-  score and hold lookups. `TestPageFocusFollowsAFoldedChip` lifts
+  score and hold lookups. `TestPageKeysReadTheSeatsTheyDescribe` lifts
+  `windowKeyText`, `keepsSeats` and `familiesOf` with the functions they call,
+  and stubs the labels. `TestPageFocusFollowsAFoldedChip` lifts
   `restoreFocus`, with a stub `document`.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps

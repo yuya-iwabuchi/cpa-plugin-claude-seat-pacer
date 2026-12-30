@@ -107,8 +107,9 @@ const (
 	// CapabilitySchedulerAcrossPriorities has the host offer scheduler.pick the
 	// usable candidates of every priority tier rather than the highest alone,
 	// so choosing the tier falls to the plugin. The host reads it from v7.3.7,
-	// the oldest this plugin supports. After a decline the host's own selector
-	// makes a fresh choice on the highest tier left.
+	// the oldest this plugin supports. A decline passes the rest of the
+	// candidates to the next scheduler plugin (8.1.1+), then to the host's own
+	// selector, whose fresh choices keep to the highest tier left.
 	// Source: CLIProxyAPI v8.1.27 sdk/cliproxy/auth/conductor_selection.go:1151.
 	CapabilitySchedulerAcrossPriorities = "scheduler_across_priorities"
 )

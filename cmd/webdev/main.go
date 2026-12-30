@@ -1087,7 +1087,7 @@ func (f *fixture) buildDecisions() []model.Decision {
 		{ago: 9 * time.Minute, kind: model.DecisionColdPick, key: "e30c95814bf7a2d6", modelID: modelOpus, chosen: seatAID, scored: true},
 		{ago: 11 * time.Minute, kind: model.DecisionAffinityHit, key: "a91d33e0c7b45f28", modelID: modelFable, chosen: seatAID},
 		{ago: 12 * time.Minute, kind: model.DecisionDeclined, modelID: modelFable,
-			note: "no seat was free, and without a conversation id the plugin picks no fallback"},
+			note: "no seat it could pick was free, and without a conversation id the plugin picks no fallback"},
 		{ago: 13 * time.Minute, kind: model.DecisionAffinityHit, key: "77b0fe4c1a8d6392", modelID: modelFable, chosen: seatBID},
 		{ago: 14 * time.Minute, kind: model.DecisionColdPick, key: "1de77a2b98c30541", modelID: modelSonnet, chosen: seatAID, scored: true},
 		{ago: 16 * time.Minute, kind: model.DecisionAffinityHit, key: "c4408b1ef6d92a70", modelID: modelOpus, chosen: seatBID, subagent: true},
@@ -1183,7 +1183,7 @@ func (f *fixture) exhaustedDecisions() []model.Decision {
 			// The host offers the overflow key alone, so it is the only
 			// candidate a cold pick has to score.
 			d.Kind = model.DecisionColdPick
-			d.Note = "no seat on the serving priority tier was free, so the plugin picked a fallback"
+			d.Note = "no seat it could pick was free, so the plugin picked a fallback"
 			d.Scores = []model.Score{{AuthID: overflowKeyID, Reason: model.ReasonNoSnapshot}}
 		}
 		out = append(out, d)
@@ -1678,7 +1678,7 @@ func (f *fixture) manyDecisions(ids []string) []model.Decision {
 		switch kind {
 		case model.DecisionDeclined:
 			d.Model = requested
-			d.Note = "no seat was free, and without a conversation id the plugin picks no fallback"
+			d.Note = "no seat it could pick was free, and without a conversation id the plugin picks no fallback"
 		case model.DecisionColdPick:
 			d.Model = requested
 			d.Scores = f.rankAt(f.snapshots, ids, d.Model, at)
