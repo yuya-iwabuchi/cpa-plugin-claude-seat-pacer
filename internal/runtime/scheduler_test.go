@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -246,11 +245,6 @@ func TestRetryPickTreatsFailedCredentialAsNotOffered(t *testing.T) {
 	if d.Kind != model.DecisionFailover || d.PreviousAuthID != "seat-b" || !strings.Contains(d.Note, "retry after seat-b") {
 		t.Errorf("decision = %+v", d)
 	}
-	// A retry pick has the failed credential removed, so its one remaining
-	// candidate says nothing about the pool.
-	if hasWarning(tp.Status(testNow, ""), "single candidate") {
-		t.Error("retry pick raised the single-candidate warning")
-	}
 }
 
 // TestRetryPickNeverOffersTheFailedCredential covers a retry whose candidate
@@ -305,7 +299,7 @@ func TestEverySeatRejectedKeepsTheBinding(t *testing.T) {
 			t.Fatalf("pick %d = %+v, want the binding kept on seat-a", i, resp)
 		}
 		d := tp.lastDecision(t)
-		if d.Kind != model.DecisionAffinityHit || !strings.Contains(d.Note, "no other seat can take this model") {
+		if d.Kind != model.DecisionAffinityHit || !strings.Contains(d.Note, "no other seat on its priority tier can take this model") {
 			t.Fatalf("decision %d = %+v", i, d)
 		}
 	}
@@ -346,7 +340,7 @@ func TestAllStaleWithKeyBindsLeastBound(t *testing.T) {
 		t.Fatalf("response = %+v, want seat-b, which carries the fewest conversations", resp)
 	}
 	d := tp.lastDecision(t)
-	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "fewest live conversations") {
+	if d.Kind != model.DecisionColdPick || !strings.Contains(d.Note, "likeliest to serve") {
 		t.Errorf("decision = %+v", d)
 	}
 	for _, s := range d.Scores {
@@ -595,53 +589,11 @@ func TestSoleRejectedCandidateKeepsTheBindingAndSaysItIsTheOnlySeat(t *testing.T
 		t.Fatalf("response = %+v, want the binding kept on seat-a", resp)
 	}
 	d := tp.lastDecision(t)
-	if !strings.Contains(d.Note, "it is the only seat offered") {
+	if !strings.Contains(d.Note, "offered no other seat") {
 		t.Errorf("note = %q, want the single-candidate pool named", d.Note)
 	}
 	if d.Kind != model.DecisionAffinityHit {
 		t.Errorf("decision kind = %q, want %q", d.Kind, model.DecisionAffinityHit)
-	}
-}
-
-func TestSingleCandidateWarningFollowsTheLatestPick(t *testing.T) {
-	tp := newTestPlugin(t, testConfigYAML)
-	pollFixture(t, tp)
-	tp.seats(t)
-	tp.pick(t, pickRequest(fableModel, "k1", "seat-a"))
-	tp.pick(t, pickRequest(fableModel, "k2", "seat-a"))
-	if !hasWarning(tp.Status(testNow, ""), "single candidate") {
-		t.Error("status warnings lack the single-candidate warning")
-	}
-
-	// The log line rides the poll goroutine, because a host call on the pick
-	// path has no timeout to unwind it.
-	if warned := countWarnings(tp, "single candidate"); warned != 0 {
-		t.Errorf("the pick itself logged %d time(s)", warned)
-	}
-	for i := 0; i < 2; i++ {
-		if err := tp.refresh(context.Background()); err != nil {
-			t.Fatalf("refresh: %v", err)
-		}
-	}
-	if warned := countWarnings(tp, "single candidate"); warned != 1 {
-		t.Errorf("single-candidate warning logged %d time(s), want once", warned)
-	}
-
-	// A pool that offers more than one candidate again clears the warning.
-	tp.pick(t, pickRequest(fableModel, "k3", "seat-a", "seat-b"))
-	if hasWarning(tp.Status(testNow, ""), "single candidate") {
-		t.Error("the warning outlived the condition it describes")
-	}
-}
-
-func TestPinnedRequestIsNotASingleCandidatePool(t *testing.T) {
-	tp := newTestPlugin(t, testConfigYAML)
-	tp.seats(t)
-	req := pickRequest(fableModel, "k", "seat-a")
-	req.Options.Metadata[MetadataPinnedAuthID] = "seat-a"
-	tp.pick(t, req)
-	if hasWarning(tp.Status(testNow, ""), "single candidate") {
-		t.Error("a pinned request, which is offered one candidate by design, raised the warning")
 	}
 }
 

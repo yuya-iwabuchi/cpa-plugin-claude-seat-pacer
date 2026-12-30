@@ -165,6 +165,38 @@ func TestSeatsNextSkipsSeatsTheHostHoldsBack(t *testing.T) {
 	}
 }
 
+// A tier whose every seat the operator holds is passed over for the next one,
+// and a tier with one free seat is not.
+func TestSeatsNextPassesATierTheOperatorHolds(t *testing.T) {
+	held := func(a *model.AuthStatus, reason string) {
+		a.Score.Eligible, a.Score.Reason = false, reason
+	}
+	next := func(st model.Status) string {
+		return answerOfResponse(t, get(t, testHandler(&stubSource{status: st}), "/api/seats")).Next
+	}
+	st := seatsStatus()
+	st.Now = base
+	for i := range st.Auths[:3] {
+		st.Auths[i].Priority = 10
+	}
+	st.Auths[3].Priority = 1
+	st.Auths[0].Pause = &model.Pause{AuthID: "auth-a"}
+	held(&st.Auths[0], model.ReasonPaused)
+	if got := next(st); got != testID("auth-b") {
+		t.Errorf("next = %q with auth-b free on the top tier, want it", got)
+	}
+	for i := 1; i < 3; i++ {
+		a := &st.Auths[i]
+		a.Ceiling = &model.Ceiling{AuthID: a.AuthID, Levels: map[string]model.CeilingLevel{string(model.WindowWeekly): {Level: 0.01}}}
+		if a.Score.Eligible {
+			held(a, model.ReasonCeiling)
+		}
+	}
+	if got, want := next(st), testID(st.Auths[3].AuthID); got != want {
+		t.Errorf("next = %q with the top tier held whole, want %q on the tier below", got, want)
+	}
+}
+
 func TestSeatsNextRanksACostThatIsNotANumberLast(t *testing.T) {
 	st := seatsStatus()
 	st.Auths[1].Score.Cost = math.NaN()

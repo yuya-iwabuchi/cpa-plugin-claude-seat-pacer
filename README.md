@@ -48,8 +48,9 @@ on the requested model, paced on their 5-hour window instead.
 Here seat-1 is 4.5 points behind, so it gets the next conversation.
 
 A conversation stays on its seat while it's active, unless that seat can't
-serve it. By default it keeps the seat through plugin updates and clean
-restarts. A new subagent joins its parent's seat when it can.
+serve it or a seat with a higher `priority` is free again. By default it keeps
+the seat through plugin updates and clean restarts. A new subagent joins its
+parent's seat when it can.
 
 The plugin sends no test prompts. It polls Anthropic's usage endpoint every two
 minutes by default and reads the rate-limit headers on your own responses, so
@@ -79,7 +80,7 @@ An S-curve draft would hand the next pick to seat-2 before you save.
 
 ## Install
 
-You need CLIProxyAPI 7.2.145 or newer, with your Claude logins added to it.
+You need CLIProxyAPI 7.3.7 or newer, with your Claude logins added to it.
 
 1. Turn plugins on and set a management key for the status page. Keep any
    key or plugin directory you already have:
@@ -99,8 +100,8 @@ You need CLIProxyAPI 7.2.145 or newer, with your Claude logins added to it.
    management key. Start a new conversation through CLIProxyAPI and look for
    **new pick** in the **Routing log**, with the seat that took it.
 
-Nothing else needs setting up. The plugin paces the seats on CLIProxyAPI's
-highest `priority`, and seats share one priority until you set it
+Nothing else needs setting up. The plugin paces the seats that share a
+`priority`, highest first, and seats share one until you set it
 ([Configuration](docs/configuration.md)).
 
 ## Privacy

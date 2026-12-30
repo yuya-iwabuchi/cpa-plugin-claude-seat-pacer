@@ -823,14 +823,15 @@ func reduceForPage(st model.Status, key []byte) model.Status {
 // kept entries. Ids are learned from the whole log first, so a note in a
 // kept entry naming a seat only older entries name is still published.
 func reduceKeeping(st model.Status, key []byte, kept int) model.Status {
-	// The page reads the pace curve and the poll cadence out of the config and
-	// nothing else. The rest is operator configuration, the usage endpoint
+	// The page reads the pace curve, the poll cadence and whether conversations
+	// keep their seat out of the config and nothing else. The rest is operator configuration, the usage endpoint
 	// above all: it is operator-set and may name internal infrastructure. A
 	// cadence names nothing, and the page states it beside the countdown.
 	st.Config = model.Config{
-		Enabled: st.Config.Enabled,
-		Pace:    finitePace(st.Config.Pace),
-		Quota:   model.QuotaConfig{PollInterval: st.Config.Quota.PollInterval},
+		Enabled:  st.Config.Enabled,
+		Pace:     finitePace(st.Config.Pace),
+		Quota:    model.QuotaConfig{PollInterval: st.Config.Quota.PollInterval},
+		Affinity: model.AffinityConfig{Enabled: st.Config.Affinity.Enabled},
 	}
 
 	publish := func(id string) string { return publicID(key, id) }

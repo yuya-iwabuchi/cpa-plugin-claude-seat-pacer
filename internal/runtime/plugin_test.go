@@ -78,6 +78,9 @@ func TestDeclaresTheSchemaTheHostTakes(t *testing.T) {
 			if !res.Capabilities["request_interceptor_omit_body_after"] {
 				t.Errorf("%s at host schema %d leaves the after hook its body", method, c.host)
 			}
+			if !res.Capabilities["scheduler_across_priorities"] {
+				t.Errorf("%s at host schema %d leaves the pick the top tier alone", method, c.host)
+			}
 			// The conversation key is read from the before hook's body.
 			if _, ok := res.Capabilities["request_interceptor_omit_body_before"]; ok {
 				t.Errorf("%s at host schema %d names the before hook's body", method, c.host)

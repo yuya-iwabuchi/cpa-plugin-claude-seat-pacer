@@ -518,8 +518,9 @@ const (
 	// a request with no live binding, or for a pinned request routed off its
 	// binding's seat, which leaves the binding in place.
 	DecisionColdPick = "cold-pick"
-	// DecisionFailover rebinds because the bound credential is not among the
-	// candidates the host offered.
+	// DecisionFailover moves a conversation off the credential it is bound to:
+	// the host no longer offers it, it is held or refused, or a higher priority
+	// tier is free again.
 	DecisionFailover = "failover"
 	// DecisionDeclined hands the choice back to the host, which offers it to
 	// the next scheduler plugin (8.1.1+) or its own selector.
@@ -634,6 +635,12 @@ type AuthStatus struct {
 	Ceiling *Ceiling `json:"ceiling,omitempty"`
 	// Pause is the operator's live pause on the credential; nil when none.
 	Pause *Pause `json:"pause,omitempty"`
+}
+
+// Held reports whether the operator holds the credential off family's requests
+// at now: it is paused, or its reading stands at its ceiling.
+func (a AuthStatus) Held(family string, now time.Time) bool {
+	return a.Pause != nil || a.Ceiling != nil && a.Ceiling.Reached(a.Snapshot.Windows, family, now)
 }
 
 // Ceiling bounds, as fractions of a window.
@@ -998,8 +1005,7 @@ type Status struct {
 	BindingsTotal int        `json:"bindings_total,omitempty"`
 	Decisions     []Decision `json:"decisions"`
 	// Warnings are operator-facing conditions that leave the plugin inert or
-	// degraded, such as a single-candidate pool or host session affinity
-	// still enabled.
+	// degraded, such as a seat not read yet or a failing usage poll.
 	Warnings []string `json:"warnings"`
 	// Preview marks a status scored against draft pace settings rather than
 	// the running ones: Config.Pace is the draft, and nothing routes by it.

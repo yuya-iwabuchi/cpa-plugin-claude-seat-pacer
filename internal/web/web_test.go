@@ -125,7 +125,7 @@ func richStatus() model.Status {
 		Decisions: []model.Decision{{
 			At: base, SessionKey: "5f2c0b7d", Model: "claude-fable-5", Provider: "claude",
 			ChosenAuthID: "auth-a", PreviousAuthID: "auth-b", Kind: model.DecisionFailover,
-			Note: "bound credential was not offered", Subagent: true,
+			Note: "the host didn't offer its seat", Subagent: true,
 			Scores: []model.Score{{
 				AuthID: "auth-b", Cost: -0.9,
 				Eligible: false, Reason: model.ReasonSpent,
@@ -255,13 +255,14 @@ func TestStatusJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode: %v\nbody: %s", err, rec.Body.String())
 	}
-	// This route serves the pace curve and the poll cadence for the whole
-	// config, and hashes credential ids and conversation keys; everything else
+	// This route serves the pace curve, the poll cadence and the affinity
+	// switch for the whole config, and hashes credential ids and conversation keys; everything else
 	// travels unchanged.
 	expect := want
 	expect.Config = model.Config{
-		Pace:  want.Config.Pace,
-		Quota: model.QuotaConfig{PollInterval: want.Config.Quota.PollInterval},
+		Pace:     want.Config.Pace,
+		Quota:    model.QuotaConfig{PollInterval: want.Config.Quota.PollInterval},
+		Affinity: model.AffinityConfig{Enabled: want.Config.Affinity.Enabled},
 	}
 	expect.Auths = []model.AuthStatus{want.Auths[0]}
 	expect.Auths[0].AuthID = testID("auth-a")
@@ -460,7 +461,7 @@ func TestPageHasElementsTheScriptNeeds(t *testing.T) {
 		"sec-pace", "pace-curve", "pace-legend", "pace-note",
 		"pace-formula", "pace-rank", "pace-view",
 		"pace-week", "pace-five", "session-sub", "session-chart", "session-note", "session-rank",
-		"sec-hist", "hist-sub", "hist-view", "hist-form", "hist-span", "hist-live", "hist-range", "hist-chart", "hist-rank", "hist-legend",
+		"sec-hist", "hist-view", "hist-form", "hist-span", "hist-live", "hist-range", "hist-chart", "hist-rank", "hist-legend",
 		"sec-decisions", "decisions",
 		"sec-bindings", "bindings",
 	}
@@ -748,6 +749,7 @@ func TestConfigIsReducedToThePaceCurve(t *testing.T) {
 	st := richStatus()
 	st.Config.Quota.UsageURL = "https://usage.internal.example/api/oauth/usage"
 	st.Config.Quota.PollInterval = 2 * time.Minute
+	st.Config.Affinity = model.AffinityConfig{Enabled: true, MaxSessions: 7}
 
 	rec := get(t, testHandler(&stubSource{status: st}), "/api/status")
 	var got model.Status
@@ -758,11 +760,12 @@ func TestConfigIsReducedToThePaceCurve(t *testing.T) {
 		t.Errorf("pace = %+v, want %+v", got.Config.Pace, st.Config.Pace)
 	}
 	want := model.Config{
-		Pace:  st.Config.Pace,
-		Quota: model.QuotaConfig{PollInterval: st.Config.Quota.PollInterval},
+		Pace:     st.Config.Pace,
+		Quota:    model.QuotaConfig{PollInterval: st.Config.Quota.PollInterval},
+		Affinity: model.AffinityConfig{Enabled: true},
 	}
 	if !reflect.DeepEqual(got.Config, want) {
-		t.Errorf("the route serves config beyond the pace curve and poll cadence: %+v", got.Config)
+		t.Errorf("the route serves config beyond the pace curve, the poll cadence and the affinity switch: %+v", got.Config)
 	}
 	if strings.Contains(rec.Body.String(), "usage.internal.example") {
 		t.Errorf("the configured usage endpoint reached the body: %s", rec.Body.String())
@@ -776,7 +779,7 @@ func TestWarningsDropURLs(t *testing.T) {
 	st := richStatus()
 	st.Warnings = []string{
 		`quota poll failing for auth-a (timeout): Get "https://usage.internal.example/api/oauth/usage": context deadline exceeded`,
-		"provider claude offered a single candidate; the pool shares one priority tier",
+		"usage endpoint throttled; seats keep their last readings until a read succeeds",
 	}
 	original := st.Warnings[0]
 	src := &stubSource{status: st}
@@ -788,7 +791,7 @@ func TestWarningsDropURLs(t *testing.T) {
 	}
 	want := []string{
 		`quota poll failing for ` + testID("auth-a") + ` (timeout): Get "…": context deadline exceeded`,
-		"provider claude offered a single candidate; the pool shares one priority tier",
+		"usage endpoint throttled; seats keep their last readings until a read succeeds",
 	}
 	if !reflect.DeepEqual(got.Warnings, want) {
 		t.Errorf("warnings = %q, want %q", got.Warnings, want)
@@ -952,7 +955,7 @@ func idStatus() model.Status {
 				{AuthID: seatBID, Reason: model.ReasonSpent},
 			},
 		}},
-		Warnings: []string{seatBID + " has not been read yet; it takes a new conversation only while no seat is eligible"},
+		Warnings: []string{"The plugin has not read " + seatBID + " yet. Until it does, the seat comes after every free seat on its priority tier."},
 	}
 }
 
@@ -1005,7 +1008,7 @@ func TestCredentialIDsArePublished(t *testing.T) {
 		{"bindings[0].session_key", got.Bindings[0].SessionKey, testID("5f2c0b7d")},
 		{"bindings[1].session_key", got.Bindings[1].SessionKey, testID("a91d33e0")},
 		{"decisions[0].session_key", got.Decisions[0].SessionKey, testID("5f2c0b7d")},
-		{"warnings[0]", got.Warnings[0], b + " has not been read yet; it takes a new conversation only while no seat is eligible"},
+		{"warnings[0]", got.Warnings[0], "The plugin has not read " + b + " yet. Until it does, the seat comes after every free seat on its priority tier."},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s = %q, want %q", c.where, c.got, c.want)
@@ -1248,10 +1251,9 @@ func TestPublicTextKeepsPluginText(t *testing.T) {
 		"retry in 2m30s after 1h0m0s idle",
 		"host v7.3.15 declared schema 1; plugin 0.1.0 built with go1.25.14",
 		"model claude-opus-4-6-20260212 is not governed; claude-fable-5 is",
-		"bound credential was not offered; retry after seat-b",
+		"the host didn't offer its seat; retry after seat-b",
 		"no session key; not bound",
 		"follows the parent session",
-		"provider claude: the host offers only seat-a (priority 10); the fallback tier (seat-b) takes no new conversation until the top tier runs out.",
 		"plugin is disabled by configuration; the host routes every request without it",
 		"run with routing.session-affinity: false and quota.poll-interval at 2m",
 		"resets at 2026-09-04T15:04:05Z, 15:04 local",

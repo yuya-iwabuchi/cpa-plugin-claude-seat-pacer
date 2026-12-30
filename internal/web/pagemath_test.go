@@ -231,3 +231,122 @@ if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
 		}
 	}
 }
+
+// TestPageRanksBreakTiesInPayloadOrder holds the page to the pick's last tie
+// break, the credential id: the payload lists seats by it, while the id the
+// page is given is a digest that sorts another way. A seat whose hold was just
+// saved ranks last although its score, read before, still says eligible.
+func TestPageRanksBreakTiesInPayloadOrder(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var seatOrderByID = { z9: 0, a1: 1, m5: 2 };
+function famScore(a) { return a.score; }
+function sessionOnly() { return false; }
+function opHeld(a) { return !!a.held; }
+`+pageFunctions(t, "rankAuths", "firstEligible", "isFree")+`
+var tie = { eligible: true, cost: 0.5 };
+var seats = [{ auth_id: "a1", score: tie }, { auth_id: "m5", score: { eligible: true, cost: 0.1 } }, { auth_id: "z9", score: tie }];
+function order() { return rankAuths(seats).map(function (a) { return a.auth_id; }).join(" "); }
+var got = order();
+/* A seat just paused still carries its eligible score. */
+seats[1].held = true;
+got += ", then " + order() + " led by " + firstEligible(rankAuths(seats)).auth_id;
+var want = "m5 z9 a1, then z9 a1 m5 led by z9";
+console.log(got === want ? "ok" : "ranked " + got + ", want " + want);
+`)
+}
+
+// TestPageTierHeadings holds a tier's heading to the holds in force: a seat
+// paused since its score was read is not counted, and a capped seat whose
+// reading is too old to score names its ceiling.
+func TestPageTierHeadings(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var STANDARD = "", CANNOT_SERVE = {};
+function famScore(a) { return a.score; }
+function opHeld(a) { return !!(a.paused || a.capped); }
+function pauseOf(a) { return a.paused; }
+function ceilReached(a) { return !!a.capped; }
+function hostDisabled() { return false; }
+function hostHolds() { return false; }
+`+pageVars(t, `SKIP_CAUSES = [^;]+`)+
+		pageFunctions(t, "servesFamily", "tiersOf", "tierServers", "tierRoleOf", "tierText", "isFree", "skipCause", "skipText")+`
+var ok = { eligible: true }, stale = { eligible: false, reason: "stale-snapshot" };
+function heading(p, seats) { return tierText(p, { tier: tiersOf(seats, [STANDARD]) }, [STANDARD]); }
+var a = { priority: 9, score: ok }, b = { priority: 9, score: ok }, top = { priority: 10, score: stale, capped: true };
+var got = [heading(10, [top, a, b]), heading(9, [top, a, b])];
+b.paused = true;
+got.push(heading(9, [top, a, b]));
+var want = "at its ceiling / 2 seats free / 1 seat free";
+console.log(got.join(" / ") === want ? "ok" : got.join(" / ") + ", want " + want);
+`)
+}
+
+// TestPageBindingsSayWhatMoves holds the Bindings table's "moves on next
+// request" to the pick: a paused or capped seat's conversations, and those
+// below a tier that can serve their family again.
+func TestPageBindingsSayWhatMoves(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var STANDARD = "", CANNOT_SERVE = { spent: true };
+function famScore(a) { return { reason: a.full ? "spent" : "" }; }
+function pauseOf(a) { return a.paused; }
+function ceilReached(a, fam) { return a.capped === "all" || !!fam && a.capped === fam; }
+function opHeld(a, fam) { return !!pauseOf(a) || ceilReached(a, fam); }
+function rankedFamilies() { return ["Fable"]; }
+`+pageFunctions(t, "servesFamily", "tiersOf", "familyOf", "bindMoves")+`
+function moves(top, low) {
+  top.auth_id = "top"; top.priority = 10; low.auth_id = "low"; low.priority = 9;
+  var st = { auths: [top, low] }, t = tiersOf(st.auths, [STANDARD, "Fable"]);
+  return ["top", "low", "gone"].map(function (id) {
+    return ["claude-opus-5-5", "claude-fable-5-1"].map(function (m) { return bindMoves(st, { auth_id: id, model: m }, t) || "stays"; }).join("+");
+  }).join(" ");
+}
+var got = [moves({}, {}), moves({ capped: "Fable" }, {}), moves({ paused: true }, {}), moves({ capped: "all" }, { capped: "all" }),
+  moves({ full: true }, {}), moves({ full: true }, { full: true })].join(" / ");
+var want = "stays+stays tier+tier stays+stays / stays+ceiling tier+stays stays+stays / " +
+  "pause+pause stays+stays stays+stays / ceiling+ceiling ceiling+ceiling stays+stays / " +
+  "stays+stays stays+stays stays+stays / stays+stays stays+stays stays+stays";
+console.log(got === want ? "ok" : got + ", want " + want);
+`)
+}
+
+// TestPageKeysReadTheSeatsTheyDescribe covers three texts that hold only for
+// some pools: the key naming which window counts which request, the families a
+// ranking is fetched for, and whether conversations keep their seat.
+func TestPageKeysReadTheSeatsTheyDescribe(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `var STANDARD = "";
+function sortedWindows(l) { return l || []; }
+function windowShort(w) { return w.kind === "five_hour" ? "5h Standard" : "7d Standard"; }
+function capShort(f) { return "7d " + f; }
+function rankLabel(f) { return f || "Standard"; }
+function hostDisabled() { return false; }
+function byName() { return 0; }
+function boostOf(a) { return a.boost; }
+`+pageFunctions(t, "andList", "windowKeyText", "keepsSeats", "routingAuths", "scopedFamilies", "rankedFamilies", "familiesOf")+`
+function seat(kinds, boost) {
+  return { boost: boost, snapshot: { windows: kinds.map(function (k) { return k === "Fable" ? { kind: "weekly_scoped", scope: k } : { kind: k }; }) } };
+}
+var all = seat(["five_hour", "seven_day", "Fable"]), noFive = seat(["seven_day", "Fable"]), plain = seat(["five_hour", "seven_day"]);
+var boosted = seat(["seven_day"], { family: "Fable" });
+var got = [windowKeyText([all]), windowKeyText([noFive]), windowKeyText([plain]) || "none", familiesOf({ auths: [boosted] }).length, familiesOf({ auths: [plain] }).length,
+  keepsSeats({ config: { affinity: { enabled: false } } }), keepsSeats({ config: { affinity: { enabled: true } } })].join(" / ");
+var want = "5h Standard and 7d Standard count every request, and 7d Fable counts Fable requests too / " +
+  "7d Standard counts every request, and 7d Fable counts Fable requests too / none / 2 / 1 / false / true";
+console.log(got === want ? "ok" : got + ", want " + want);
+`)
+}

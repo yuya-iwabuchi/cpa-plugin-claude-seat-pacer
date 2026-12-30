@@ -344,33 +344,6 @@ func TestANewerHistoryFileWarnsOnceAndStaysUntouched(t *testing.T) {
 	}
 }
 
-// TestTierWarningNamesTheSeatsAndTheChoice covers the one single-candidate
-// cause that is a layout choice: the warning names the seat the host offers,
-// its tier, the seats beneath it, and what a shared priority would change. A
-// top tier of several seats is not that layout, and its warning names none.
-func TestTierWarningNamesTheSeatsAndTheChoice(t *testing.T) {
-	rows := []model.AuthStatus{
-		{AuthID: "claude-b.json", Provider: "claude", Priority: 10},
-		{AuthID: "claude-top.json", Provider: "claude", Priority: 11},
-		{AuthID: "claude-a.json", Provider: "claude", Priority: 10},
-		{AuthID: "gemini.json", Provider: "gemini", Priority: 99},
-	}
-	got := singleCandidateWarning("claude", rows)
-	want := "provider claude: the host offers only claude-top.json (priority 11); the fallback tier (claude-a.json, claude-b.json) takes no new conversation until the top tier runs out. " +
-		"Give the seats you want paced together the same priority to spread new conversations across them by pace"
-	if got != want {
-		t.Errorf("tier warning =\n  %q\nwant\n  %q", got, want)
-	}
-	one := singleCandidateWarning("claude", rows[1:3])
-	if !strings.Contains(one, "the fallback tier (claude-a.json) takes") {
-		t.Errorf("a single lower seat is not named as the fallback tier: %q", one)
-	}
-	shared := singleCandidateWarning("claude", append(rows[:3:3], model.AuthStatus{AuthID: "claude-top2.json", Provider: "claude", Priority: 11}))
-	if strings.Contains(shared, "fallback tier") || !strings.Contains(shared, "top priority tier are unavailable") {
-		t.Errorf("a top tier of several seats is misread as a lone top seat: %q", shared)
-	}
-}
-
 // A throttle the poll took for the caller's raises one warning however many
 // seats it reached; a seat's own failure, its own 429, or a throttle on a seat
 // with no reading to keep, still warns by name.
@@ -384,7 +357,7 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 		// Throttled before its first reading, so it has none to keep.
 		"d": {Listed: true, HasSnapshot: true, PollErr: throttle, PollCategory: "rate-limited", Throttled: true},
 	}
-	got := Warnings(true, nil, "", nil, rows, seats)
+	got := Warnings(true, nil, "", rows, seats)
 	want := []string{
 		ThrottleWarning,
 		"quota poll failing for c (auth): quota: auth (http 401): credential rejected",
@@ -396,7 +369,7 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 
 	// With no seat keeping a reading there is nothing for ThrottleWarning to
 	// describe, and the throttled seat warns by name alone.
-	got = Warnings(true, nil, "", nil, rows[3:], seats)
+	got = Warnings(true, nil, "", rows[3:], seats)
 	if want := []string{"quota poll failing for d (rate-limited): " + throttle}; !slices.Equal(got, want) {
 		t.Errorf("warnings with no reading kept = %q, want %q", got, want)
 	}
@@ -404,7 +377,7 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 	// A throttle on a seat with no reading still holds back the seats that
 	// keep one, so the pool's warning stands beside the seat's own.
 	seats["e"] = SeatWarningState{Listed: true, HasSnapshot: true, HasReading: true}
-	got = Warnings(true, nil, "", nil, []model.AuthStatus{{AuthID: "d"}, {AuthID: "e"}}, seats)
+	got = Warnings(true, nil, "", []model.AuthStatus{{AuthID: "d"}, {AuthID: "e"}}, seats)
 	if want := []string{ThrottleWarning, "quota poll failing for d (rate-limited): " + throttle}; !slices.Equal(got, want) {
 		t.Errorf("warnings with another seat keeping a reading = %q, want %q", got, want)
 	}
@@ -413,7 +386,7 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 	// side of a seat that read, warn by name and raise no pool warning.
 	own := SeatWarningState{Listed: true, HasSnapshot: true, HasReading: true, PollErr: throttle, PollCategory: "rate-limited"}
 	seats["f"], seats["g"] = own, own
-	got = Warnings(true, nil, "", nil, []model.AuthStatus{{AuthID: "e"}, {AuthID: "f"}, {AuthID: "g"}}, seats)
+	got = Warnings(true, nil, "", []model.AuthStatus{{AuthID: "e"}, {AuthID: "f"}, {AuthID: "g"}}, seats)
 	if want := []string{"quota poll failing for f (rate-limited): " + throttle, "quota poll failing for g (rate-limited): " + throttle}; !slices.Equal(got, want) {
 		t.Errorf("warnings with seats' own 429s = %q, want %q", got, want)
 	}
@@ -423,7 +396,7 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 	expired := seats["a"]
 	expired.LoginExpired = true
 	seats["x"] = expired
-	got = Warnings(true, nil, "", nil, []model.AuthStatus{{AuthID: "e"}, {AuthID: "x"}}, seats)
+	got = Warnings(true, nil, "", []model.AuthStatus{{AuthID: "e"}, {AuthID: "x"}}, seats)
 	if len(got) != 0 {
 		t.Errorf("warnings beside an expired seat's 429 = %q, want none", got)
 	}
@@ -434,10 +407,10 @@ func TestAThrottleRaisesOneWarning(t *testing.T) {
 func TestAnUnreadSeatsWarningNamesItsPause(t *testing.T) {
 	seats := map[string]SeatWarningState{"a": {Listed: true}, "b": {Listed: true}}
 	rows := []model.AuthStatus{{AuthID: "a"}, {AuthID: "b", Pause: &model.Pause{AuthID: "b"}}}
-	got := Warnings(true, nil, "", nil, rows, seats)
+	got := Warnings(true, nil, "", rows, seats)
 	want := []string{
-		"a has not been read yet; it takes a new conversation only while no seat is eligible",
-		"b has not been read yet; it takes no conversation while paused",
+		"The plugin has not read a yet. Until it does, the seat comes after every free seat on its priority tier.",
+		"The plugin has not read b yet. The seat is paused, so it takes no requests until the pause ends.",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("warnings = %q, want %q", got, want)

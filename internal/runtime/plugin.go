@@ -103,10 +103,6 @@ type Plugin struct {
 	// does not schedule. Both are zero until the first poll returns.
 	polledAt   time.Time
 	nextPollAt time.Time
-	// singleCandidates is the candidate count each provider was last offered,
-	// and singleLogged the providers already warned about.
-	singleCandidates map[string]int
-	singleLogged     map[string]bool
 	// holds are the stale host cooldowns the last poll left standing, and
 	// holdResets the reset asked for on each credential. resetUnsupported
 	// marks a host without host.routing.reset_cooldown.
@@ -174,21 +170,19 @@ func New(opts Options) *Plugin {
 		}
 	}
 	p := &Plugin{
-		opts:             opts,
-		host:             newHost(opts.Host),
-		now:              opts.Now,
-		quota:            quota.NewStore(),
-		boosts:           newBoostStore(),
-		cache:            make(map[string]model.CacheStats),
-		spend:            make(map[string]spendLedger),
-		polls:            make(map[string]pollState),
-		logins:           make(map[string]loginTrack),
-		singleCandidates: make(map[string]int),
-		singleLogged:     make(map[string]bool),
-		holdResets:       make(map[string]staleHold),
-		fetchStagger:     fetchStagger,
-		startDelay:       startupGrace,
-		rearm:            make(chan struct{}, 1),
+		opts:         opts,
+		host:         newHost(opts.Host),
+		now:          opts.Now,
+		quota:        quota.NewStore(),
+		boosts:       newBoostStore(),
+		cache:        make(map[string]model.CacheStats),
+		spend:        make(map[string]spendLedger),
+		polls:        make(map[string]pollState),
+		logins:       make(map[string]loginTrack),
+		holdResets:   make(map[string]staleHold),
+		fetchStagger: fetchStagger,
+		startDelay:   startupGrace,
+		rearm:        make(chan struct{}, 1),
 	}
 	if p.opts.HistoryFile == "" {
 		p.opts.HistoryFile = defaultHistoryFile()
@@ -372,6 +366,7 @@ func (p *Plugin) configure(payload []byte, register bool) ([]byte, error) {
 			CapabilityRequestInterceptor:              true,
 			CapabilityRequestInterceptorOmitBodyAfter: true,
 			CapabilityScheduler:                       true,
+			CapabilitySchedulerAcrossPriorities:       true,
 			CapabilityUsagePlugin:                     true,
 			CapabilityManagementAPI:                   true,
 		},

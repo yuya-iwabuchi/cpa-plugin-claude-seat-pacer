@@ -96,16 +96,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 	configWarnings := p.configWarnings
 	holds := p.holds
 	localAPIErr := p.localAPIErr
-	// Only providers whose latest pick was still down to one candidate, so the
-	// warning clears once the pool's priority values are fixed.
-	single := make([]string, 0, len(p.singleCandidates))
-	for provider, count := range p.singleCandidates {
-		if count == 1 {
-			single = append(single, provider)
-		}
-	}
 	p.mu.Unlock()
-	sort.Strings(single)
 
 	if modelID == "" {
 		modelID = lastModel
@@ -120,9 +111,11 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 		counts = bindings.CountByAuth(now)
 	}
 	snapshots := make(map[string]model.AuthSnapshot)
-	for _, snap := range p.quota.All() {
-		snapshots[snap.AuthID] = snap
-	}
+	paused, ceilings := p.boosts.holdTables(now, func(map[string]model.Ceiling) {
+		for _, snap := range p.quota.All() {
+			snapshots[snap.AuthID] = snap
+		}
+	})
 
 	// One row per credential the host lists, plus any the quota store holds a
 	// reading for, so a credential the host stops listing keeps its row until
@@ -170,13 +163,13 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 				row.History = []model.WindowHistory{}
 			}
 		}
-		if pause, ok := p.boosts.paused(id, now); ok {
+		if pause, ok := paused[id]; ok {
 			row.Pause = &pause
 			scored := []model.Score{row.Score}
 			pace.ApplyPauses(scored, func(string) bool { return true })
 			row.Score = scored[0]
 		}
-		if c, ok := p.boosts.ceiling(id, now); ok {
+		if c, ok := ceilings[id]; ok {
 			row.Ceiling = &c
 			scored := []model.Score{row.Score}
 			pace.ApplyCeilings(scored, snapshots, modelID, now, func(string) (model.Ceiling, bool) { return c, true })
@@ -230,7 +223,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 		}
 		seats[id] = state
 	}
-	warnings := Warnings(cfg.Enabled, configWarnings, listErr, single, rows, seats)
+	warnings := Warnings(cfg.Enabled, configWarnings, listErr, rows, seats)
 	if localAPIErr != "" {
 		warnings = append(warnings, "local API not served: "+localAPIErr)
 	}
@@ -319,54 +312,6 @@ func hostStatus(entry HostAuthFileEntry, now time.Time) string {
 	}
 }
 
-// singleCandidateWarning names why a provider was offered one candidate. The
-// host filters the list before the plugin sees it and caps it at the highest
-// priority tier, so a lone candidate means the pool holds one credential, the
-// rest sit on a lower tier, or the rest are unavailable. A pool the plugin
-// cannot see claims no cause at all.
-//
-// The tier case names the seats: a seat alone on the top tier is a fallback
-// layout the host honours on its own, and it is also the one layout under
-// which this plugin has nothing to spread across, so the warning says what
-// the host is doing and what a shared priority would change. When the top
-// tier holds several seats, the host has lost all but one of them, or all of
-// them and fallen to a lower tier.
-func singleCandidateWarning(provider string, rows []model.AuthStatus) string {
-	tiers := make(map[int][]string, len(rows))
-	pool, top := 0, 0
-	for _, row := range rows {
-		if row.Provider != provider {
-			continue
-		}
-		pool++
-		tiers[row.Priority] = append(tiers[row.Priority], row.AuthID)
-		if len(tiers) == 1 || row.Priority > top {
-			top = row.Priority
-		}
-	}
-	switch {
-	case pool == 0:
-		return fmt.Sprintf("provider %s offered a single candidate; the host filters candidates before the plugin sees them, so the rest are unavailable or on a lower priority tier", provider)
-	case pool == 1:
-		return fmt.Sprintf("provider %s offered a single candidate, which is the only credential in the pool", provider)
-	case len(tiers) > 1 && len(tiers[top]) > 1:
-		return fmt.Sprintf("provider %s offered a single candidate; some or all of the credentials on the top priority tier are unavailable to the host or already rejected upstream", provider)
-	case len(tiers) > 1:
-		lower := make([]string, 0, pool-len(tiers[top]))
-		for prio, ids := range tiers {
-			if prio != top {
-				lower = append(lower, ids...)
-			}
-		}
-		slices.Sort(lower)
-		return fmt.Sprintf("provider %s: the host offers only %s (priority %d); the fallback tier (%s) takes no new conversation until the top tier runs out. "+
-			"Give the seats you want paced together the same priority to spread new conversations across them by pace",
-			provider, strings.Join(tiers[top], ", "), top, strings.Join(lower, ", "))
-	default:
-		return fmt.Sprintf("provider %s offered a single candidate; the pool shares one priority tier, so the rest are unavailable to the host or already rejected upstream", provider)
-	}
-}
-
 // SeatWarningState is what Warnings needs about one credential beyond its
 // status row: whether the host still lists it, whether a snapshot exists for
 // it and holds any window, and the outcome of its last poll.
@@ -429,14 +374,14 @@ const SetAsideKeptBoostsWarning = "boosts file could not be read and was moved a
 
 // Warnings is the operator warning list a status view carries: the plugin
 // being off, each setting Normalize raised to fit another, a failing
-// credential listing, a throttled usage endpoint, a provider the host offered
-// one candidate for, and per credential a failing poll, a missing reading, or
-// a host cooldown that outlasts a quota the provider gave back. A credential
-// the host no longer lists, or has disabled, warns about none of these:
-// the poller skips it, so it holds no reading by design.
+// credential listing, a throttled usage endpoint, and per credential a
+// failing poll, a missing reading, or a host cooldown that outlasts a quota
+// the provider gave back. A credential the host no longer lists, or has
+// disabled, warns about none of these: the poller skips it, so it holds no
+// reading by design.
 //
 // Order follows rows, so the same state renders the same list twice.
-func Warnings(enabled bool, configWarnings []string, listErr string, singleCandidateProviders []string, rows []model.AuthStatus, seats map[string]SeatWarningState) []string {
+func Warnings(enabled bool, configWarnings []string, listErr string, rows []model.AuthStatus, seats map[string]SeatWarningState) []string {
 	warnings := make([]string, 0, 4)
 	if !enabled {
 		warnings = append(warnings, "plugin is disabled by configuration; the host routes every request without it")
@@ -455,9 +400,6 @@ func Warnings(enabled bool, configWarnings []string, listErr string, singleCandi
 	if throttled && kept {
 		warnings = append(warnings, ThrottleWarning)
 	}
-	for _, provider := range singleCandidateProviders {
-		warnings = append(warnings, singleCandidateWarning(provider, rows))
-	}
 	for _, row := range rows {
 		seat := seats[row.AuthID]
 		if !seat.Listed || seat.Disabled || seat.LoginExpired {
@@ -470,11 +412,11 @@ func Warnings(enabled bool, configWarnings []string, listErr string, singleCandi
 			warnings = append(warnings, fmt.Sprintf("quota poll failing for %s (%s): %s", row.AuthID, seat.PollCategory, seat.PollErr))
 		}
 		if !seat.HasSnapshot {
-			takes := "it takes a new conversation only while no seat is eligible"
+			until := "Until it does, the seat comes after every free seat on its priority tier."
 			if row.Pause != nil {
-				takes = "it takes no conversation while paused"
+				until = "The seat is paused, so it takes no requests until the pause ends."
 			}
-			warnings = append(warnings, fmt.Sprintf("%s has not been read yet; %s", row.AuthID, takes))
+			warnings = append(warnings, fmt.Sprintf("The plugin has not read %s yet. %s", row.AuthID, until))
 		}
 		if hold := seat.Hold; hold != nil {
 			warnings = append(warnings, fmt.Sprintf("%s has had its quota back for %s, but the host keeps it cooled for another %s and offers it no request; %s",
