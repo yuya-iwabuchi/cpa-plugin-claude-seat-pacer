@@ -368,7 +368,7 @@ func TestScoreAuthBreakdownCoversEveryWindow(t *testing.T) {
 	now := testNow
 
 	snap := seat("seat", now,
-		paced(model.WindowSession, "", now, 0.5, 0.2),
+		paced(model.WindowSession, "", now, 0.5, 0.7),
 		weekly(now, 0.25, 0.1),
 		paced(model.WindowWeeklyScoped, model.FamilyOpus, now, 0.25, 0.6),
 		paced(model.WindowWeeklyScoped, model.FamilyFable, now, 0.25, 0.1),
@@ -382,7 +382,8 @@ func TestScoreAuthBreakdownCoversEveryWindow(t *testing.T) {
 	// the order the reading lists them, and only the ones that bear on the
 	// request carry a weight.
 	want := []model.WindowScore{
-		{Kind: model.WindowSession, Elapsed: 0.5, Target: 0.55, Utilization: 0.2, Slack: 0.35, Weight: cfg.SessionWeight},
+		// Halfway through the 5-hour window the line stands at 50%.
+		{Kind: model.WindowSession, Elapsed: 0.5, Target: 0.5, Utilization: 0.7, Slack: -0.2, Weight: cfg.SessionWeight},
 		{Kind: model.WindowWeekly, Elapsed: 0.25, Target: 0.275, Utilization: 0.1, Slack: 0.175, Weight: cfg.WeeklyWeight},
 		// An Opus cap is invisible to a Fable request, so it is rendered but
 		// carries no weight.
@@ -419,10 +420,10 @@ func TestScoreAuthBreakdownCoversEveryWindow(t *testing.T) {
 		}
 	}
 
-	// -(0.35*0.35 + 1.0*0.175 + 0.5*0.175): every counted window sits under its
-	// target, so the credential is cheap to route to, and the two weightless
-	// windows add nothing however they read.
-	if wantCost := -0.385; math.Abs(score.Cost-wantCost) > tolerance {
+	// 0.35*0.2 - 1.0*0.175 - 0.5*0.175: the 5-hour window sits over its line and
+	// takes back part of the lead the weekly windows give, and the two
+	// weightless windows add nothing however they read.
+	if wantCost := -0.1925; math.Abs(score.Cost-wantCost) > tolerance {
 		t.Fatalf("Cost = %v, want %v", score.Cost, wantCost)
 	}
 }
@@ -1489,5 +1490,77 @@ func TestApplyBoostsRanksAnEligibleBoostedSeatFirst(t *testing.T) {
 	}
 	if !ranked[0].Boosted || ranked[1].Boosted || !ranked[3].Boosted {
 		t.Fatalf("Boosted marks = %v %v %v %v", ranked[0].Boosted, ranked[1].Boosted, ranked[2].Boosted, ranked[3].Boosted)
+	}
+}
+
+// TestSessionLineOnlyTakesLeadAway holds the 5-hour window to one direction: a
+// point over the line costs a point of lead at weight 1, and use under it earns
+// nothing.
+func TestSessionLineOnlyTakesLeadAway(t *testing.T) {
+	now := testNow
+	cfg := model.Defaults().Pace
+	bare := ScoreAuth(cfg, seat("seat", now, weekly(now, 0.5, 0.2)), opus, now)
+	cfg.SessionWeight = 1
+
+	for _, tc := range []struct {
+		name          string
+		elapsed, used float64
+		wantLoss      float64
+	}{
+		{"just opened, at the line", 0, 0.10, 0},
+		{"just opened, over it", 0, 0.25, 0.15},
+		{"an hour in, under it", 0.2, 0.20, 0},
+		{"an hour in, 19 points over", 0.2, 0.45, 0.19},
+		{"about to reset, at the line", 1, 0.90, 0},
+		{"idle", 0.5, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ScoreAuth(cfg, seat("seat", now, weekly(now, 0.5, 0.2), paced(model.WindowSession, "", now, tc.elapsed, tc.used)), opus, now)
+			if loss := got.Cost - bare.Cost; math.Abs(loss-tc.wantLoss) > tolerance {
+				t.Fatalf("lead lost = %v, want %v", loss, tc.wantLoss)
+			}
+			if over := OverSessionLine(got); math.Abs(over-tc.wantLoss) > tolerance {
+				t.Fatalf("OverSessionLine = %v at a loss of %v", over, tc.wantLoss)
+			}
+		})
+	}
+
+	t.Run("weight 0 ignores it", func(t *testing.T) {
+		off := cfg
+		off.SessionWeight = 0
+		got := ScoreAuth(off, seat("seat", now, weekly(now, 0.5, 0.2), paced(model.WindowSession, "", now, 0.2, 0.95)), opus, now)
+		if got.Cost != bare.Cost || OverSessionLine(got) != 0 {
+			t.Fatalf("cost = %v over = %v, want the weekly cost %v alone", got.Cost, OverSessionLine(got), bare.Cost)
+		}
+	})
+	t.Run("no weekly cap keeps the curve", func(t *testing.T) {
+		got := ScoreAuth(cfg, seat("seat", now, paced(model.WindowSession, "", now, 0.5, 0.2)), opus, now)
+		if want := -0.35; !got.SessionOnly || math.Abs(got.Cost-want) > tolerance || OverSessionLine(got) != 0 {
+			t.Fatalf("score = %+v, want session-only at cost %v", got, want)
+		}
+	})
+}
+
+// TestSessionLineKeepsALastDaySeatFirst runs a plan that jumps at day 6: a
+// seat a day from its reset with 10% left goes ahead of a day-4 seat with
+// nothing used, however far its 5-hour use runs over the line, short of full.
+func TestSessionLineKeepsALastDaySeatFirst(t *testing.T) {
+	now := testNow
+	cfg := model.Defaults()
+	cfg.Pace.Shape = model.ShapePoints
+	cfg.Pace.Points = []string{"0:0", "5.9:100 via 2.95:0", "6:200 step", "7:400 straight"}
+	cfg.Pace.SessionWeight = 1
+	if warnings := cfg.Normalize(); len(warnings) > 0 {
+		t.Fatal(warnings)
+	}
+	for _, used := range []float64{0, 0.42, 0.85, 0.99} {
+		snaps := map[string]model.AuthSnapshot{
+			"a-day4": seat("a-day4", now, weekly(now, 4./7, 0), paced(model.WindowSession, "", now, 0.4, 0)),
+			"b-day6": seat("b-day6", now, weekly(now, 6.01/7, 0.90), paced(model.WindowSession, "", now, 0.4, used)),
+		}
+		ranked := Rank(cfg.Pace, snaps, []string{"a-day4", "b-day6"}, opus, now)
+		if best, _ := Best(ranked); best.AuthID != "b-day6" {
+			t.Errorf("at %v of its 5 hours: %s first, want b-day6 (costs %v, %v)", used, best.AuthID, ranked[0].Cost, ranked[1].Cost)
+		}
 	}
 }

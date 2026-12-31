@@ -1030,6 +1030,9 @@ svg.pace path.boost-glow.core { stroke-width: 7; stroke-opacity: .2; }
 .rank-detail { grid-column: 1 / -1; font: 400 11.5px/1.4 var(--sans); color: var(--ink-2); }
 .rank-detail .ol-meter { margin: 1px 0 3px; }
 .rank-row[data-out] .rank-detail { color: var(--ink-3); }
+.cost-sum { font-variant-numeric: tabular-nums; }
+.cost-sum b, .rank-cost .over-line { color: var(--over-text); font-weight: 600; }
+.rank-cost .over-line { margin-right: 1.2ch; }
 /* The explainer folds so prose never sets the card's height; the chart does. */
 .pace-more { margin-top: 8px; border-top: 1px solid var(--rule); }
 .pace-more > summary {
@@ -1179,7 +1182,7 @@ svg.pace text.tune-hlabel { fill: var(--ink-1); font-weight: 600; paint-order: s
 :root[data-tune-drag="ns"], :root[data-tune-drag="ns"] * { cursor: ns-resize !important; user-select: none; }
 :root[data-tune-drag="move"], :root[data-tune-drag="move"] * { cursor: move !important; user-select: none; }
 .pace-notes { display: grid; }
-.pace-notes > .pace-note { grid-area: 1 / 1; }
+.pace-notes > .pace-note { grid-area: 1 / 1; align-content: start; }
 .pace-notes > .pace-note[data-off] { visibility: hidden; }
 .pace-note p { margin: 0; font: 400 12.5px/1.6 var(--sans); color: var(--ink-2); }
 /* The note is a list of definitions: each term names the topic under it, so
@@ -2132,6 +2135,36 @@ time[data-ts] { cursor: help; }
      other direction, so it is negated here and nowhere else. */
   function overPts(gap) { return num(gap) ? signed(-gap) : "—"; }
 
+  /* The 5-hour use a seat with a weekly cap may reach at elapsed before the
+     excess adds to its cost, while pace.session-weight is above zero. Mirrors
+     pace.SessionLine. */
+  function sessionLine(elapsed) {
+    return 0.1 + 0.8 * clamp(elapsed, 0, 1);
+  }
+  var LINE_NAME = "5h line";
+  function lineOn() {
+    var wt = ((state.data && state.data.config && state.data.config.pace) || {}).session_weight;
+    return num(wt) && wt > 0;
+  }
+  /* Whether a seat's 5-hour lane is read against the line: a SessionOnly seat
+     is paced on the curve instead. */
+  function lined(a) { return lineOn() && !sessionOnly(famScore(a, STANDARD)); }
+  /* Whether a score's 5-hour window, open then, was measured against the
+     line. */
+  function onLine(ws) { return !!ws && !!ws.lined; }
+  /* A score's 5-hour window while it runs over the line, else null: the scorer
+     gives it no weight at or under the line. */
+  function overLine(sc) {
+    if (!sc || sessionOnly(sc)) return null;
+    return (sc.windows || []).filter(function (ws) { return ws.kind === "five_hour" && counted(ws); })[0] || null;
+  }
+  /* When an idle seat is back under the line, which rises 80 points over the
+     window; empty where the window resets first. */
+  function lineBackText(over, resets, now) {
+    var ms = over / 0.8 * 5 * H_HOUR;
+    return resets && now + ms < resets.getTime() ? "back under in " + durText(Math.ceil(ms / 60000 - 1e-6) * 60) + " if idle" : "";
+  }
+
   /* The same gap in words, for prose and tooltips. */
   function overText(gap) {
     if (!num(gap)) return "—";
@@ -2344,15 +2377,25 @@ time[data-ts] { cursor: help; }
     });
   }
 
-  /* What the 5-hour gap is worth in the cost under the weights wts: the
-     session weight on a capped seat and, where withSessionOnly is set, the
+  /* Whether the 5-hour view draws the weekly plan over five hours, the target
+     of a seat with no weekly cap. Beside the 5h line, such a seat on any tier
+     needs it, since the line is not its target. */
+  function drawsSessionPlan(st) {
+    return lineOn() ? stableAuths(st.auths).some(function (a) { return sessionOnly(famScore(a, STANDARD)); }) : anySessionOnly(st, STANDARD);
+  }
+
+  /* What the 5-hour window is worth in the cost under the weights wts: points
+     over the 5h line on a capped seat and, where withSessionOnly is set, the
      whole cost of a seat with no weekly cap. Empty where wts carry no
      session weight. */
   function sessionWeightClause(wts, withSessionOnly) {
     var wt = wts.session_weight;
     if (!num(wt)) return "";
-    return (wt === 0 ? "weighs nothing in " : "counts" + weightTag(wt) + " in ") +
-      (withSessionOnly ? "the cost of a capped seat and is the whole cost of a seat with no weekly cap" : "the cost");
+    if (wt > 0) {
+      return "each point over the " + LINE_NAME + " adds " + +wt.toFixed(2) + " to " + (withSessionOnly ? "a capped seat's cost" : "a seat's cost") +
+        (withSessionOnly ? " \u00b7 a seat with no weekly cap follows the dashed plan" : "");
+    }
+    return "does not count in the cost" + (withSessionOnly ? " of a capped seat and is the whole cost of a seat with no weekly cap" : "");
   }
 
   /* The weights that scored one request family, out of the payload its scores
@@ -2492,8 +2535,10 @@ time[data-ts] { cursor: help; }
     on:      { color: "var(--info)",     glyph: "≈", label: "on pace" },
     over:    { color: "var(--serious)",  glyph: "+", label: "over target" },
     spent:   { color: "var(--critical)", glyph: PAUSE_GLYPH, label: "full", pattern: "hatch" },
-    limit:   { color: "var(--ink-1)",    glyph: "◇", label: "weighs nothing in the cost",
+    limit:   { color: "var(--ink-1)",    glyph: "◇", label: "not counted in cost",
                legend: "not counted in cost" },
+    lineUnder: { color: "var(--ink-1)",  glyph: "◇", label: "under its " + LINE_NAME, legend: "under its " + LINE_NAME + ", no added cost" },
+    lineOver: { color: "var(--serious)", glyph: "+", label: "over its " + LINE_NAME, legend: "over its " + LINE_NAME + ", adds to its cost" },
     blocked: { color: "var(--critical)", glyph: PAUSE_GLYPH, label: "refused", pattern: "hatch" },
     unknown: { color: "var(--ink-3)",    glyph: "?", label: "not scored" }
   };
@@ -2516,6 +2561,7 @@ time[data-ts] { cursor: help; }
     if (num(w.utilization) && w.utilization >= 1) return "spent";
     var paced = counted(ws), gated = gatedOnly(w, ws);
     if (!paced && !gated) return "unknown";
+    if (lineOn() && onLine(ws)) return paced ? "lineOver" : "lineUnder";
     if (!paced) return "limit";
     if (ws.slack > PACE_BAND) return "under";
     if (ws.slack < -PACE_BAND) return "over";
@@ -2578,13 +2624,15 @@ time[data-ts] { cursor: help; }
   }
 
   /* How the cost was built, in the units the page uses everywhere: the
-     weekly gap to target and the family cap's gap at its weight, one string
-     per window. Every term adds. */
+     weekly gap to target, the family cap's gap at its weight and the points
+     over the 5h line, one string per window. Every term adds. */
   function costParts(score) {
     var weekly = pacedWindow(score, PACE_KIND), cap = pacedWindow(score, "weekly_scoped");
     var parts = [];
     if (weekly) parts.push(WEEKLY_SHORT + " " + overPts(weekly.slack) + weightTag(weekly.weight));
     if (cap) parts.push(windowShort(cap) + " " + overPts(cap.slack) + weightTag(cap.weight));
+    var o5 = overLine(score);
+    if (o5) parts.push("over " + LINE_NAME + " " + overPts(o5.slack) + weightTag(o5.weight));
     return parts;
   }
 
@@ -2687,11 +2735,11 @@ time[data-ts] { cursor: help; }
   }
 
   /* Free text from the plugin names a seat by id; the page names it the way
-     the cards do. */
-  function nameIDs(text) {
+     the cards do, and any seat in hidden as no more than that. */
+  function nameIDs(text, hidden) {
     var out = String(text || "");
     Object.keys(seatNameByID).forEach(function (id) {
-      if (id && out.indexOf(id) >= 0) out = out.split(id).join(seatNameByID[id]);
+      if (id && out.indexOf(id) >= 0) out = out.split(id).join(hidden && hidden[id] ? "a hidden seat" : seatNameByID[id]);
     });
     return out;
   }
@@ -2705,15 +2753,16 @@ time[data-ts] { cursor: help; }
      then a boosted seat, then a SessionOnly seat for the family, then the
      lowest Cost, then credential id, which the published id does not sort
      by. Rank #1 is the seat the next new conversation of
-     the family lands on. */
-  function rankAuths(auths, fam) {
+     the family lands on. costOf gives another cost to rank on. */
+  function rankAuths(auths, fam, costOf) {
+    costOf = costOf || function (sc) { return sc.cost || 0; };
     return (auths || []).slice().sort(function (x, y) {
       var a = famScore(x, fam) || {}, b = famScore(y, fam) || {};
       var xe = isFree(x, fam), ye = isFree(y, fam);
       if (xe !== ye) return xe ? -1 : 1;
       if (!!a.boosted !== !!b.boosted) return a.boosted ? -1 : 1;
       if (sessionOnly(a) !== sessionOnly(b)) return sessionOnly(a) ? -1 : 1;
-      if ((a.cost || 0) !== (b.cost || 0)) return (a.cost || 0) - (b.cost || 0);
+      if (costOf(a) !== costOf(b)) return costOf(a) - costOf(b);
       return seatOrderByID[x.auth_id] - seatOrderByID[y.auth_id];
     });
   }
@@ -3468,19 +3517,27 @@ time[data-ts] { cursor: help; }
     var resets = parseT(w.resets_at);
     var meta = STATE_META[stt];
     var spec = { seat: seatLabel(a), col: seatColor(a), win: windowShort(w), type: "state", tone: meta.color,
-      label: meta.label, when: resets ? resetText(resets, now) : "no open window", big: [pct(w.utilization, 0)], lines: [] };
+      label: meta.label, when: resets ? resetText(resets, now) : "no open window", big: [pct(w.utilization, counted(ws) ? 1 : 0)], lines: [] };
     var curve = curveAt(w, ws, now);
     var placed = openWindow(w) && num(curve);
+    var line = lineOn() && onLine(ws);
+    if (stt === "lineUnder") spec.lines.push({ t: "adds nothing to its cost" });
     if (stt === "limit" && placed) {
       spec.label = curveVerdict(w, curve);
-      spec.lines.push({ t: "weighs nothing in the cost" });
+      spec.lines.push({ t: "does not count in the cost" });
     }
-    if (counted(ws)) {
-      spec.delta = "vs " + pct(ws.target, 0) + " target";
+    if (counted(ws) && line) {
+      spec.delta = "vs " + pct(ws.target) + " line";
+      spec.lines.push({ b: signed(-ws.weight * ws.slack), t: "added to its cost" +
+        (ws.weight !== 1 ? " (" + signed(-ws.slack) + " over, counted" + weightTag(ws.weight) + ")" : "") });
+      var back = lineBackText(-ws.slack, resets, now);
+      if (back) spec.lines.push({ t: back });
+    } else if (counted(ws)) {
+      spec.delta = "vs " + pct(ws.target) + " target";
       spec.lines.push({ t: overPts(ws.slack) + " pts" + (ws.weight !== 1 ? " · counts" + weightTag(ws.weight) + " in the cost" : "") });
       if (sessionLaneNote(a, w)) spec.lines.push({ t: sessionLaneNote(a, w) });
     } else if (gatedOnly(w, ws) && placed) {
-      spec.delta = "vs " + pct(curve, 0) + " curve";
+      spec.delta = "vs " + pct(curve, 0) + (line ? " line" : " curve");
     }
     if (stt === "blocked") spec.lines.push({ t: "takes no new conversations on this window's requests; bound ones " +
       "move where another seat can take the model" });
@@ -3506,10 +3563,12 @@ time[data-ts] { cursor: help; }
     return Math.abs(gap) < PACE_BAND ? "on curve" : gap < 0 ? "under curve" : "above curve";
   }
 
-  /* Where a window that the cost does not weigh stands on its curve now: the
-     5-hour view's straight line, elapsed over the window, for the session
-     window, and the scorer's curve for any other. */
+  /* Where a window that the cost does not weigh stands on its curve now: for
+     the session window the 5h line while that is on, else the 5-hour view's
+     straight line, elapsed over the window; the scorer's curve for any
+     other. */
   function curveAt(w, ws, now) {
+    if (lineOn() && onLine(ws)) return ws.target;
     if (w.kind === "five_hour" && openWindow(w)) {
       return clamp(1 - (parseT(w.resets_at).getTime() - now) / (w.duration / 1e6), 0, 1);
     }
@@ -3518,16 +3577,19 @@ time[data-ts] { cursor: help; }
 
   function laneAria(a, w, ws, stt, marks) {
     var now = nowMs(), curve = openWindow(w) ? curveAt(w, ws, now) : null, resets = parseT(w.resets_at);
+    var line = lineOn() && onLine(ws);
     return seatLabel(a) + ", " + windowName(w) + ", " +
       (marks || []).map(function (m) {
         return rankLabel(m.fam) + " rank " + (m.label === "#?" ? "unknown" : m.label.slice(1)) +
           (m.lead ? ", takes the next new " + rankLabel(m.fam) + " conversation" : "") + ", ";
       }).join("") +
-      (stt === "limit" && num(curve) ? curveVerdict(w, curve) + ", " : "") + STATE_META[stt].label +
+      (stt === "limit" && num(curve) ? curveVerdict(w, curve) + ", " : "") +
+      STATE_META[stt].label + (stt === "lineUnder" ? ", adds nothing to its cost" : "") +
       (advisory(w, stt) ? ", headroom critical" : "") +
       ", " + pct(w.utilization) + " used" +
-      (counted(ws) ? ", target " + pct(ws.target) + ", " + overText(ws.slack) : "") +
-      (gatedOnly(w, ws) && num(curve) ? ", curve " + pct(curve) : "") +
+      (counted(ws) ? line ? ", line " + pct(ws.target) + ", " + signed(-ws.weight * ws.slack) + " points added to its cost"
+        : ", target " + pct(ws.target) + ", " + overText(ws.slack) : "") +
+      (gatedOnly(w, ws) && num(curve) ? (line ? ", line " : ", curve ") + pct(curve) : "") +
       (counted(ws) && sessionLaneNote(a, w) ? ", " + sessionLaneNote(a, w) : "") +
       (ceilingFor(a, w) !== null ? ", ceiling " + ceilText(ceilingFor(a, w)) + (atCeiling(a, w) ? ", at its ceiling" : "") : "") +
       (resets ? ", " + resetText(resets, now) : "");
@@ -3649,7 +3711,7 @@ time[data-ts] { cursor: help; }
     svg("circle", { r: 7, fill: "color-mix(in srgb, var(--info) 40%, var(--surface-1))", stroke: "color-mix(in srgb, var(--info) 85%, transparent)" }, disc);
     svgText(disc, 0, 3.2, "1", "", { "font-size": 9, "font-weight": 700, "text-anchor": "middle", fill: "var(--ink-1)" });
     legendRow(marks, disc, "seat's turn for the next new conversation").id = "tl-disc-key";
-    legendRow(marks, SW_TICK, "target");
+    legendRow(marks, SW_TICK, "target").id = "tl-tick-key";
     var past = legendRow(marks, SW_PAST_TICK, "target above 100%");
     past.id = "tl-past-key";
     past.hidden = true;
@@ -4585,7 +4647,7 @@ time[data-ts] { cursor: help; }
 
     /* Rows. The legend names a cut end only where a bar has one, and a held
        seat's other windows only while a seat is held. */
-    var anyCut = false, anyHeld = false, anyCurve = false, anyPast = false, drawnStates = Object.create(null);
+    var anyCut = false, anyHeld = false, anyCurve = false, anyLine = false, anyPast = false, drawnStates = Object.create(null);
     /* A seat's stripe and highlight end one bar gap below its last bar. */
     var padB = (geo.lane - geo.bar) / 2;
 
@@ -4730,7 +4792,9 @@ time[data-ts] { cursor: help; }
         var ceilHeld = ceilHolds(a, w);
         var drawn = ceilHeld ? CEIL_META : eligible || holdsBack(w) ? meta : HELD_META;
         drawnStates[stt] = true;
-        anyCurve = anyCurve || gutter.metW > 0 && curveTicked(w, ws);
+        var onIt = lineOn() && onLine(ws);
+        anyLine = anyLine || onIt;
+        anyCurve = anyCurve || gutter.metW > 0 && curveTicked(w, ws) && !onIt;
         anyPast = anyPast || pastFull(ws);
         var cy = lane.y + geo.lane / 2;
 
@@ -4864,6 +4928,7 @@ time[data-ts] { cursor: help; }
     $("tl-ceilheld-key").hidden = !seats.some(function (a) { return ceilHeldWindows(a).length > 0; });
     $("tl-pause-key").hidden = !seats.some(function (a) { return !!pauseOf(a); });
     $("tl-curve-key").hidden = !anyCurve;
+    $("tl-tick-key").lastChild.textContent = anyLine ? "target, or the " + LINE_NAME + " on 5h bars" : "target";
     $("tl-past-key").hidden = !anyPast;
     [].forEach.call($("timeline-states").querySelectorAll("[data-states]"), function (li) {
       li.hidden = !li.getAttribute("data-states").split(" ").some(function (k) { return drawnStates[k]; });
@@ -4893,10 +4958,11 @@ time[data-ts] { cursor: help; }
 
   /* Whether a window's meter carries a gap connector: the cost weighs it, so
      it has a target, and the gap is outside the on-pace band, where the
-     dotted run would sit under the tick. A gated session window and a window
+     dotted run would sit under the tick. Every point over the 5h line adds to
+     the cost, so no band applies there. A gated session window and a window
      the scorer never evaluated have no target and get nothing. */
   function gapDrawn(ws) {
-    return counted(ws) && num(ws.target) && Math.abs(ws.slack) >= PACE_BAND;
+    return counted(ws) && num(ws.target) && (Math.abs(ws.slack) >= PACE_BAND || (lineOn() && onLine(ws)));
   }
 
   /* Whether a paced window's target stands past full, beyond the end of the
@@ -4963,12 +5029,14 @@ time[data-ts] { cursor: help; }
       /* A window the cost does not weigh still sits somewhere on the curve,
          and the tooltip quotes that figure, so the meter shows where: a paler
          dashed tick rather than the target's solid one, because nothing holds
-         this window to it. */
+         this window to it. The 5h line keeps the solid tick, since crossing it
+         adds to the cost. */
+      var solid = lineOn() && onLine(ws);
       var kx = metX + metW * clamp(curveAt(w, ws, nowMs()), 0, 1);
       svg("line", { x1: kx, x2: kx, y1: y - 2, y2: y + MET_H + 2,
         stroke: "var(--surface-1)", "stroke-width": 4 }, parent);
       svg("line", { x1: kx, x2: kx, y1: y - 2, y2: y + MET_H + 2,
-        stroke: "var(--ink-3)", "stroke-width": 1.5, "stroke-dasharray": "2 1.6" }, parent);
+        stroke: solid ? "var(--ink-1)" : "var(--ink-3)", "stroke-width": 1.5, "stroke-dasharray": solid ? null : "2 1.6" }, parent);
     }
     if (w.utilization > 1) {
       svg("path", { d: "M" + (metX + metW + 3) + " " + (cy - 3.5) +
@@ -6583,6 +6651,9 @@ time[data-ts] { cursor: help; }
     renderPaceView(fams, view, capDrawn, sessionShown);
     $("pace-week").hidden = view === PACE_SESSION;
     $("pace-five").hidden = view !== PACE_SESSION;
+    /* The plan's curve has no part in this view while only the 5h line is on
+       it. */
+    $("pace-tune").hidden = view === PACE_SESSION && lineOn() && !drawsSessionPlan(st);
     $("pace-note").toggleAttribute("data-off", view === PACE_SESSION);
     $("session-note").toggleAttribute("data-off", view !== PACE_SESSION);
     /* Both notes are written whichever view shows, so the fold holding them
@@ -6591,7 +6662,7 @@ time[data-ts] { cursor: help; }
     renderTune(st, ranks);
     renderSessionNote(st);
     paceArgs = [st, seats, ranks];
-    if (view === PACE_SESSION) { renderSession(st, seats); steadyPaceList(st, seats, ranks, capDrawn); return; }
+    if (view === PACE_SESSION) { renderSession(st, seats, ranks); steadyPaceList(st, seats, ranks, capDrawn); return; }
     var pace = (st.config && st.config.pace) || {};
 
     var fr = paceFrame(host), W = fr.W, H = fr.H, m = fr.m, pw = fr.pw, ph = fr.ph;
@@ -6972,9 +7043,18 @@ time[data-ts] { cursor: help; }
 
     say("how the next pick is chosen", [
       "On the serving priority tier, the free seat with the lowest cost goes first. Cost is the weighted gap in points between use and target, so a seat behind its target goes ahead.",
+      termShown(wts.session_weight) && !noSessionPool(stableAuths(st.auths)) && "Use over the " + LINE_NAME + " adds to it.",
       boosted && "A boosted seat goes ahead of the rest, for the requests its boost covers, until the boost ends.",
       anySessionOnly(st) && "After any boosted seat, seats with no weekly cap on that kind of request go ahead of seats with one, because " + SESSION_SHORT + " is all they have.",
       fams.length && termShown(wts.scoped_weight) && "{f} requests have their own order because {w} counts in their cost, while other requests ignore it.".replace("{f}", kinds).replace("{w}", caps)]);
+
+    /* No seat shown with a 5-hour window leaves the line nothing to read. */
+    if (termShown(wts.session_weight) && !noSessionPool(stableAuths(st.auths))) {
+      say("the " + LINE_NAME, ["Each point over the " + LINE_NAME + " adds " + +wts.session_weight.toFixed(2) + " to a seat's cost. " +
+        "The line rises evenly from 10% when the window opens to 90% at its reset. At or under it, cost stays the same. " +
+        "A seat over the line can still go first. The line never moves a conversation. " +
+        "If the parent's seat is over the line and any seat is free, a new subagent ranks like a new conversation."]);
+    }
 
     say("when a seat isn't free", [
       "A seat isn't free if it is full at 100%, refused by Anthropic, paused by you, at its ceiling, stopped by the host, or has no recent reading. " +
@@ -6996,9 +7076,9 @@ time[data-ts] { cursor: help; }
 
   /* The 5-hour window is a rate limit, and its view puts each seat's mark and
      recorded line on a 5-hour axis, against the 7-day views' target curve with
-     a gap to it where some seat's cost weighs the window (pace.session-weight,
-     or always on a SessionOnly seat), and against a straight reference line
-     where none does. Under that line here is headroom rather than a verdict,
+     a gap to it on a SessionOnly seat, against the 5h line while
+     pace.session-weight is above zero, and against a straight reference line
+     where neither holds. Under that line here is headroom rather than a verdict,
      because the window resets several times a day and unused capacity is not
      carried; what that headroom is worth in a pick is the weights' to say, and
      the view's line, labels and note read the running value. What the window
@@ -7076,7 +7156,7 @@ time[data-ts] { cursor: help; }
     return rows;
   }
 
-  function renderSession(st, seats) {
+  function renderSession(st, seats, ranks) {
     var host = $("session-chart");
     host.textContent = "";
     var paceCfg = (st.config && st.config.pace) || {};
@@ -7087,7 +7167,7 @@ time[data-ts] { cursor: help; }
     /* A seat with no weekly cap on Standard requests is always paced against
        this window, so with no session weight running the curve is still the
        target, and only such a seat is read against it. */
-    var hasSessionOnly = anySessionOnly(st, STANDARD);
+    var hasSessionOnly = drawsSessionPlan(st);
     var sessionOnlyPaced = !counts && hasSessionOnly, onTarget = counts || sessionOnlyPaced;
     var weightClause = sessionWeightClause(paceCfg, hasSessionOnly);
     var sub = $("session-sub");
@@ -7113,7 +7193,7 @@ time[data-ts] { cursor: help; }
       return entry;
     });
 
-    var top = onTarget ? curveTop(paceCfg) : 0;
+    var top = hasSessionOnly ? curveTop(paceCfg) : counts ? 1 : 0;
     series.forEach(function (s) {
       if (s.gap) return;
       top = Math.max(top, s.w.utilization + 0.05);
@@ -7128,11 +7208,11 @@ time[data-ts] { cursor: help; }
       "class": "pace", width: W, height: H, viewBox: "0 0 " + W + " " + H,
       role: "group",
       "aria-label": "Each seat's 5-hour use by hours into its own window, against the " +
-        (counts ? "target curve: one mark per seat, with its recorded line and its gap label"
+        (counts ? LINE_NAME + ", 10% as the window opens and 90% at its reset: one mark per seat, with its recorded line, and a gap label on each seat over it"
           : sessionOnlyPaced ? "target curve: one mark per seat, with its recorded line, and a gap label on each seat with " +
             "no weekly cap"
           : "curve for reference: one mark per seat, with its recorded line") +
-        (weightClause ? (wt === 0 && !hasSessionOnly ? "; it " : "; its gap ") + weightClause : "") +
+        (weightClause ? (counts ? "; " : !hasSessionOnly ? "; it " : "; its gap ") + weightClause : "") +
         "; " + SESSION_GATES
     }, host);
 
@@ -7147,22 +7227,29 @@ time[data-ts] { cursor: help; }
     svgText(root, m.l + pw / 2, H - 8, "hours into each seat's own window", "t-muted",
       { "font-size": 10.5, "text-anchor": "middle" });
     svgText(root, m.l - 38, m.t - 6, "% used", "t-muted", { "font-size": 10.5 });
-    /* Where some seat's cost weighs this window, the 7-day curve over the
-       5-hour window is its target, drawn as on the 7-day views with each
-       paced seat's gap to it. Where no seat's cost weighs it, reaching full
-       is no aim, so the line is a reference: straight from nothing to full
-       across the window, dashed and fainter, with no gaps. */
+    /* The target of a seat with no weekly cap is the 7-day curve over the
+       5-hour window, drawn as on the 7-day views, and dashed where the 5h
+       line, which every other seat is read against, is drawn too. With
+       neither, reaching full is no aim, so the line is a reference: straight
+       from nothing to full across the window, dashed and fainter, with no
+       gaps. */
+    if (counts && hasSessionOnly) {
+      svg("path", { d: curvePath(paceCfg, function (e) { return X(e * SESSION_HOURS); }, Y, true), fill: "none", stroke: "var(--ink-1)",
+        "stroke-width": 1.4, "stroke-linecap": "round", "stroke-dasharray": "5 4", opacity: .5 }, root);
+    }
     svg("path", {
-      d: onTarget ? curvePath(paceCfg, function (e) { return X(e * SESSION_HOURS); }, Y, true)
+      d: counts ? "M" + X(0) + " " + Y(sessionLine(0)) + "L" + X(SESSION_HOURS) + " " + Y(sessionLine(1))
+        : onTarget ? curvePath(paceCfg, function (e) { return X(e * SESSION_HOURS); }, Y, true)
         : "M" + X(0) + " " + Y(0) + "L" + X(SESSION_HOURS) + " " + Y(1),
       fill: "none", stroke: "var(--ink-1)", "stroke-width": onTarget ? 2 : 1.4, "stroke-linecap": "round",
       "stroke-dasharray": onTarget ? null : "5 4", opacity: onTarget ? .78 : .5
     }, root);
-    if (onTarget) capRunMark(root, paceCfg, function (e) { return X(e * SESSION_HOURS); }, Y, { opacity: .78 });
-    var curveLabel = svgText(root, X(SESSION_HOURS) - 4, onTarget ? curveLabelY(paceCfg, Y, m.t) : Math.max(m.t + 1, Y(1)) - 5,
-      onTarget ? curveLabelText(paceCfg, counts ? "target" : "target, no weekly cap",
+    if (sessionOnlyPaced) capRunMark(root, paceCfg, function (e) { return X(e * SESSION_HOURS); }, Y, { opacity: .78 });
+    var curveLabel = svgText(root, X(SESSION_HOURS) - 4, counts ? Y(sessionLine(1)) - 7 : onTarget ? curveLabelY(paceCfg, Y, m.t) : Math.max(m.t + 1, Y(1)) - 5,
+      counts ? LINE_NAME + " \u00b7 10% at the start, 90% at the reset" : onTarget ? curveLabelText(paceCfg, "target, no weekly cap",
         function (e) { return (e * SESSION_HOURS).toFixed(1) + " h"; }) : "time passed in the window",
-      "t-muted curve-label", { "font-size": 10.5, "text-anchor": "end", "font-weight": 600 });
+      "t-muted curve-label", { "font-size": 10.5, "text-anchor": "end", "font-weight": 600,
+        stroke: "var(--surface-1)", "stroke-width": counts && hasSessionOnly ? 4 : 0, "paint-order": "stroke" });
 
     var plotted = 0, labels = [], anyEst = false, anyUnrec = false, anyLock = false, holds = {}, anyReset = false, anyBoost = false;
     /* Layers, as on the 7-day views: every refusal's sleeve below every
@@ -7187,7 +7274,7 @@ time[data-ts] { cursor: help; }
          also reads where it does not, and nothing while the drawn curve is
          the target of the seats with no weekly cap, since the straight line
          is then not drawn. */
-      var paced = counts || (sessionOnlyPaced && sessionOnly(famScore(a, STANDARD)));
+      var seatLined = lined(a), paced = counts || (sessionOnlyPaced && sessionOnly(famScore(a, STANDARD)));
       var along = paced ? (ws ? ws.target : null) : sessionOnlyPaced ? null : curveAt(s.w, ws, now);
       var sHead = { seat: seatLabel(a), col: col, win: SESSION_SHORT, kind: "five_hour" };
       var key = a.auth_id + ":five_hour:";
@@ -7201,7 +7288,8 @@ time[data-ts] { cursor: help; }
          second hover. */
       var headAria = seatLabel(a) + ", " + windowName({ kind: "five_hour" }) + ", " + hoursIn.toFixed(1) + " of " + SESSION_HOURS + " hours elapsed" +
         ", " + pct(s.w.utilization) + " used" +
-        (paced ? (ws ? ", target " + pct(ws.target) + ", " + overText(ws.slack) : "") : num(along) ? ", curve " + pct(along) : "") +
+        (seatLined ? (ws ? ", line " + pct(ws.target) + (overLine(a.score) ? ", over it" : ", under it") : "")
+          : paced ? (ws ? ", target " + pct(ws.target) + ", " + overText(ws.slack) : "") : num(along) ? ", curve " + pct(along) : "") +
         ", resets " + relText(s.resets, now) +
         ", last hour " + lastHour + liveAria(locks5.live, now) + (note5 ? ", " + note5 : "");
       if (s.cur.length >= 2) {
@@ -7234,14 +7322,14 @@ time[data-ts] { cursor: help; }
       hg.setAttribute("data-seat", a.auth_id);
       hg.setAttribute("data-fk", "sh:" + a.auth_id);
       var estLine = estCur ? estCur + " of " + s.cur.length + " readings estimated" : "";
-      var tip5 = markTip(sHead, hoursIn.toFixed(1) + " h of " + SESSION_HOURS, s.w.utilization, along, paced ? "target" : "curve", locks5.live, now);
+      var tip5 = markTip(sHead, hoursIn.toFixed(1) + " h of " + SESSION_HOURS, s.w.utilization, along, seatLined ? "line" : paced ? "target" : "curve", locks5.live, now);
       if (note5) tip5.lines.push({ t: note5 });
       setTip(hg, tip5);
       hg.setAttribute("aria-label", headAria + (estLine ? ", " + estLine : ""));
       /* Where the window counts for this seat, the dotted line is the gap to
          the target at its own elapsed, as on the 7-day views; the present
          reading is always observed. */
-      if (paced && ws && Math.abs(ws.slack) >= PACE_BAND) {
+      if (paced && ws && (seatLined ? !!overLine(a.score) : Math.abs(ws.slack) >= PACE_BAND)) {
         head(hg, labels, a, cx, cy, Y(ws.target), overPts(ws.slack));
       }
       svg("circle", { "class": "hit", cx: cx, cy: cy, r: 13, fill: "transparent" }, hg);
@@ -7259,7 +7347,7 @@ time[data-ts] { cursor: help; }
     }
 
     lineLegend(host, holds, anyEst, anyUnrec, anyLock, anyReset, anyBoost);
-    sessionList($("session-rank"), sessionRows(seats, paceCfg, now), root);
+    sessionList($("session-rank"), sessionRows(seats, paceCfg, now), root, ranks.lead[STANDARD]);
   }
 
   /* A seat's 5-hour window, or null where its reading has none. */
@@ -7286,6 +7374,12 @@ time[data-ts] { cursor: help; }
       var d = outlookDetail(o);
       d.lines = unread ? [{ t: unread, tone: "muted" }]
         : [{ t: d.lines.map(function (l) { return l.t; }).join(" \u00b7 "), tone: d.lines.length ? d.lines[0].tone : "" }];
+      if (lined(a) && d.meter) {
+        d.over = overLine(sc);
+        var back = d.over && d.idle && !unread && lineBackText(-d.over.slack, o.resets, now);
+        if (back) d.lines = [{ t: back + " \u00b7 " + resetText(o.resets, now), tone: "" }];
+        d.meter.tick = sessionLine(1 - (o.resets.getTime() - now) / SESSION_MS);
+      }
       return Object.assign({ a: a }, d);
     });
   }
@@ -7296,16 +7390,22 @@ time[data-ts] { cursor: help; }
     var wts = (st.config && st.config.pace) || {};
     var dl = h("dl", "");
     note.appendChild(dl);
-    var hasSessionOnly = anySessionOnly(st, STANDARD);
+    var hasSessionOnly = drawsSessionPlan(st);
     var say = function (term, text) { def(dl, term).appendChild(document.createTextNode(text)); };
     var counted = termShown(wts.session_weight);
+    var meters = " On each seat's meter, the solid part is use so far and the faint part is where the last hour's rate would take it.";
     say("why check the 5-hour window", (counted
-      ? "The 5h Standard window is set to count in cost, so it adds its gap to a seat's cost. If it is full or refused, it still takes a seat out, so check here when a pick makes no sense from the 7-day windows."
+      ? "A seat over its " + LINE_NAME + " can rank lower than its weekly use suggests. A full or refused window takes the seat out. " +
+        "Sending fewer new conversations to a seat that is filling fast helps prevent forced moves, which cost each conversation its prompt cache."
       : "The " + SESSION_SHORT + " window resets several times a day, so it doesn't count in cost. If it is full or refused, it still takes a seat out, so check here when a pick makes no sense in the 7-day views.") +
-      (hasSessionOnly && !counted ? " A seat with no weekly cap on a kind of request is the exception: " + SESSION_SHORT + " is all it has, so its cost uses that window." : ""));
-    say(counted || hasSessionOnly ? "the target line and meters" : "the straight line and meters", counted || hasSessionOnly
-      ? "The line is the target, the same weekly plan squeezed into five hours. On each seat's meter, the solid part is use so far and the faint part is where the last hour's rate would take it."
-      : "The straight line shows time passing in the window. On each seat's meter, the solid part is use so far and the faint part is where the last hour's rate would take it.");
+      (hasSessionOnly ? " A seat with no weekly cap on a kind of request is the exception: " + SESSION_SHORT + " is all it has, so its cost uses that window." : ""));
+    if (counted) {
+      say("the " + LINE_NAME + " and meters", "The tick marks the " + LINE_NAME + ", which rises evenly from 10% when the window opens to 90% at its reset." +
+        (hasSessionOnly ? " The dashed curve is the weekly plan over five hours, which is the target instead for a seat with no weekly cap." : "") + meters);
+    } else {
+      say(hasSessionOnly ? "the target line and meters" : "the straight line and meters", (hasSessionOnly
+        ? "The line is the target, the same weekly plan squeezed into five hours." : "The straight line shows time passing in the window.") + meters);
+    }
     say("lines and marks", LINES_TEXT);
     say("who drove a steep stretch", "Use is measured per seat, not per conversation, so a steep stretch may come from any conversation on that seat at the time. The routing log keeps only recent decisions.");
   }
@@ -7338,12 +7438,13 @@ time[data-ts] { cursor: help; }
     }
     var rate = recentSlope(o.samples, budget ? OUTLOOK_WEEKLY_MS : OUTLOOK_SESSION_MS);
     if (!num(rate) || rate <= 0) {
-      return { at: o.cur, tone: "", line: "no use in the last " + (budget ? "24h" : "hour") };
+      return { at: o.cur, tone: "", idle: true, line: "no use in the last " + (budget ? "24h" : "hour") };
     }
     var at = o.cur + rate * Math.max(0, reset - o.now) / 3600000 / 100;
     if (at >= 1) {
-      var full = spanClock(o.now + (1 - o.cur) * 100 / rate * 3600000, o.now);
-      return { at: 1, tone: budget ? "" : "serious", line: "full by " + full };
+      var toFull = (1 - o.cur) * 100 / rate * 3600000;
+      return budget ? { at: 1, tone: "", line: "full by " + spanClock(o.now + toFull, o.now) }
+        : { at: 1, tone: "serious", line: "full in ~" + durText(Math.ceil(toFull / 60000) * 60) };
     }
     return { at: at, tone: "", line: budget ? "on course to leave " + pct(1 - at, 0) + " unused"
       : "on course for " + pct(at, 0) };
@@ -7361,7 +7462,7 @@ time[data-ts] { cursor: help; }
     if (out) lines.push({ t: out.line, tone: out.tone });
     if (o.resets && !brief) lines.push({ t: resetText(o.resets, o.now), tone: "muted" });
     return {
-      figure: pct(o.cur, 0), lines: lines,
+      figure: pct(o.cur, 0), lines: lines, idle: !!(out && out.idle),
       meter: { from: o.cur, to: out ? out.at : o.cur, tick: o.weekly && num(o.target) ? o.target : null }
     };
   }
@@ -7374,8 +7475,10 @@ time[data-ts] { cursor: help; }
 
   /* The 5-hour list, in the rankings' own rows without their rank column:
      the seat, its use now, and under them its meter and one line, where it is headed by its
-     reset and when that is. Pointing at a row lifts its seat on the chart. */
-  function sessionList(host, rows, root) {
+     reset and when that is. The row of lead, the seat the next new
+     conversation lands on, is tinted as there. Pointing at a row lifts its
+     seat on the chart. */
+  function sessionList(host, rows, root, lead) {
     var top = host.getAttribute("data-view") === PACE_SESSION ? host.scrollTop : 0;
     host.setAttribute("data-view", PACE_SESSION);
     host.textContent = "";
@@ -7387,8 +7490,11 @@ time[data-ts] { cursor: help; }
     rows.forEach(function (r) {
       var li = ul.appendChild(h("li", "rank-row", ""));
       li.setAttribute("data-seat", r.a.auth_id);
+      if (r.a.auth_id === lead) li.setAttribute("data-lead", "true");
       li.appendChild(seatMark(r.a));
-      li.appendChild(h("span", "rank-cost", r.figure));
+      var fig = li.appendChild(h("span", "rank-cost", ""));
+      if (r.over) fig.appendChild(h("span", "over-line", overPts(r.over.slack)));
+      fig.appendChild(document.createTextNode(r.figure));
       seatDetail(li.appendChild(h("div", "rank-detail", "")), r.a, r);
       li.addEventListener("pointerenter", function () { focusSeat(root, r.a.auth_id); });
       li.addEventListener("pointerleave", function () { focusSeat(root, seatOn(root, document.activeElement)); });
@@ -7916,13 +8022,18 @@ time[data-ts] { cursor: help; }
        chart: its dashed line is the curve, and on the 5-hour view the
        straight line from nothing to full across each window. A seat with no
        weekly cap on Standard requests is paced against its 5-hour window, so
-       on that view it keeps its target. */
+       on that view it keeps its target, and any other seat has the 5h line
+       while that is on. */
     var weightOf = { five_hour: pace.session_weight, seven_day: pace.weekly_weight, weekly_scoped: pace.scoped_weight };
     var reference = !termShown(weightOf[view.kind]);
     var targeted = function (a) {
       return !reference || (view.kind === "five_hour" && sessionOnly(famScore(a, STANDARD)));
     };
+    var linedHere = function (a) { return view.kind === "five_hour" && lined(a); };
     var cyclePath = function (X, start, dur, Y, a) {
+      if (linedHere(a)) {
+        return "M" + X(start).toFixed(2) + " " + Y(sessionLine(0)).toFixed(2) + "L" + X(start + dur).toFixed(2) + " " + Y(sessionLine(1)).toFixed(2);
+      }
       return !targeted(a) && view.kind === "five_hour"
         ? "M" + X(start).toFixed(2) + " " + Y(0).toFixed(2) + "L" + X(start + dur).toFixed(2) + " " + Y(1).toFixed(2)
         : curvePath(pace, calendarX(X, start, dur), Y);
@@ -8498,7 +8609,9 @@ time[data-ts] { cursor: help; }
         "class": "pace hist-tl", width: W, height: TOTAL, viewBox: "0 0 " + W + " " + TOTAL,
         role: "group", tabindex: 0, "data-fk": "hist-chart:" + view.id,
         "aria-label": view.label + (stacked ? " use stacked by seat against what the pool holds, "
-          : " use over time with " + (data.every(function (sd) { return targeted(sd.a); }) ? "its target"
+          : " use over time with " + (data.some(function (sd) { return linedHere(sd.a); })
+            ? data.every(function (sd) { return linedHere(sd.a); }) ? "the " + LINE_NAME : "each seat's target or " + LINE_NAME
+            : data.every(function (sd) { return targeted(sd.a); }) ? "its target"
             : data.some(function (sd) { return targeted(sd.a); }) ? "each seat's target or curve" : "its curve") + ", ") +
           absTime(new Date(t0)) + " to " + absTime(new Date(t1)) +
           ". Drag the plot or the strip below to pan; arrow keys step, plus and minus zoom, End returns to now."
@@ -8706,7 +8819,8 @@ time[data-ts] { cursor: help; }
         [SW_WEEKEND, "weekend"]
       ] : [
         [SW_CURVE, CURVE_KEY],
-        [SW_TARGET, "target"],
+        [SW_TARGET, !data.some(function (sd) { return linedHere(sd.a); }) ? "target"
+          : data.every(function (sd) { return linedHere(sd.a); }) ? LINE_NAME : LINE_NAME + ", or target with no weekly cap"],
         [SW_WEEKEND, "weekend"]
       ].filter(function (it) {
         return it[0] === SW_CURVE ? !data.every(function (sd) { return targeted(sd.a); })
@@ -8967,7 +9081,7 @@ time[data-ts] { cursor: help; }
 
   /* The lane states, least to most severe, so a seat's row can carry the one
      that says the most about it. */
-  var STATE_ORDER = ["unknown", "limit", "under", "on", "over", "spent", "blocked"];
+  var STATE_ORDER = ["unknown", "limit", "lineUnder", "under", "on", "over", "lineOver", "spent", "blocked"];
 
   /* The state a seat's row carries for one family: the scorer's own hold
      where it holds the seat off the family, else the most severe lane state
@@ -9009,11 +9123,10 @@ time[data-ts] { cursor: help; }
     host.textContent = "";
     var wts = (st.config && st.config.pace) || {};
     var fams = scopedFamilies(st);
-    var std = [];
-    if (termShown(wts.weekly_weight)) std.push(termClause(WEEKLY_SHORT, wts.weekly_weight));
-    if (termShown(wts.session_weight) && !noSessionPool(stableAuths(st.auths))) {
-      std.push(termClause(SESSION_SHORT, wts.session_weight));
-    }
+    var week = termShown(wts.weekly_weight) ? [termClause(WEEKLY_SHORT, wts.weekly_weight)] : [];
+    var overs = termShown(wts.session_weight) && !noSessionPool(stableAuths(st.auths))
+      ? ["points over the " + LINE_NAME + weightTag(wts.session_weight)] : [];
+    var std = week.concat(overs);
     function line(name, text) {
       if (host.childNodes.length) host.appendChild(document.createTextNode(" · "));
       host.appendChild(h("b", "", name));
@@ -9025,7 +9138,7 @@ time[data-ts] { cursor: help; }
     if (fams.indexOf(view) >= 0) {
       var scoped = famPace(st, view).scoped_weight;
       if (!termShown(scoped)) line(view + " cost", "= Standard cost (" + capShort(view) + " weighs nothing)");
-      else line(view + " cost", "= " + (std.length ? std.join(" + ") + " + " : "") + termClause(capShort(view), scoped));
+      else line(view + " cost", "= " + week.concat(termClause(capShort(view), scoped), overs).join(" + "));
     }
     /* While a SessionOnly seat for the family shown is eligible, it costs its
        5-hour gap alone and ranks ahead of the rest. */
@@ -9065,6 +9178,31 @@ time[data-ts] { cursor: help; }
       box.appendChild(gl);
     }
     return box;
+  }
+
+  /* The order a cost's terms are written in, wherever the page adds one up. */
+  var TERM_ORDER = ["seven_day", "weekly_scoped", "five_hour"];
+
+  /* The place seat a would have for family fam, from 1, if the 5h line added
+     nothing to any seat's cost. */
+  function placeOffLine(st, ranks, a, fam) {
+    var ranked = routingAuths(st).filter(function (x) { return ranks.byFam[fam][x.auth_id] !== undefined; });
+    /* Summed afresh, in the scorer's order: taking the term back out of the
+       cost can leave two tied seats a rounding error apart. */
+    return rankAuths(ranked, fam, function (sc) {
+      var o5 = overLine(sc);
+      return (sc.windows || []).reduce(function (n, ws) { return counted(ws) && ws !== o5 ? n - ws.weight * ws.slack : n; }, 0);
+    }).indexOf(a) + 1;
+  }
+
+  /* The sum a cost over the 5h line comes to, each term at its weight and
+     rounded as costTenths rounds it, so the line meets the cost above it. */
+  function costSum(sc, fam) {
+    var term = function (ws, name) { return ws ? signed(Math.round(ws.weight * -ws.slack * 1000) / 1000) + "\u00a0" + name : ""; };
+    var line = h("div", "ol-line cost-sum", [term(pacedWindow(sc, PACE_KIND), "week"), term(pacedWindow(sc, "weekly_scoped"), fam)]
+      .filter(Boolean).join(" ") + " ");
+    line.appendChild(h("b", "", term(overLine(sc), "over\u00a05h")));
+    return line;
   }
 
   function rankList(st, seats, ranks, fam) {
@@ -9284,7 +9422,14 @@ time[data-ts] { cursor: help; }
       var det = o ? outlookDetail(o, true) : blankDetail(why || "no reading");
       if (o && why) det.lines = [{ t: why, tone: "muted" }];
       if (o && sessionOnlyRow && det.meter) det.meter.tick = o.target;
-      seatDetail(li.appendChild(h("div", "rank-detail", "")), a, det);
+      var detail = li.appendChild(h("div", "rank-detail", ""));
+      seatDetail(detail, a, det);
+      if (ranked && overLine(sc)) {
+        var meter = detail.querySelector(".ol-meter");
+        var after = meter ? meter.nextSibling : detail.firstChild, place = placeOffLine(st, ranks, a, fam);
+        detail.insertBefore(costSum(sc, fam), after);
+        if (place !== rank + 1) detail.insertBefore(h("div", "ol-line", "#" + place + " without the " + LINE_NAME), after);
+      }
       ul.appendChild(li);
     });
     block.appendChild(ul);
@@ -9324,7 +9469,8 @@ time[data-ts] { cursor: help; }
   }
 
   function renderDecisions(st) {
-    if (!regionChanged("decisions", [visibleDecisions(st), seatMarks(st), scopedFamilies(st)])) return;
+    var hidden = hiddenIDs(st);
+    if (!regionChanged("decisions", [visibleDecisions(st), seatMarks(st), scopedFamilies(st), Object.keys(hidden)])) return;
     var host = $("decisions");
     /* The list scrolls inside its card; a rebuild puts the reader back where
        they were. */
@@ -9418,8 +9564,8 @@ time[data-ts] { cursor: help; }
            a line of text under every row in the log. A failover, a cold pick
            and a decline are each rare enough to read in place. */
         tail.appendChild(dec.kind === "affinity-hit"
-          ? tipOnly(h("span", "dec-why", "why"), nameIDs(dec.note))
-          : h("span", "dec-note", nameIDs(dec.note)));
+          ? tipOnly(h("span", "dec-why", "why"), nameIDs(dec.note, hidden))
+          : h("span", "dec-note", nameIDs(dec.note, hidden)));
       }
       sum.appendChild(tail);
 
@@ -9441,11 +9587,14 @@ time[data-ts] { cursor: help; }
       body.appendChild(p);
       return body;
     }
+    /* A decision scored on the 5h line prints each term at its weight, so the
+       row comes to its cost. */
+    var summed = dec.scores.some(function (s) { return !sessionOnly(s) && (s.windows || []).some(onLine); });
     var tbl = h("table", "scores");
     tbl.appendChild(h("caption", "", "Candidate costs"));
     var thead = h("thead", "");
     var hr = h("tr", "");
-    ["Seat", "Cost", "Eligibility", "Gap by window (+ over · − under target)"].forEach(function (c, i) {
+    ["Seat", "Cost", "Eligibility", summed ? "How it adds up" : "Gap by window (+ over · − under target)"].forEach(function (c, i) {
       var th = h("th", i === 1 ? "n" : "", c);
       hr.appendChild(th);
     });
@@ -9498,16 +9647,22 @@ time[data-ts] { cursor: help; }
          A zero weight retires it from the score; a reading that is not a
          number leaves it weighted with nothing to print. */
       var span = h("span", "win-gaps");
-      (s.windows || []).forEach(function (ws) {
+      (s.windows || []).filter(function (ws) {
+        return ws.kind !== "weekly_scoped" || ws.weight > 0 || !summed;
+      }).sort(function (x, y) {
+        return summed ? TERM_ORDER.indexOf(x.kind) - TERM_ORDER.indexOf(y.kind) : 0;
+      }).forEach(function (ws) {
         var item = h("span", "");
         item.appendChild(document.createTextNode(windowShort(ws) + " "));
         if (counted(ws)) {
-          var b = h("b", "", overPts(ws.slack));
+          var b = h("b", "", summed ? signed(Math.round(ws.weight * -ws.slack * 1000) / 1000) : overPts(ws.slack));
           b.style.color = ws.slack >= 0 ? "var(--pos-text)" : "var(--over-text)";
           item.appendChild(b);
         } else {
           item.className = "win-none";
-          item.appendChild(document.createTextNode(ws.weight > 0 ? "no reading" : "weighs nothing"));
+          item.appendChild(document.createTextNode(ws.weight > 0 ? "no reading"
+            : !sessionOnly(s) && onLine(ws) ? "under its line"
+            : summed && ws.kind === "five_hour" ? "not open" : "not counted"));
         }
         span.appendChild(item);
       });
@@ -10093,7 +10248,7 @@ time[data-ts] { cursor: help; }
   var paceArgs = null;
   var tuneFrame = 0;
 
-  function tuneOpen() { var d = $("pace-tune"); return !!(d && d.open); }
+  function tuneOpen() { var d = $("pace-tune"); return !!(d && d.open && !d.hidden); }
 
   function tuneLive() { var st = state.data; return (st && st.config && st.config.pace) || {}; }
 

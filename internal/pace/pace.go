@@ -76,6 +76,13 @@ func sigmoid(k, elapsed float64) float64 {
 	return (logistic(elapsed) - lo) / (hi - lo)
 }
 
+// SessionLine is the 5-hour use a credential with a weekly cap may reach at
+// elapsed, a fraction of the 5-hour window, before the excess counts against
+// it: 10% as the window opens, rising evenly to 90% at its reset.
+func SessionLine(elapsed float64) float64 {
+	return 0.1 + 0.8*elapsed
+}
+
 // ScoreAuth evaluates one credential for one model.
 //
 // A window bears on the request when it is a session or an all-models weekly
@@ -101,7 +108,10 @@ func sigmoid(k, elapsed float64) float64 {
 //
 // A credential whose usage-endpoint reading holds a 5-hour window and no
 // weekly window bearing on the model is SessionOnly, and its 5-hour window
-// weighs 1 whatever SessionWeight is. Response headers carry only the windows
+// weighs 1 whatever SessionWeight is. On any other credential, a SessionWeight
+// above zero measures the 5-hour window against SessionLine instead of the
+// curve, and the window weighs in only while it is over that line: being under
+// it earns nothing. Response headers carry only the windows
 // a request touched, so a reading from them alone says nothing about a missing
 // weekly window and never makes a credential SessionOnly.
 //
@@ -133,11 +143,16 @@ func ScoreAuth(cfg model.PaceConfig, snap model.AuthSnapshot, modelID string, no
 	for _, w := range snap.Windows {
 		elapsed := w.Elapsed(now)
 		target := Target(cfg, elapsed)
+		lined := w.Kind == model.WindowSession && !score.SessionOnly && cfg.SessionWeight > 0
+		if lined {
+			target = SessionLine(elapsed)
+		}
 		ws := model.WindowScore{
 			Kind:        w.Kind,
 			Scope:       w.Scope,
 			Elapsed:     elapsed,
 			Target:      target,
+			Lined:       lined && open(w),
 			Utilization: w.Utilization,
 			Slack:       target - w.Utilization,
 			ResetsAt:    w.ResetsAt,
@@ -147,7 +162,7 @@ func ScoreAuth(cfg model.PaceConfig, snap model.AuthSnapshot, modelID string, no
 			rejected = rejected || w.Blocking()
 			spent = spent || w.Utilization >= 1
 			unreadable = unreadable || math.IsNaN(w.Utilization) || math.IsInf(w.Utilization, 0)
-			if open(w) {
+			if open(w) && (!lined || ws.Slack < 0) {
 				ws.Weight = weightOf(cfg, w, score.SessionOnly)
 				// A window carrying no weight contributes no term. Skipping
 				// the product rather than adding a zero keeps an unreadable
@@ -176,6 +191,20 @@ func ScoreAuth(cfg model.PaceConfig, snap model.AuthSnapshot, modelID string, no
 		score.Reason = model.ReasonSpent
 	}
 	return score
+}
+
+// OverSessionLine is how far a score's 5-hour use runs over SessionLine, as a
+// fraction of the window, where the score counts it; zero otherwise.
+func OverSessionLine(s model.Score) float64 {
+	if s.SessionOnly {
+		return 0
+	}
+	for _, w := range s.Windows {
+		if w.Kind == model.WindowSession && w.Weight != 0 {
+			return -w.Slack
+		}
+	}
+	return 0
 }
 
 // open reports whether a window has a period to place on the curve.

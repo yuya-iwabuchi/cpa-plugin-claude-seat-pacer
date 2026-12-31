@@ -6,8 +6,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/model"
 	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/pace"
@@ -211,4 +213,162 @@ func hostJSON(t *testing.T, v any) []byte {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// TestPageSessionLineMatchesTheScorer holds the page's 5h line to
+// pace.SessionLine, its reading of a score's points over the line to
+// pace.OverSessionLine, the 5-hour lane's state to that reading, and the time an idle seat takes to come back under it
+// to the instant the scorer stops counting it.
+func TestPageSessionLineMatchesTheScorer(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	cfg := model.Defaults().Pace
+	cfg.SessionWeight = 1
+	score := func(elapsed, used float64, weekly bool, at time.Time) model.Score {
+		left := time.Duration((1 - elapsed) * float64(model.SessionDuration))
+		snap := model.AuthSnapshot{AuthID: "seat", Source: model.SourceUsageEndpoint, Windows: []model.Window{
+			{Kind: model.WindowSession, Utilization: used, ResetsAt: now.Add(left), Duration: model.SessionDuration},
+		}}
+		if weekly {
+			snap.Windows = append(snap.Windows, model.Window{Kind: model.WindowWeekly, Utilization: 0.3, ResetsAt: now.Add(72 * time.Hour), Duration: model.WeeklyDuration})
+		}
+		return pace.ScoreAuth(cfg, snap, "claude-opus-5-6", at)
+	}
+	type row struct {
+		Elapsed float64     `json:"e"`
+		Line    float64     `json:"line"`
+		Score   model.Score `json:"score"`
+		Over    float64     `json:"over"`
+		Resets  int64       `json:"resets"`
+		// Back is the whole minutes until the line passes an idle seat, zero
+		// where the window resets first.
+		Back int `json:"back"`
+	}
+	var rows []row
+	for _, weekly := range []bool{true, false} {
+		for step := 0; step <= 20; step++ {
+			for _, used := range []float64{0, 0.05, 0.3, 0.55, 0.95} {
+				e := float64(step) / 20
+				left := time.Duration((1 - e) * float64(model.SessionDuration))
+				r := row{Elapsed: e, Line: pace.SessionLine(e), Score: score(e, used, weekly, now), Resets: now.Add(left).UnixMilli()}
+				r.Over = pace.OverSessionLine(r.Score)
+				for m := 1; r.Over > 0 && time.Duration(m)*time.Minute < left; m++ {
+					if pace.OverSessionLine(score(e, used, weekly, now.Add(time.Duration(m)*time.Minute))) < 1e-9 {
+						r.Back = m
+						break
+					}
+				}
+				rows = append(rows, r)
+			}
+		}
+	}
+	data, err := json.Marshal(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := "var H_HOUR = 3600000, PACE_BAND = 0.02;\n" +
+		"function lineOn() { return true; }\n" +
+		"function gatedOnly(w, ws) { return !!ws && !(ws.weight > 0); }\n" +
+		"function num(v) { return typeof v === \"number\" && isFinite(v); }\n" +
+		"function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }\n" +
+		"function sessionOnly(sc) { return !!(sc && sc.session_only); }\n" +
+		"function counted(ws) { return !!ws && num(ws.slack) && ws.weight > 0; }\n" +
+		"function durText(s) { return Math.round(s / 60) + \"m\"; }\n" +
+		pageFunctions(t, "sessionLine", "onLine", "overLine", "lineBackText", "laneState") + `
+var fails = [], now = ` + strconv.FormatInt(now.UnixMilli(), 10) + `, rows = ` + string(data) + `;
+rows.forEach(function (r) {
+  var ws = overLine(r.score), over = ws ? -ws.slack : 0;
+  if (Math.abs(sessionLine(r.e) - r.line) > 1e-9) fails.push("line at " + r.e + ": " + sessionLine(r.e) + ", want " + r.line);
+  var w = r.score.windows[0], lane = laneState(w, w), capped = !sessionOnly(r.score);
+  if (capped && lane !== (r.over > 0 ? "lineOver" : "lineUnder")) fails.push("lane at " + r.e + " over " + r.over + ": " + lane);
+  if (Math.abs(over - r.over) > 1e-9) fails.push("over at " + r.e + ": " + over + ", want " + r.over);
+  var back = over > 0 ? lineBackText(over, new Date(r.resets), now) : "";
+  var want = r.back ? "back under in " + r.back + "m if idle" : "";
+  if (over > 1e-9 && back !== want) fails.push("back at " + r.e + " over " + over + ": " + back + ", want " + want);
+});
+if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
+`
+	file := filepath.Join(t.TempDir(), "line.js")
+	if err := os.WriteFile(file, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(node, file).CombinedOutput(); err != nil {
+		t.Errorf("page 5h line: %v\n%s", err, out)
+	}
+}
+
+// TestPagePlaceWithoutTheLine holds the place the page gives a seat without
+// the 5h line to the scorer's ranking of the same readings with
+// SessionWeight at zero, at hours and days where two seats tie on their week.
+func TestPagePlaceWithoutTheLine(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	lined := model.Defaults().Pace
+	lined.SessionWeight = 1
+	off := lined
+	off.SessionWeight = 0
+	type entry struct {
+		ID    string      `json:"auth_id"`
+		Score model.Score `json:"score"`
+		Want  int         `json:"want"`
+	}
+	var pools [][]entry
+	changed := false
+	for hour := 1; hour <= 4; hour++ {
+		for day := 1; day <= 7; day++ {
+			snaps := map[string]model.AuthSnapshot{}
+			var ids []string
+			for i, seat := range []struct{ used5, used7 float64 }{{0.95, 0.30}, {0.60, 0.20}, {0.05, 0.25}, {1, 0.10}, {0.83, 0}, {0.10, 0}} {
+				id := "seat-" + strconv.Itoa(i)
+				ids = append(ids, id)
+				snaps[id] = model.AuthSnapshot{AuthID: id, Source: model.SourceUsageEndpoint, Windows: []model.Window{
+					{Kind: model.WindowSession, Utilization: seat.used5, ResetsAt: now.Add(time.Duration(hour) * 71 * time.Minute), Duration: model.SessionDuration},
+					{Kind: model.WindowWeekly, Utilization: seat.used7, ResetsAt: now.Add(time.Duration(day) * 23 * time.Hour), Duration: model.WeeklyDuration},
+				}}
+			}
+			want := map[string]int{}
+			for i, s := range pace.Rank(off, snaps, ids, "claude-opus-5-6", now) {
+				want[s.AuthID] = i + 1
+			}
+			var seats []entry
+			for i, s := range pace.Rank(lined, snaps, ids, "claude-opus-5-6", now) {
+				seats = append(seats, entry{ID: s.AuthID, Score: s, Want: want[s.AuthID]})
+				changed = changed || want[s.AuthID] != i+1
+			}
+			pools = append(pools, seats)
+		}
+	}
+	if !changed {
+		t.Fatal("the line changes no place, so the pools prove nothing")
+	}
+	data, err := json.Marshal(pools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runPageScript(t, node, "var pools = "+string(data)+`, seatOrderByID = {}, bad = [];
+function num(v) { return typeof v === "number" && isFinite(v); }
+function famScore(a) { return a.score; }
+function sessionOnly(sc) { return !!(sc && sc.session_only); }
+function opHeld() { return false; }
+function counted(ws) { return !!ws && num(ws.slack) && ws.weight > 0; }
+function routingAuths(st) { return st.auths; }
+`+pageFunctions(t, "rankAuths", "isFree", "overLine", "placeOffLine")+`
+pools.forEach(function (seats, p) {
+  var byFam = { "": {} };
+  seats.forEach(function (a, i) { seatOrderByID[a.auth_id] = Number(a.auth_id.slice(5)); byFam[""][a.auth_id] = i; });
+  seats.forEach(function (a) {
+    var got = placeOffLine({ auths: seats }, { byFam: byFam }, a, "");
+    if (got !== a.want) bad.push([p, a.auth_id, got, a.want]);
+  });
+});
+console.log(bad.length ? "place without the line: " + JSON.stringify(bad) : "ok");
+`)
 }

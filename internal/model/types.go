@@ -437,8 +437,11 @@ type WindowScore struct {
 	Scope string     `json:"scope,omitempty"`
 	// Elapsed is the fraction of the window that has passed.
 	Elapsed float64 `json:"elapsed"`
-	// Target is the utilization the pace curve expects at Elapsed.
+	// Target is the utilization the pace curve expects at Elapsed, or, for a
+	// 5-hour window measured against pace.SessionLine, that line's level.
 	Target float64 `json:"target"`
+	// Lined marks an open 5-hour window measured against pace.SessionLine.
+	Lined bool `json:"lined,omitempty"`
 	// Utilization is the observed fraction consumed.
 	Utilization float64 `json:"utilization"`
 	// Slack is Target-Utilization, so it is positive when the window is
