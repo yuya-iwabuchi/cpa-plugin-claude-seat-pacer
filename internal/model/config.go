@@ -180,7 +180,7 @@ func Defaults() Config {
 			Steepness:     8.0,
 			LandingTarget: 1.10,
 			WeeklyWeight:  1.0,
-			SessionWeight: 0,
+			SessionWeight: 1.0,
 			ScopedWeight:  0.5,
 		},
 		Quota: QuotaConfig{

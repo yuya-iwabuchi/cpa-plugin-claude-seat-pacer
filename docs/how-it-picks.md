@@ -17,10 +17,9 @@ A seat's **cost** on the status page is how far ahead of its plan it is,
 negative while it is behind, and the lowest cost takes the next new
 conversation. The cost counts the all-models
 weekly window in full and, for a model with a weekly window of its own (Fable,
-say), that window at half. On a seat with a weekly cap, the 5-hour window can
-make the seat ineligible but adds nothing to the cost by default: it resets
-several times a day and nothing in it carries over.
-[The 5-hour line](#the-5-hour-line) makes it count.
+say), that window at half. On a seat with a weekly cap, each point of 5-hour
+use over [the 5h line](#the-5-hour-line) adds one more by default. Use under
+the line earns nothing, because nothing in a 5-hour window carries over.
 
 The plan rising past 100% is deliberate. Any quota a seat still holds near
 its reset puts it behind its plan, and past full the gap keeps growing as the
@@ -49,28 +48,27 @@ The 5h line makes new conversations less likely to land on a seat whose
 5-hour window is filling fast. If the window fills and Anthropic refuses
 requests, the seat's conversations have to move. Each loses its prompt cache.
 
-The line is off by default (`session-weight: 0`). A full window or a refusal
-still makes a seat ineligible. Set `session-weight` to `1` to turn the line
-on at the recommended weight.
+The line is on by default (`session-weight: 1`), and a higher value counts use
+over it more. Set `session-weight` to `0` to turn it off. With it off, a full
+5-hour window or a refusal still makes the seat ineligible.
 
 The line starts at 10% when the window opens and rises 16 points an hour to
 90% at its reset. Each point of use over the line adds `session-weight` points
 to the seat's cost. At or under the line, cost stays the same.
 
 An hour in, the line is at 26%. A seat at 45% is 19 points over. If it is
-18.6 points behind its weekly target and `session-weight` is `1`, its
-Standard cost is −18.6 + 19.0 = +0.4.
+18.6 points behind its weekly target, its Standard cost is
+−18.6 + 19.0 = +0.4.
 
 The line never makes a seat ineligible or moves a conversation. A seat over
 the line can still go first if its cost is lowest. Conversations already on
 the seat can still fill its window.
 
-A seat near its weekly reset does not always go first. The default weekly
-plan ends at 110%. Half a day before reset, a seat with 5% of its weekly
-quota left is about 7 points behind its target. At 8 points over its 5h line
-and `session-weight: 1`, its cost is about +1. An unused seat at 0 goes
-first. A weekly plan that rises steeply at the end keeps the seat near its
-reset first.
+A seat near its weekly reset does not always go first. The default weekly plan
+ends at 110%. Half a day before reset, a seat with 5% of its weekly quota left
+is about 7 points behind its target. At 8 points over its 5h line, its cost is
+about +1. An unused seat at 0 goes first. A weekly plan that rises steeply at
+the end keeps the seat near its reset first.
 
 If a seat has no weekly cap for a kind of request, the 5h line does not apply
 to those requests. The seat's 5-hour use is compared with the weekly plan
@@ -115,13 +113,13 @@ treated as capped.
 
 ### Plans with no 5-hour limit
 
-A seat whose usage read reports weekly windows and no 5-hour window, as a
-plan with no 5-hour limit does, is ranked on its weekly windows alone. It
-stays eligible while seats with a 5-hour limit wait out a full one. With a
-`session-weight` above 0, a seat over its 5h line carries a cost this one
-never does. A refusal of the 5-hour window it had before ends at the first read
-that no longer reports the window, and the plugin then ends the host's
-cooldown from that refusal as it does after an early reset.
+A seat whose usage read reports weekly windows and no 5-hour window, as a plan
+with no 5-hour limit does, is ranked on its weekly windows alone. It stays
+eligible while seats with a 5-hour limit wait out a full one. A seat over its
+5h line carries a cost this one never does. A refusal of the 5-hour window it
+had before ends at the first read that no longer reports the window, and the
+plugin then ends the host's cooldown from that refusal as it does after an
+early reset.
 
 ## Boosts
 
@@ -300,8 +298,8 @@ recognised from Claude Code's agent headers or from the agent ids in
 joins its parent's seat, even a full one, unless that seat has refused the
 model, is paused, is at its ceiling or is below the serving tier.
 
-With [the 5-hour line](#the-5-hour-line) on, a subagent ranks like a new
-conversation if its parent's seat is over the line and any seat is eligible.
+A subagent ranks like a new conversation if its parent's seat is over
+[the 5h line](#the-5-hour-line) and any seat is eligible.
 The parent's seat can still win on cost. On a seat with a weekly cap, a full
 5-hour window is always over the line and makes the seat ineligible, so new
 subagents go to another seat while one is eligible.

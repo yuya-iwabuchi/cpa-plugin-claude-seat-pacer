@@ -22,13 +22,13 @@ already holds, only while no seat without one is eligible. A seat whose
 latest usage read shows weekly windows and no 5-hour window, as a plan with
 no 5-hour limit reports, is paced and gated by its weekly windows alone.
 
-`pace.session-weight` above zero turns on the 5h line (`pace.SessionLine`):
-on a seat with a weekly cap, each point of 5-hour use over a line rising from
-10% to 90% of the window costs that many points of the seat's lead, and use
-under it earns nothing. It never makes a seat ineligible and never moves a
-bound conversation, but while any seat is eligible, a subagent whose parent's
-seat is over the line is ranked instead of joining it. It only takes lead
-away, so an idle 5-hour window never outranks a weekly gap.
+`pace.session-weight`, 1 by default and 0 for off, is the 5h line
+(`pace.SessionLine`): on a seat with a weekly cap, each point of 5-hour use
+over a line rising from 10% to 90% of the window costs that many points of the
+seat's lead, and use under it earns nothing. It never makes a seat ineligible
+and never moves a bound conversation, but while any seat is eligible, a
+subagent whose parent's seat is over the line is ranked instead of joining it.
+It only takes lead away, so an idle 5-hour window never outranks a weekly gap.
 
 An operator's boost (`internal/runtime/boosts.go`) puts an eligible seat
 ahead of every other eligible seat for new conversations, other than a

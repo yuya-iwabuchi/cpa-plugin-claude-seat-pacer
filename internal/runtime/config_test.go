@@ -172,6 +172,31 @@ func TestAnEmptyBlockDecodesToTheDefaults(t *testing.T) {
 	}
 }
 
+// TestTheSessionLineIsOnUnlessTurnedOff covers the blocks an existing install
+// carries: one that never names session-weight runs the 5h line, and a zero the
+// operator wrote, in either spelling, keeps it off.
+func TestTheSessionLineIsOnUnlessTurnedOff(t *testing.T) {
+	for _, tc := range []struct {
+		block string
+		want  float64
+	}{
+		{"enabled: true\n", 1},
+		{"pace:\n  shape: power\n  weekly-weight: 1.0\n", 1},
+		{"pace.landing-target: 1.2\n", 1},
+		{"pace:\n  session-weight: 0\n", 0},
+		{"pace.session-weight: 0\n", 0},
+		{"pace:\n  session-weight: 0.5\n", 0.5},
+	} {
+		cfg, warnings, err := decodeConfig([]byte(tc.block))
+		if err != nil || len(warnings) > 0 {
+			t.Fatalf("%q: %v %v", tc.block, err, warnings)
+		}
+		if cfg.Pace.SessionWeight != tc.want {
+			t.Errorf("%q: session weight %v, want %v", tc.block, cfg.Pace.SessionWeight, tc.want)
+		}
+	}
+}
+
 // The raise is in range on its own terms, so the status page is where the
 // operator learns the setting they wrote is not the one in force.
 func TestStatusWarnsWhenMaxStalenessIsRaised(t *testing.T) {

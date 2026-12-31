@@ -130,7 +130,7 @@ func main() {
 		// beside a boosted seat.
 		src.pauseSeats(time.Now())
 	case "line":
-		// The 5-hour line on: one seat over it that keeps the lead, one over
+		// The 5-hour line: one seat over it that keeps the lead, one over
 		// it that loses its place, two under it and one with no 5-hour limit.
 		src.overLine()
 	case "tiers", "tiers-down":
@@ -1442,7 +1442,6 @@ func (f *fixture) noSession() {
 // it the second place; seat 4, a day from its weekly reset, is 8 points over
 // and still first.
 func (f *fixture) overLine() {
-	f.cfg.Pace.SessionWeight = 1
 	f.growTo(1)
 	f.auths, f.bindings = nil, nil
 	var ids []string

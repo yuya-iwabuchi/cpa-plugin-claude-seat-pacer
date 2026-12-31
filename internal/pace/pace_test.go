@@ -860,10 +860,10 @@ func TestLiveSeatsRouteIntoTheClosingWindow(t *testing.T) {
 			t.Fatalf("seat-b eligible=false reason=%q, want a session window with room not to gate",
 				b.Reason)
 		}
-		// The session window is a rate limit rather than a budget, so it
-		// carries no weight and the pick still turns on the weekly windows.
-		if got := windowScoreOf(t, b, model.WindowSession, "").Weight; got != 0 {
-			t.Fatalf("seat-b session weight = %v, want 0", got)
+		// Half a window over its 5h line, the seat still leads: its weekly
+		// slack is worth more.
+		if over := OverSessionLine(b); over < 0.5 {
+			t.Fatalf("seat-b is %v over its line, want half the window", over)
 		}
 
 		best, ok := Best(ranked)
@@ -890,11 +890,8 @@ func TestLiveSeatsRouteIntoTheClosingWindow(t *testing.T) {
 			t.Fatalf("seat-b eligible=%v reason=%q, want eligible=false reason=%q",
 				b.Eligible, b.Reason, model.ReasonSpent)
 		}
-		// Gated on the reading, not on a weight: the window still contributes
-		// nothing to the cost, and seat B is still the cheaper of the two.
-		if got := windowScoreOf(t, b, model.WindowSession, "").Weight; got != 0 {
-			t.Fatalf("seat-b session weight = %v, want 0", got)
-		}
+		// Gated on the reading, not on the cost: seat B is still the cheaper
+		// of the two.
 		a := scoreOf(t, ranked, "seat-a")
 		if b.Cost >= a.Cost {
 			t.Fatalf("seat-a cost %v, seat-b cost %v, want seat-b still the cheaper: only the gate keeps it out",
@@ -1087,13 +1084,13 @@ func TestBest(t *testing.T) {
 	}
 }
 
-// The split the default weights rely on: on a seat with a weekly cap the
-// session window is a rate limit rather than a budget, so no reading of it
-// moves the cost, whatever the reading says. Eligibility is the other half of
-// the split, and it turns only on what the provider has reported — a refusal
+// With SessionWeight at zero, on a seat with a weekly cap no reading of the
+// session window moves the cost. Eligibility holds at any weight, and it turns
+// only on what the provider has reported — a refusal
 // recorded against the window, or a window it reports as full.
 func TestSessionWindowPacesNothingAndGatesOnWhatTheProviderReports(t *testing.T) {
 	cfg := model.Defaults().Pace
+	cfg.SessionWeight = 0
 	now := testNow
 
 	bare := ScoreAuth(cfg, seat("bare", now, weekly(now, 0.5, 0.1)), opus, now)
@@ -1254,7 +1251,8 @@ func TestStalenessGatesRunBeforeScoring(t *testing.T) {
 // seat ranks ahead of every capped seat whatever their costs, and among
 // SessionOnly seats the 5-hour window is paced: the one furthest behind its
 // plan first, an unopened one next, one ahead of its plan last. On Fable every
-// seat has a weekly cap, so the order is the weekly pacing alone.
+// seat has a weekly cap, so the order is the weekly pacing and what each seat's
+// 5-hour use runs over the 5h line.
 func TestSessionOnlySeatsRankAheadOfCappedSeats(t *testing.T) {
 	now := testNow
 	fableCap := paced(model.WindowWeeklyScoped, model.FamilyFable, now, 0.5, 0.2)
@@ -1280,12 +1278,12 @@ func TestSessionOnlySeatsRankAheadOfCappedSeats(t *testing.T) {
 	if w := windowScoreOf(t, scoreOf(t, opusRank, "session-only-behind"), model.WindowSession, "").Weight; w != 1 {
 		t.Errorf("session-only-behind 5-hour weight = %v, want 1", w)
 	}
-	if w := windowScoreOf(t, scoreOf(t, opusRank, "capped-behind"), model.WindowSession, "").Weight; w != cfg.SessionWeight {
-		t.Errorf("capped-behind 5-hour weight = %v, want the session weight %v", w, cfg.SessionWeight)
+	if w := windowScoreOf(t, scoreOf(t, opusRank, "capped-behind"), model.WindowSession, "").Weight; w != 0 {
+		t.Errorf("capped-behind 5-hour weight = %v, want 0 under the 5h line", w)
 	}
 
 	fableRank := Rank(cfg, pool, ids, fable, now)
-	if got, want := rankedIDs(fableRank), []string{"capped-behind", "session-only-ahead", "session-only-behind", "session-only-unopened", "capped-ahead"}; !slices.Equal(got, want) {
+	if got, want := rankedIDs(fableRank), []string{"capped-behind", "session-only-behind", "session-only-unopened", "session-only-ahead", "capped-ahead"}; !slices.Equal(got, want) {
 		t.Fatalf("fable ranked %v, want %v", got, want)
 	}
 	for _, s := range fableRank {

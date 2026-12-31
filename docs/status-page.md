@@ -120,10 +120,11 @@ except on the narrowest screens, where the columns reach the card's edge.
 On those screens, the reset icons may be a short swipe away. Tapping the
 reset time still opens the reset dialog.
 
-- With the [5h line](how-it-picks.md#the-5-hour-line) on, the tick on a
-  `5h Standard` bar marks the line. The bar turns orange over the line, and
-  the number beside it shows how many points over the seat is. The tooltip
-  shows when it will be back under if it stays idle.
+- The tick on a `5h Standard` bar marks the [5h
+  line](how-it-picks.md#the-5-hour-line), unless the line is turned off. The
+  bar turns orange over the line, and the number beside it shows how many
+  points over the seat is. The tooltip shows when it will be back under if it
+  stays idle.
 - Where a window's target has passed 100%, it lies past the end of the bar
   and shows as a chevron at its end ("target past full").
 - A window holding its seat off, full or refused, is hatched red and marked
