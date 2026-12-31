@@ -39,7 +39,7 @@ const failoverNote = "the host didn't offer its seat"
 func main() {
 	port := flag.Int("port", 8377, "loopback port to serve the status app on")
 	scenario := flag.String("scenario", "full",
-		"fixture scenario: full, single, stale, degraded, throttled, many, boosts, ceilings, pauses, tiers, tiers-down, tiers-capped, collide, session-only, no-session, "+
+		"fixture scenario: full, single, stale, degraded, throttled, many, boosts, ceilings, pauses, line, tiers, tiers-down, tiers-capped, collide, session-only, no-session, "+
 			"cleared, exhausted, resets, logins, logins-all, logins-network, replay or empty")
 	historyPath := flag.String("history", "", "history file the replay scenario draws its seats from")
 	locksPath := flag.String("locks", "",
@@ -129,6 +129,10 @@ func main() {
 		// over a boost, over a ceiling that holds, and over a full window,
 		// beside a boosted seat.
 		src.pauseSeats(time.Now())
+	case "line":
+		// The 5-hour line: one seat over it that keeps the lead, one over
+		// it that loses its place, two under it and one with no 5-hour limit.
+		src.overLine()
 	case "tiers", "tiers-down":
 		// Four seats on the top priority tier and a personal seat one tier
 		// below, which takes requests only while no top-tier seat can serve;
@@ -1212,6 +1216,9 @@ type manySeat struct {
 	// where its mark lands on the pace plot's x axis. Zero spreads the seat
 	// across the axis by index instead.
 	elapsedDays float64
+	// elapsedHours is how far into its 5-hour window the seat sits; zero
+	// spreads the seats' resets by index instead.
+	elapsedHours float64
 	// state picks the exceptional condition the seat carries, "" for none.
 	state string
 	// priority is the host's priority for the credential; 0 means 10, the
@@ -1430,6 +1437,35 @@ func (f *fixture) noSession() {
 	)
 }
 
+// overLine builds the line scenario. Seat 1 trails its week by most after seat
+// 4 and has run 19 points over the 5-hour line in its first hour, which costs
+// it the second place; seat 4, a day from its weekly reset, is 8 points over
+// and still first.
+func (f *fixture) overLine() {
+	f.growTo(1)
+	f.auths, f.bindings = nil, nil
+	var ids []string
+	for i, ms := range []manySeat{
+		{label: "seat-1", session: 0.45, elapsedHours: 1, weekly: 0.60, scoped: 0.50, elapsedDays: 5},
+		{label: "seat-2", session: 0.10, elapsedHours: 2.5, weekly: 0.35, scoped: 0.30, elapsedDays: 3},
+		{label: "seat-3", session: 0.20, elapsedHours: 3, weekly: 0.12, scoped: 0.10, elapsedDays: 1},
+		{label: "seat-4", session: 0.50, elapsedHours: 2, weekly: 0.78, scoped: 0.70, elapsedDays: 6.4},
+		{label: "seat-5", weekly: 0.55, scoped: 0.45, elapsedDays: 4, state: "no-session"},
+	} {
+		ms.id = "claude-" + ms.label + ".json"
+		ms.name = ms.id
+		f.addManySeat(i, ms)
+		ids = append(ids, ms.id)
+	}
+	f.decisions = f.manyDecisions(ids)
+	at := f.anchor.Add(-25 * time.Second)
+	f.decisions = append([]model.Decision{{
+		At: at, Provider: "claude", Kind: model.DecisionColdPick, Subagent: true, SessionKey: "6e1f9a35b18e0c2d", Model: modelOpus,
+		ChosenAuthID: "claude-seat-4.json", Note: "ranked like a new conversation: its parent's seat (claude-seat-1.json) was 19.1 points over its 5h line",
+		Scores: f.rankAt(f.snapshots, ids, modelOpus, at),
+	}}, f.decisions...)
+}
+
 // unreadAfterClear is how long the cleared scenario leaves a seat's
 // all-models window unread after its clearing.
 const unreadAfterClear = 6 * time.Hour
@@ -1574,12 +1610,16 @@ func (f *fixture) addManySeat(i int, ms manySeat) {
 	// Both weekly windows reset together, as a provider resets a seat's whole
 	// week at one instant.
 	weeklyReset := f.anchor.Add(time.Duration((7 - elapsed) * float64(24*time.Hour)))
+	sessionLeft := time.Duration(40+25*i) * time.Minute
+	if ms.elapsedHours > 0 {
+		sessionLeft = model.SessionDuration - time.Duration(ms.elapsedHours*float64(time.Hour))
+	}
 	snap := model.AuthSnapshot{
 		AuthID: ms.id, Label: label, Source: model.SourceUsageEndpoint,
 		Windows: []model.Window{
 			{
 				Kind: model.WindowSession, Utilization: ms.session,
-				ResetsAt: f.anchor.Add(time.Duration(40+25*i) * time.Minute),
+				ResetsAt: f.anchor.Add(sessionLeft),
 				Duration: model.SessionDuration,
 				Status:   model.StatusAllowed, Severity: model.SeverityNormal, Active: true,
 			},

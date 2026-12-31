@@ -120,6 +120,11 @@ except on the narrowest screens, where the columns reach the card's edge.
 On those screens, the reset icons may be a short swipe away. Tapping the
 reset time still opens the reset dialog.
 
+- The tick on a `5h Standard` bar marks the [5h
+  line](how-it-picks.md#the-5-hour-line), unless the line is turned off. The
+  bar turns orange over the line, and the number beside it shows how many
+  points over the seat is. The tooltip shows when it will be back under if it
+  stays idle.
 - Where a window's target has passed 100%, it lies past the end of the bar
   and shows as a chevron at its end ("target past full").
 - A window holding its seat off, full or refused, is hatched red and marked
@@ -370,9 +375,21 @@ window shown.
   headed at its last 24 hours' rate. While a boosted seat or one with no
   weekly cap is eligible on the serving tier, the list splits under
   **boosted**, **no weekly cap**, **weekly cap** and **held off**.
-- The 5-hour view shows where each seat stands against the limit that can
-  make it ineligible. A seat whose latest usage read reports no 5-hour window
-  is listed last in its tier, marked "no 5h Standard limit".
+- When a seat is over its [5h line](how-it-picks.md#the-5-hour-line), its
+  cost adds up under its bar as "−18.6 week +19.0 over 5h". For Fable
+  requests, "−18.6 week −14.3 Fable +19.0 over 5h" includes half the 7d
+  Fable gap. If the line changes the seat's rank, a second line shows where
+  it would rank without it, for example "#2 without the 5h line".
+- The 5-hour view shows how close each seat is to filling its window. The
+  tinted row marks the seat that takes the next new conversation. "full in
+  ~1h 14m" assumes the last hour's rate continues. With the 5h line on, the
+  chart draws the line and a tick marks it on each seat's meter. Seats over
+  the line show how many points over they are. For a seat with no weekly
+  cap, the dashed line shows the weekly plan squeezed into five hours.
+  **Tune the plan** is hidden when the chart shows only the 5h line because
+  the weekly plan does not affect that line. A seat whose latest usage read
+  reports no 5-hour window appears last in its tier, marked "no 5h Standard
+  limit".
 - Above 100% the plot is shaded and ruled "past full". The curve's label
   names the day it reaches 100% and, on a plan that keeps rising, where it
   lands at the reset.
@@ -463,10 +480,12 @@ rows, drawn from the 500 conversations seen last, and names the full count. A
 row says "moves on next request" when its seat is paused or at its ceiling, or
 when a seat on a higher tier is free again.
 
-**Routing log** lists the recent decisions, newest first: **new pick**, **kept
-seat**, **moved** and **declined**. Each new pick and each move opens to show
-the costs it compared, for the seats on the serving tier and any held one
-above it.
+**Routing log** lists the recent decisions, newest first. The four outcomes are
+**new pick**, **kept seat**, **moved** and **declined**. Open a new pick or
+move to see the costs for seats on the serving tier and any held seat above
+it. When a subagent ranks like a new conversation because its parent's seat
+is over the 5h line, a note names that seat and says how many points over
+the line it was. The note appears even when the parent's seat wins.
 
 ## Warnings and logins
 

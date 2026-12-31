@@ -72,7 +72,7 @@ fold, which previews the ranking before it saves.
         hold-at-full: false     # true holds the plan at 100% once it gets there; false lets it rise to the landing at the reset
         weekly-weight: 1.0      # weight of the all-models weekly window
         scoped-weight: 0.5      # weight of a model-family weekly window
-        session-weight: 0       # 5-hour window weight on a seat with a weekly cap; a seat with no weekly cap on the model weighs it 1
+        session-weight: 1.0     # points added to a seat's cost per point over its 5h line; 0 turns the line off
       quota:
         poll-interval: 2m       # usage-endpoint read cadence; below 30s falls back to the default
         request-timeout: 10s    # one usage read; at most 1m
@@ -119,8 +119,9 @@ it writes the list for you. By hand, it looks like this:
 ```
 
 Each entry is `day:percent`: a day of a 7-day week and the share of the quota
-the plan reaches by then. A 5-hour window follows the same curve, scaled to
-its length. After the percent, say how the curve runs into the point:
+the plan reaches by then. On a seat with no weekly cap, the 5-hour window
+follows the same curve, scaled to its length. After the percent, say how the
+curve runs into the point:
 
 | Entry | Stretch into the point |
 |---|---|

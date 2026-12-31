@@ -39,18 +39,21 @@ reset, so a seat still holding quota near its reset falls behind and gets
 picked sooner. Boosted seats go first. After them come seats with no weekly cap
 on the requested model, paced on their 5-hour window instead.
 
+Using up a 5-hour window fast counts against a seat. A burst of work spreads
+out before one seat's window fills and its conversations have to move.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/current-window-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/current-window-light.png">
   <img src="docs/current-window-light.png" width="780" alt="The Current window chart for 7d Standard: each seat's use this week against the plan line, which reaches 100% at day 6.4 and 110% at the reset. Below, seat-1 ranks first at 4.3 points behind and on course to leave 60% unused, seat-2 is 5.3 points ahead, and seat-3 is full.">
 </picture>
 
-Here seat-1 is 4.5 points behind, so it gets the next conversation.
+Here seat-1 is 4.3 points behind, so it gets the next conversation.
 
 A conversation stays on its seat while it's active, unless that seat can't
 serve it or a seat with a higher `priority` is free again. By default it keeps
 the seat through plugin updates and clean restarts. A new subagent joins its
-parent's seat when it can.
+parent's seat, unless that seat is using up its 5-hour window too fast.
 
 The plugin sends no test prompts. It polls Anthropic's usage endpoint every two
 minutes by default and reads the rate-limit headers on your own responses, so

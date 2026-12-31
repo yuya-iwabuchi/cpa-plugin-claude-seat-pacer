@@ -953,3 +953,49 @@ func TestPickRoutesASeatWithNoSessionWindowUntilItsWeeklyRefusal(t *testing.T) {
 		t.Errorf("seat-u weekly locks = %+v, want an ongoing span to the reset, %+v", locks, want)
 	}
 }
+
+// TestSubagentIsRankedWhileItsParentsSeatIsOverTheLine covers the 5-hour line's
+// one effect past the score: a subagent joins its parent's seat only while that
+// seat is at or under the line.
+func TestSubagentIsRankedWhileItsParentsSeatIsOverTheLine(t *testing.T) {
+	const off = testConfigYAML + "pace:\n  session-weight: 0\n"
+	week := func(left time.Duration, used float64) model.Window {
+		return model.Window{Kind: model.WindowWeekly, Utilization: used, ResetsAt: testNow.Add(left), Duration: model.WeeklyDuration}
+	}
+	hours := func(used float64) model.Window {
+		return model.Window{Kind: model.WindowSession, Utilization: used, ResetsAt: testNow.Add(4 * time.Hour), Duration: model.SessionDuration}
+	}
+	const day = 24 * time.Hour
+	// An hour into its window the line stands at 26%. The parent sits on
+	// seat-a, 44 points behind its week.
+	for _, tc := range []struct {
+		name, config string
+		usedA        float64
+		seatB        model.AuthSnapshot
+		want, note   string
+	}{
+		{"under the line", testConfigYAML, 0.20, seat("seat-b", testNow, week(day, 0.10), hours(0)), "seat-a", "follows the parent session"},
+		{"over it, another seat leads", testConfigYAML, 0.60, seat("seat-b", testNow, week(day, 0.10), hours(0)), "seat-b", "ranked like a new conversation: its parent's seat (seat-a) was 34.0 points over its 5h line"},
+		{"over it, still in the lead", testConfigYAML, 0.30, seat("seat-b", testNow, week(6*day, 0.10), hours(0)), "seat-a", "ranked like a new conversation: its parent's seat (seat-a) was 4.0 points over its 5h line"},
+		{"over it, no seat eligible", testConfigYAML, 1, seat("seat-b", testNow, week(day, 1), hours(0)), "seat-a", "follows the parent session"},
+		{"line off", off, 0.60, seat("seat-b", testNow, week(day, 0.10), hours(0)), "seat-a", "follows the parent session"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tp := newTestPlugin(t, tc.config)
+			tp.quota.Put(seat("seat-a", testNow, week(84*time.Hour, 0.11), hours(tc.usedA)))
+			tp.quota.Put(tc.seatB)
+			tp.bindings.Bind("claude", fableModel, "parent", "seat-a", testNow)
+
+			resp := tp.pick(t, subagentRequest("child", "parent", "seat-a", "seat-b"))
+			if d := tp.lastDecision(t); resp.AuthID != tc.want || d.Note != tc.note {
+				t.Fatalf("pick = %s with note %q, want %s with %q", resp.AuthID, d.Note, tc.want, tc.note)
+			}
+			if b, _ := tp.bindings.Lookup("claude", fableModel, "child", testNow); b.AuthID != tc.want {
+				t.Errorf("child bound to %q, want %q", b.AuthID, tc.want)
+			}
+			if b, _ := tp.bindings.Lookup("claude", fableModel, "parent", testNow); b.AuthID != "seat-a" {
+				t.Errorf("parent bound to %q, want it left on seat-a", b.AuthID)
+			}
+		})
+	}
+}

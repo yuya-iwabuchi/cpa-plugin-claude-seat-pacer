@@ -244,7 +244,8 @@ func (in pickInput) heldNote(held []string) string {
 //     to the cold pick, except that a rejected binding stands when no other
 //     candidate the operator leaves free can take the model. A subagent with
 //     no live binding of its own inherits its parent's credential under
-//     those same three conditions.
+//     those same three conditions, unless that credential is over its 5-hour
+//     line and some candidate is eligible: then the cold pick places it.
 //  4. Cold pick: pace.Rank over the candidates with stale snapshots and
 //     paused seats and seats at their ceiling marked ineligible; the pace
 //     winner takes the session. When nothing is eligible but a session key
@@ -431,6 +432,11 @@ func (p *Plugin) pickByParent(in pickInput) (SchedulerPickResponse, bool) {
 	// holds, is no better a home for the child than for the parent.
 	if !ok || !in.isCandidate(parent.AuthID) || blockedFor(in.snaps[parent.AuthID], in.req.Model) || in.held(parent.AuthID) {
 		return SchedulerPickResponse{}, false
+	}
+	if over := pace.OverSessionLine(in.scoreOf(parent.AuthID)); over > 0 {
+		if _, ok := pace.Best(in.scores); ok {
+			return p.pickCold(in, "", fmt.Sprintf("ranked like a new conversation: its parent's seat (%s) was %.1f points over its 5h line", parent.AuthID, 100*over)), true
+		}
 	}
 	if !in.pinned {
 		bindings.Bind(in.provider, in.req.Model, id.Key, parent.AuthID, in.now)
