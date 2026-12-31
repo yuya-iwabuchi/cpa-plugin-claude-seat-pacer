@@ -97,8 +97,7 @@ func spendHour(t time.Time) int64 { return t.Truncate(time.Hour).Unix() }
 // addSpendLocked records a request's cost against its seat, dropping the hours
 // past spendKeep and any after the current hour, which a clock set back
 // leaves. The caller holds p.mu.
-func (p *Plugin) addSpendLocked(authID, modelID string, d UsageDetail, at time.Time) {
-	cost := costOf(modelID, d)
+func (p *Plugin) addSpendLocked(authID string, cost float64, at time.Time) {
 	if cost <= 0 {
 		return
 	}

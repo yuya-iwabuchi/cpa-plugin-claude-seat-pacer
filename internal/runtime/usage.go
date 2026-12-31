@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/model"
 	"github.com/yuya-iwabuchi/cpa-plugin-claude-seat-pacer/internal/quota"
@@ -35,6 +36,7 @@ func (p *Plugin) usage(rec UsageRecord) {
 	if rec.AuthID == "" {
 		return
 	}
+	cost := costOf(rec.Model, rec.Detail)
 	p.mu.Lock()
 	stats := p.cache[rec.AuthID]
 	stats.Requests++
@@ -51,8 +53,11 @@ func (p *Plugin) usage(rec UsageRecord) {
 	if at.IsZero() {
 		at = p.now()
 	}
-	p.addSpendLocked(rec.AuthID, rec.Model, rec.Detail, at)
+	p.addSpendLocked(rec.AuthID, cost, at)
 	p.mu.Unlock()
+	if strings.EqualFold(rec.Provider, model.ProviderClaude) {
+		p.hostSpend.add(rec.AuthID, model.FamilyOf(rec.Model), cost, at)
+	}
 
 	// The headers arrive ahead of the first body byte and describe the
 	// window as the provider admitted the request, so the reading is stamped

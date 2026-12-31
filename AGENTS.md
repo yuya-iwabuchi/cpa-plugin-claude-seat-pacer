@@ -252,7 +252,7 @@ internal/httpx       case-insensitive header index; imports nothing else here
 internal/quota       usage-endpoint client, response-header parsing, snapshots, utilization history, refusal spans and login instants
 internal/pace        the scoring curve and the staleness gates; pure functions over model types
 internal/session     conversation identity extraction + binding store
-internal/runtime     wire types, hook handlers, plugin lifecycle, decision log, status and warnings, spend ledger, local API socket
+internal/runtime     wire types, hook handlers, plugin lifecycle, decision log, status and warnings, spend ledgers, local API socket
 internal/web         embedded status app: page on the resource route, data behind the key, the local API's seats answer
 cmd/webdev           fixture server that renders the status app from synthetic seats or a recorded history file
 ```
@@ -293,8 +293,9 @@ and unit-testable without the host.
 - `TestPageMath` lifts the functions it names out of `internal/web/index.html`
   by their two-space-indented `function name(` line and the `}` that closes them
   at that indent, and runs them under node with only `H_HOUR`, `H_DAY`,
-  `RESET_TOLERANCE_MS` and `num` defined, so each stays a top-level function of
-  that shape that calls only the functions the test names.
+  `RESET_TOLERANCE_MS` and `num` defined and `poolRenewal` and `refusedSpans`
+  stubbed, so each stays a top-level function of that shape that calls only
+  the functions the test names.
   `TestPageCurveMatchesTheScorer` lifts the curve functions the same way, with
   only `num` and `clamp` defined, and holds them to `pace.Target`.
   `TestPageSessionLineMatchesTheScorer` lifts `sessionLine`, `onLine`,
@@ -336,13 +337,22 @@ and unit-testable without the host.
   `DOWN_ENDS`, and stubs `svg`, `svgText`, `pauseGlyph`, `CROSS_GLYPH`,
   `downText` and `STAMP_MODES`. `TestPageRanksBreakTiesInPayloadOrder` lifts
   `rankAuths` and `firstEligible`, with `seatOrderByID` defined and
-  `famScore`, `sessionOnly` and `opHeld` stubbed. `TestPageTierHeadings` lifts
+  `famScore`, `sessionOnly` and `opHeld` stubbed. `TestPageReturnsByDay` lifts
+  `returnDays`, `dayName` and `nameEnd` the same way, with nothing defined.
+  `TestPageTierHeadings` lifts
   `tierText` and the functions it calls, with `SKIP_CAUSES`, and stubs the
   score and hold lookups. `TestPageBindingsSayWhatMoves` lifts `bindMoves` and
   the functions it calls, and stubs the same lookups.
   `TestPageKeysReadTheSeatsTheyDescribe` lifts `windowKeyText`, `keepsSeats`
   and `familiesOf` with the functions they call, and stubs the labels. `TestPageFocusFollowsAFoldedChip` lifts
   `restoreFocus`, with a stub `document`.
+- This host's share of a weekly window is an estimate
+  (`internal/runtime/hostspend.go`): spend at list price times a rate
+  `LearnSpendRates` takes from the low side of the pool's seat-days, because
+  use from elsewhere only ever raises a seat-day's use per dollar. A seat-day
+  on which the window filled teaches nothing. The page
+  caps it at each seat's own rise per local day (`shareRises`), so days, weeks
+  and spans add up. A model's wrong entry in `listPrices` skews it.
 - The local API's JSON is a published format, documented field by field in
   `docs/local-api.md`. Adding a field, or a new value of a field, keeps
   `web.LocalAPIVersion`; removing a field or changing its meaning raises it.

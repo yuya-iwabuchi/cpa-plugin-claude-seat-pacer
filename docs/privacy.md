@@ -24,8 +24,8 @@ id>&model=<model>` with the seat that session is bound to and every seat's
 windows and limit resets, in the page's form: masked names, keyed-hash ids and the page's
 warnings. It adds each seat's use per dollar, worked out from the token counts
 on the responses the plugin sees, priced at list price. The plugin keeps the
-dollar amounts as hourly totals per seat, in memory only, and reads the last
-day of them. [Local API](local-api.md) describes the answer. It never listens
+dollar amounts behind it as hourly totals per seat, in memory only, and reads
+the last day of them. [Local API](local-api.md) describes the answer. It never listens
 on the network: the plugin makes its directory the host user's alone (no group
 or other permission, owned by that user, not a link) and the socket `0600`, so
 only the user the host runs as can connect, the user who can already read
@@ -45,6 +45,14 @@ organization to pick when logging in again, with any email address in it
 masked as the seat's is.
 An unreadable file is set aside as `history.json.corrupt-<unix-ts>`, with
 `-1`, `-2` and so on added when that name is taken, and a fresh one starts.
+
+`spend.state` in the same directory keeps this host's share of the use in
+Over time across restarts. It holds only what the requests through this host
+cost at list price: dollars by credential id, hour and model family, for the
+last 90 days. The plugin writes it when the host stops the plugin and, while
+requests come in, at a usage poll at most once every five minutes. It follows
+`persist-history`. A file that does not parse, or is of another format, is
+set aside as `spend.state.corrupt-<unix-ts>`.
 
 `bindings.state` in the same directory keeps the live conversation bindings
 across a plugin update or host restart: for each, the provider, model,
@@ -74,7 +82,7 @@ hold. A file that does not parse is set aside as
 `boosts.state.corrupt-<unix-ts>`, with a `-N` counter added when that name
 is taken; one the plugin cannot read, or of a newer
 format, it leaves untouched and writes nothing over until it can read it.
-The plugin never removes the `.corrupt-*` copies it makes of either file;
+The plugin never removes the `.corrupt-*` copies it makes of these files;
 delete them when you no longer need them.
 
 Uninstalling the plugin leaves these files in place; delete the directory to

@@ -520,7 +520,7 @@ svg.tl text.down-note .dn-when { fill: var(--ink-2); }
 /* A row that takes focus under a pinned head scrolls clear of a one-line
    head. The margin sits on the rows, not the scroller, so a head's own
    controls never count as covered and focusing one never moves the list. */
-:is(.rank-row, .ol-row, .dec, .tbl-card tbody tr), :is(.rank-row, .ol-row, .dec, .tbl-card tbody tr) * { scroll-margin-top: 28px; }
+:is(.rank-row, .seat-row, .dec, .tbl-card tbody tr), :is(.rank-row, .seat-row, .dec, .tbl-card tbody tr) * { scroll-margin-top: 28px; }
 /* In a ranking on several tiers a tier heading pins under the family head,
    so a row there scrolls clear of both. */
 .rank-list:has(> .rank-tier) .rank-row, .rank-list:has(> .rank-tier) .rank-row * { scroll-margin-top: 48px; }
@@ -924,7 +924,7 @@ svg.pace path.boost-glow.core { stroke-width: 7; stroke-opacity: .2; }
 @media (max-width: 1000px) {
   .pace-body { grid-template-columns: minmax(0, 1fr); }
   .side-list { position: relative; max-height: 380px; }
-  .side-list :is(.ol-list, .rank-list, .bal-list) { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
+  .side-list .rank-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 24px; }
   .side-list .rank-list > .rank-tier, .side-list .rank-list > .rank-group { grid-column: 1 / -1; }
   /* Over time's two forms list different rows; the list keeps the height
      of the taller one seen, up to 380px, so the card holds still when
@@ -1202,52 +1202,58 @@ svg.hist-tl rect.hs-nav-dim { fill: var(--surface-1); opacity: .62; }
 svg.hist-tl rect.hs-brush { fill: none; stroke: var(--ink-2); stroke-width: 1; }
 svg.hist-tl rect.hs-handle { fill: var(--ink-2); }
 svg.hist-tl line.hs-midnight { stroke: var(--ink-3); stroke-width: 1; opacity: .7; }
-/* A seat's row in a list beside a chart: the seat and its figure on one
-   line, then a hairline meter and short lines in their tone. */
-.ol-list { margin: 0; padding: 0; list-style: none; }
-.ol-row + .ol-row { margin-top: 1px; }
-.ol-row { padding: 5px 8px 6px; border-radius: 6px; font: 400 11.5px/1.4 var(--sans); color: var(--ink-2); }
-.ol-row:hover, .ol-row[data-focused] { box-shadow: inset 0 0 0 1px var(--ink-3); }
-/* The name's track is minmax(0, 1fr), as on a rank row, so a long name
-   clips to its tooltip whatever lays out the rows around it. */
-.ol-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 8px; }
-.ol-head .seat-mark { font-weight: 600; font-size: 12px; color: var(--ink-1); }
-.ol-head .ol-now { font: 600 12px/1 var(--mono); color: var(--ink-1); font-variant-numeric: tabular-nums; }
+/* What a seat's row in a list beside a chart draws under its name: a
+   hairline meter, then short lines in their tone. */
 .ol-meter { position: relative; height: 3px; margin: 5px 0 4px; border-radius: 2px; background: var(--track); }
 .ol-meter > span { position: absolute; top: 0; bottom: 0; }
 .ol-meter .ol-fill { left: 0; border-radius: 2px; }
 .ol-meter .ol-proj { opacity: .35; }
 .ol-meter .ol-pace { top: -2px; bottom: -2px; width: 1.5px; margin-left: -.75px; background: var(--ink-2); }
-/* The stacked form's balance: what the pool has used, large, against what
-   it holds and what is left, then the schedule of what comes back: seat and
-   time, then amount and what the pool then has left. */
-.bal { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px 8px; border-bottom: 1px solid var(--rule); }
-.bal-fig { font: 650 22px/1 var(--sans); color: var(--ink-1); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.bal-fig[data-tone="serious"] { color: var(--serious); }
-.bal-fig[data-tone="critical"] { color: var(--critical); }
-.bal-of { font: 500 12px/1.3 var(--sans); color: var(--ink-2); }
-.bal-left { margin-left: auto; font: 500 12px/1.3 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.bal-off { margin: 6px 8px; font: 500 11.5px/1.4 var(--sans); color: var(--critical); }
+/* Over time's lists: a seat a line, its figures in columns as wide as what
+   they hold, so the names get the rest. */
+.hist-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; max-width: 420px;
+  font: 400 12px/1.3 var(--sans); color: var(--ink-1); font-variant-numeric: tabular-nums; }
+.hist-list[data-cols="3"] { grid-template-columns: minmax(0, 1fr) auto auto; }
+.hist-list > * { grid-column: 1 / -1; }
+.hist-list :is(ul, ol) { display: grid; grid-template-columns: subgrid; margin: 0; padding: 0; list-style: none; }
+.hist-list :is(ul, ol) > li, .hist-list li > :is(p, ul) { grid-column: 1 / -1; }
+.hist-line, .hist-days > li { display: grid; grid-template-columns: subgrid; }
+.hist-line { align-items: baseline; margin: 0; padding: 5px 8px; white-space: nowrap; }
+.hist-line > :last-child, .hist-line > :nth-child(2) { text-align: right; }
+.hist-line b { font-weight: 650; }
+.hist-list :focus-visible { outline-offset: -2px; }
+.hist-line .seat-mark { color: var(--ink-1); }
+.seat-row { border-radius: 6px; cursor: help; }
+.seat-row:hover, .seat-row[data-focused] { box-shadow: inset 0 0 0 1px var(--ink-3); }
+/* The end of a seat's name, which stays when the rest is cut; the margin
+   takes back the mark's gap. */
+.seat-end { flex: none; margin-left: -7px; white-space: pre; }
+.hist-head { position: sticky; top: -2px; z-index: 3; padding-block: 2px; background: var(--surface-1); font-size: 11px; color: var(--ink-2); }
+.hist-all { margin-bottom: 2px; padding-block: 4px 6px; border-bottom: 1px solid var(--rule); font-weight: 650; cursor: help; }
+.hist-now { position: sticky; bottom: -2px; z-index: 3; display: grid; grid-template-columns: 1fr auto; gap: 4px 6px; margin-top: 2px; padding: 7px 8px 5px;
+  border-top: 1px solid var(--rule); background: var(--surface-1); font-size: 11px; color: var(--ink-2); cursor: help; }
+.hist-now > :nth-child(odd) { white-space: nowrap; }
+.hist-now > :nth-child(even) { text-align: right; }
+.hist-now b { font-weight: 650; color: var(--ink-1); }
+.hist-now .seat-dot { display: inline-block; width: 8px; height: 8px; margin-right: 3px; }
+/* The pinned foot stays clear of the shade, and a focused row of the foot. */
+.pace-rank:has(.hist-now)::after { bottom: 47px; border-radius: 0; }
+.hist-list:has(> .hist-now) .seat-row { scroll-margin-bottom: 50px; }
+.hist-left { position: sticky; top: -2px; z-index: 3; display: flex; align-items: baseline; gap: 5px; margin: 0 0 3px; padding: 2px 8px 5px;
+  border-bottom: 1px solid var(--rule); background: var(--surface-1); font-size: 11px; color: var(--ink-2); white-space: nowrap; cursor: help; }
+.hist-left b { font: 650 16px/1.1 var(--sans); color: var(--ink-1); letter-spacing: -.01em; }
+.hist-list b[data-tone="serious"] { color: var(--serious); }
+.hist-list b[data-tone="critical"], .hist-note[data-tone="critical"] { color: var(--critical); }
+.hist-note { margin: 0; padding: 2px 8px 4px; font-size: 11px; color: var(--ink-3); }
+.hist-days .hist-line { padding-block: 2px; }
+.hist-days .hist-day { padding-top: 5px; font-weight: 650; }
+.hist-day > :first-child { grid-column: 1 / 3; }
+.hist-days .seat-row > :last-child { color: var(--ink-2); }
 .bal-none { margin: 8px; font: 400 11.5px/1.4 var(--sans); color: var(--ink-3); }
 .bal-none span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.bal-list { margin: 6px 0 0; padding: 0; list-style: none; }
-.bal-row { font: 400 12px/1.45 var(--sans); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.bal-row + .bal-row { margin-top: 1px; }
-/* A long seat name keeps its line and moves "resets in" under it, indented
-   past the seat's dot. */
-.bal-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; min-width: 0; padding-left: 15px; }
-.bal-who .seat-mark { flex: 0 1 auto; margin-left: -15px; font-weight: 600; color: var(--ink-1); }
-.bal-when { flex: none; white-space: nowrap; }
-.bal-gain { padding-left: 15px; }
-.bal-gain b { font-weight: 650; color: var(--ink-1); }
-.bal-next .bal-who time { color: var(--ink-1); font-weight: 650; }
 .ol-line.ol-critical { color: var(--critical); }
 .ol-line.ol-serious { color: var(--serious); }
 .ol-line.ol-muted { color: var(--ink-3); }
-/* The list's total, over its seats: set as a row, ruled off from them. */
-.ol-row.ol-total { margin-bottom: 4px; border-bottom: 1px solid var(--rule); border-radius: 6px 6px 0 0; }
-.ol-row.ol-total:hover { background: none; box-shadow: none; }
-.ol-total-name { font-weight: 600; font-size: 12px; color: var(--ink-1); }
 svg.hist-tl path.hs-target { fill: none; stroke-width: 1; stroke-dasharray: 5 4; opacity: .7; }
 svg.hist-tl path.hs-reset { fill: none; stroke-width: 1; stroke-dasharray: 1 3; opacity: .3; }
 svg.hist-tl rect.hs-weekend, svg.tl rect.hs-weekend { fill: var(--ink-3); opacity: .09; }
@@ -1276,7 +1282,13 @@ svg.hist-tl g.rg-col:hover path.rg-bracket { stroke: var(--ink-1); }
 svg.hist-tl g.rg-col:focus-visible { outline: none; }
 svg.hist-tl g.rg-col:focus-visible rect.rg-hit { fill: var(--emph); stroke: var(--focus); stroke-width: 2; }
 svg.hist-tl text.rg-total { fill: var(--ink-1); font-weight: 650; font-variant-numeric: tabular-nums; }
-svg.hist-tl text.rg-total.rg-part { fill: var(--ink-3); font-weight: 500; }
+svg.hist-tl text.rg-total.rg-part { fill: var(--ink-3); }
+svg.hist-tl text.rg-here { fill: var(--ink-1); font-weight: 500; font-variant-numeric: tabular-nums; }
+svg.hist-tl text.rg-here.rg-part { fill: var(--ink-3); }
+svg.hist-tl text.rg-name { fill: var(--ink-2); font-weight: 500; }
+svg.hist-tl text.rg-name.rg-host { fill: var(--ink-1); }
+/* The "≈" hangs left of the gutter, so the name itself keeps the card's edge. */
+svg.hist-tl { overflow: visible; }
 svg.hist-tl text.rg-seat { pointer-events: none; fill: var(--ink-1); opacity: .78; font-weight: 600; font-variant-numeric: tabular-nums; }
 svg.hist-tl g.rs-mark.rs-ahead { opacity: .6; }
 svg.pace g.rs-mark:hover circle { stroke-width: 2.5; }
@@ -1578,6 +1590,8 @@ th[aria-sort] button { color: var(--ink-1); }
 #tooltip .tip-big { display: flex; align-items: baseline; margin-top: 7px; font: 600 17px/1.15 var(--mono); color: var(--ink-1); font-variant-numeric: tabular-nums; }
 #tooltip .tip-arrow { color: var(--ink-3); font-weight: 400; margin: 0 5px; }
 #tooltip .tip-delta { margin-left: 9px; font: 500 11.5px/1 var(--mono); color: var(--ink-3); }
+#tooltip .tip-host { display: flex; align-items: baseline; gap: 9px; margin-top: 4px; font: 500 11.5px/1 var(--mono); color: var(--ink-3); }
+#tooltip .tip-host b { font: 600 13px/1.15 var(--mono); color: var(--ink-1); font-variant-numeric: tabular-nums; }
 #tooltip .tip-line { margin-top: 5px; }
 /* A per-seat breakdown: dot, name, a muted note, the figure; the row of the
    seat the pointer is on is lifted. */
@@ -1587,6 +1601,12 @@ th[aria-sort] button { color: var(--ink-1); }
   display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; align-items: center; gap: 7px;
   padding: 2px 4px; border-radius: 4px; font-size: 11.5px;
 }
+/* A day's rows give each seat's use, then this host's part of it, under a
+   head naming the two. */
+#tooltip.rich:has(.tip-rows-host) { max-width: 340px; }
+#tooltip .tip-rows-host .tip-row { grid-template-columns: 8px minmax(0, 1fr) auto 32px 58px; }
+#tooltip .tip-rows-host .tip-part { font: 500 11.5px/1.3 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
+#tooltip .tip-row.tip-names > span { font: 500 11px/1.3 var(--sans); color: var(--ink-3); text-align: right; white-space: nowrap; }
 /* A reset's row ends with how long its window has left. */
 :is(#tooltip, .reset-dialog) .tip-row.tip-row-left { grid-template-columns: 8px minmax(0, 1fr) auto auto 11.5ch; }
 :is(#tooltip, .reset-dialog) .tip-left { color: var(--ink-3); font: 500 11px/1.3 var(--mono); text-align: right; white-space: nowrap; }
@@ -3279,6 +3299,15 @@ time[data-ts] { cursor: help; }
     var r = tipEl.getBoundingClientRect();
     var left = Math.min(x + pad, window.innerWidth - r.width - 8);
     var top = y + pad + r.height > window.innerHeight ? y - r.height - pad : y + pad;
+    /* Beside the Over time list where there is room, so its lines stay
+       readable while the pointer runs down them, and under the figures over
+       the plot. */
+    var beside = el.closest(".hist-list"), room = beside ? beside.getBoundingClientRect().left - r.width - 8 : 0;
+    if (room >= 8) {
+      var figures = document.querySelector("#hist-chart .rg-bracket");
+      left = room;
+      top = Math.min(Math.max(el.getBoundingClientRect().top, figures ? figures.getBoundingClientRect().bottom + 4 : 0), window.innerHeight - r.height - 8);
+    }
     tipEl.style.left = Math.max(8, left) + "px";
     tipEl.style.top = Math.max(8, top) + "px";
   }
@@ -3369,7 +3398,8 @@ time[data-ts] { cursor: help; }
   }
 
   function markClipped() {
-    var nodes = document.querySelectorAll(".clip");
+    /* A side list's seat row carries the full name in its own tooltip. */
+    var nodes = document.querySelectorAll(".clip:not(.seat-row .clip)");
     for (var i = 0; i < nodes.length; i++) {
       var n = nodes[i], full = n.getAttribute("data-full") || n.textContent;
       if (n.hasAttribute("data-full")) fitName(n, full);
@@ -6292,7 +6322,10 @@ time[data-ts] { cursor: help; }
     var out = [spec.seat + (spec.win ? " · " + spec.win : ""),
       spec.label + (spec.when ? " · " + spec.when : "") + (spec.dur ? " (" + spec.dur + ")" : "")];
     if (spec.big) out.push(spec.big.join(" → ") + (spec.delta ? " · " + spec.delta : ""));
-    (spec.rows || []).forEach(function (r) { out.push(r.name + " " + r.value + (r.note ? " · " + r.note : "")); });
+    if (spec.host) out.push(HOST_NAME + " " + spec.host);
+    (spec.rows || []).forEach(function (r) {
+      out.push(r.name + " " + r.value + (r.host ? ", " + HOST_NAME + " " + r.host : "") + (r.note ? " · " + r.note : ""));
+    });
     (spec.groups || []).forEach(function (gr) {
       out.push(gr.label + (gr.when ? " · " + gr.when : ""));
       gr.rows.forEach(function (r) { out.push(r.name + " " + r.value + (r.note ? " · " + r.note : "") + (r.left ? ", " + r.left : "")); });
@@ -6328,8 +6361,18 @@ time[data-ts] { cursor: help; }
       });
       if (spec.delta) put(big, "span", "tip-delta", spec.delta);
     }
+    if (spec.host) {
+      var part = row("tip-host");
+      put(part, "b", "", "≈" + spec.host);
+      put(part, "span", "", HOST_WORD);
+    }
     if (spec.rows && spec.rows.length) {
-      var table = row("tip-rows");
+      var byHost = spec.rows.some(function (r) { return r.host; });
+      var table = row(byHost ? "tip-rows tip-rows-host" : "tip-rows");
+      if (byHost) {
+        var names = put(table, "div", "tip-row tip-names", null);
+        ["", "", "", "total", HOST_NAME].forEach(function (t) { put(names, "span", "", t); });
+      }
       spec.rows.forEach(function (r) {
         var tr = put(table, "div", "tip-row", null);
         if (r.on) tr.setAttribute("data-on", "true");
@@ -6338,6 +6381,7 @@ time[data-ts] { cursor: help; }
         var note = put(tr, "span", "tip-note", r.note || "");
         if (r.tone) note.setAttribute("data-tone", r.tone);
         put(tr, "span", "tip-val", r.value);
+        if (byHost) put(tr, "span", "tip-part", r.host || "");
       });
     }
     (spec.groups || []).forEach(function (gr) {
@@ -6929,7 +6973,7 @@ time[data-ts] { cursor: help; }
     }
     /* The seat list beside the chart marks the same seat's row. */
     var body = root.closest ? root.closest(".pace-body") : null;
-    var rows = body ? body.querySelectorAll(":is(.ol-row, .rank-row)[data-seat]") : [];
+    var rows = body ? body.querySelectorAll(":is(.seat-row, .rank-row)[data-seat]") : [];
     for (var j = 0; j < rows.length; j++) rows[j].toggleAttribute("data-focused", !!id && rows[j].getAttribute("data-seat") === id);
   }
 
@@ -7541,46 +7585,42 @@ time[data-ts] { cursor: help; }
     if (boost) parent.appendChild(h("div", "ol-line", boostText(boost, nowMs())));
   }
 
-  /* A seat list beside a chart, one row per entry of rows: {a, figure,
-     meter, lines}, the seat and its figure on one line and seatDetail under
-     them, under total, {label, figure, lines}, where it is set. Pointing at a
-     row lifts its seat on the chart rootOf returns. */
-  function seatList(host, label, note, rows, rootOf, total) {
-    /* A refresh or a pan keeps the reader's place; a new window opens at the
-       top. */
-    var top = host.getAttribute("data-view") === label ? host.scrollTop : 0;
-    host.setAttribute("data-view", label);
-    host.textContent = "";
-    var ul = h("ul", "ol-list", "");
-    rows.forEach(function (r) {
-      var li = h("li", "ol-row");
-      li.setAttribute("data-seat", r.a.auth_id);
-      var head = li.appendChild(h("div", "ol-head", ""));
-      head.appendChild(seatMark(r.a));
-      head.appendChild(h("span", "ol-now", r.figure));
-      seatDetail(li, r.a, r);
-      ul.appendChild(li);
-      li.addEventListener("pointerenter", function () { var root = rootOf(); if (root) focusSeat(root, r.a.auth_id); });
-      li.addEventListener("pointerleave", function () {
-        var root = rootOf();
-        if (root) focusSeat(root, seatOn(root, document.activeElement));
-      });
+  /* The last part of a seat's name where it is a short one, "-2" or
+     " #1521", or "" where there is none: seats often differ only there. */
+  function nameEnd(label) {
+    var end = / ?[-_ .#][^-_ .#]{1,6}$/.exec(label);
+    return end && end[0].length < label.length ? end[0] : "";
+  }
+
+  /* A seat's mark whose name, where it is too long, is cut before its end. */
+  function seatMarkEnd(a) {
+    var mark = seatMark(a), label = seatLabel(a), end = nameEnd(label);
+    if (!end) return mark;
+    mark.lastChild.textContent = label.slice(0, -end.length);
+    mark.appendChild(h("span", "seat-end", end));
+    return mark;
+  }
+
+  /* Returns ahead, soonest first, gathered by the local day they fall on,
+     with each day's sum. */
+  function returnDays(schedule) {
+    var days = [], day = null;
+    schedule.forEach(function (r) {
+      var key = new Date(r.t).toDateString();
+      if (!day || day.key !== key) days.push(day = { key: key, t: r.t, u: 0, rows: [] });
+      day.u += r.u;
+      day.rows.push(r);
     });
-    var fam = h("div", "rank-fam", ""), head = h("p", "rank-fam-head pin", "");
-    head.appendChild(h("span", "rank-fam-name", label));
-    head.appendChild(h("span", "rank-fam-note", note));
-    fam.appendChild(head);
-    if (total) {
-      var tot = fam.appendChild(h("div", "ol-row ol-total", ""));
-      var th = tot.appendChild(h("div", "ol-head", ""));
-      th.appendChild(h("span", "ol-total-name", total.label));
-      th.appendChild(h("span", "ol-now", total.figure));
-      seatDetail(tot, null, { meter: null, lines: total.lines });
-    }
-    fam.appendChild(ul);
-    host.appendChild(fam);
-    host.scrollTop = top;
-    markMore(host);
+    return days;
+  }
+
+  /* The local day t falls on, as read at now. */
+  function dayName(t, now) {
+    var d = new Date(t), next = new Date(now);
+    if (d.toDateString() === next.toDateString()) return "Today";
+    next.setDate(next.getDate() + 1);
+    if (d.toDateString() === next.toDateString()) return "Tomorrow";
+    return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   }
 
   /* ----------------------------------------------------------- over time */
@@ -7707,6 +7747,53 @@ time[data-ts] { cursor: help; }
     var lw = wins[wins.length - 1], lu = lw ? lw.samples[lw.samples.length - 1].u : null;
     if (lw && num(cur) && cur > lu) out.push({ t: now, from: lu, to: cur, est: false });
     return out;
+  }
+
+  /* What a dollar uses of view's window at t, from the days rates lists: the
+     nearest day's at or before t, else the first's; null with none. */
+  function spendRateAt(rates, view, t) {
+    var days = ((rates || []).filter(function (r) { return r.kind === view.kind && (r.scope || "") === view.scope; })[0] || {}).days || [];
+    var at = null;
+    days.forEach(function (d) { if (at === null || d[0] * 1000 <= t) at = d[1]; });
+    return at;
+  }
+
+  /* Gives each of rises the part of it that went through this host, as host:
+     the seat's spend here on each local day, at that day's rate in st, over
+     the seat's whole rise that day, and never more than all of it. A rise
+     before the spend on record starts, or with no rate to read it by, gets
+     none. spend lists the seat's hours by family. */
+  function shareRises(rises, spend, view, st) {
+    var from = parseT(st.spend_from), days = {};
+    if (!from || spendRateAt(st.spend_rates, view, 0) === null) return;
+    var dayOf = function (t) {
+      var d0 = bucketStart(t, "day");
+      return days[d0] || (days[d0] = { rise: 0, usd: 0, rate: spendRateAt(st.spend_rates, view, d0 + H_DAY / 2) });
+    };
+    var counted = rises.filter(function (r) { return r.t >= from.getTime(); });
+    counted.forEach(function (r) { dayOf(r.t).rise += r.to - r.from; });
+    spend.forEach(function (f) {
+      if (view.scope && f.family !== view.scope) return;
+      f.hours.forEach(function (h) { dayOf(h[0] * 1000).usd += h[1]; });
+    });
+    counted.forEach(function (r) {
+      var d = dayOf(r.t);
+      r.host = (r.to - r.from) * Math.min(1, d.usd * d.rate / d.rise);
+    });
+  }
+
+  /* The part of a step list's level that went through this host, as a step
+     list: the host's part of each rise in rises adds to it, and it falls to
+     nothing where the window clears. A present reading can sit a little under
+     the last recorded one without a clearing. */
+  function hostSteps(steps, rises) {
+    var h = 0, i = 0, was = 0;
+    return steps.map(function (s) {
+      if (s.u === 0 || was - s.u > 0.05) h = 0;
+      for (; i < rises.length && rises[i].t <= s.t; i++) h += rises[i].host || 0;
+      was = s.u;
+      return { t: s.t, u: Math.min(h, s.u) };
+    });
   }
 
   /* A seat's level of a window as a step list, oldest first, each {t, u}
@@ -7979,7 +8066,6 @@ time[data-ts] { cursor: help; }
     var legend = $("hist-legend");
     legend.textContent = "";
     var list = $("hist-rank");
-    list.textContent = "";
     histGeo = null;
     /* Over time neither draws nor counts a seat the host disabled, its past
        use included, even while the hidden seats are shown. */
@@ -7989,6 +8075,7 @@ time[data-ts] { cursor: help; }
       $("hist-live").hidden = true;
       host.appendChild(h("p", "card-none", "Every seat shown is disabled in the host, and Over time leaves disabled seats out."));
       /* No list and no legend under a card with nothing drawn. */
+      list.textContent = "";
       list.style.removeProperty("--hist-h");
       list.closest(".pace-rank").hidden = true;
       $("hist-legend").hidden = true;
@@ -8098,6 +8185,7 @@ time[data-ts] { cursor: help; }
       });
       sd.head = { seat: seatLabel(a), col: sd.col, win: view.label, kind: view.kind, scope: view.scope };
       sd.key = a.auth_id + ":hist:" + view.id;
+      if (view.weekly) shareRises(sd.rises, (a.spend || []).concat(a.spend_now || []), view, st);
       return sd;
     });
 
@@ -8150,7 +8238,13 @@ time[data-ts] { cursor: help; }
     var start = null;
     data.forEach(function (sd) { if (sd.first !== null) start = start === null ? sd.first : Math.min(start, sd.first); });
     var pool = poolRefusals(data, view, start, tMin, tMax, now);
+    /* When the spend this host's share is read from starts; null where it
+       cannot be read. A level's own share is known once every window open
+       then began after that. */
+    var hostFrom = view.weekly && spendRateAt(st.spend_rates, view, 0) !== null ? parseT(st.spend_from) : null;
     var steps = data.map(function (sd) { return levelSteps(sd.wins, sd.cur, sd.resets ? sd.resets.getTime() : null, now); });
+    var hostKnown = function (t) { return hostFrom !== null && t >= hostFrom.getTime() + PACE_DAYS * H_DAY; };
+    var hosted = data.map(function (sd, i) { return hostSteps(steps[i], sd.rises); });
     /* Stacked, the seats read top down in the Seats section's order, the
        first on top, in the stack and its tooltip. order lists
        data's indexes bottom first, and posOf maps an index to its place. */
@@ -8256,10 +8350,11 @@ time[data-ts] { cursor: help; }
        full; and how long it was refused or full there, on this window or
        any other that bears on it, from each stretch's own start. */
     function rangeRow(sd, t0, t1) {
-      var used = 0, est = false, hits = 0, resets = 0, lost = 0, lostKnown = true;
+      var used = 0, here = 0, est = false, hits = 0, resets = 0, lost = 0, lostKnown = true;
       sd.rises.forEach(function (r) {
         if (r.t < t0 || r.t > t1) return;
         used += r.to - r.from;
+        here += r.host || 0;
         if (r.est) est = true;
         if (r.to >= 0.995 && r.from < 0.995) hits++;
       });
@@ -8282,8 +8377,9 @@ time[data-ts] { cursor: help; }
         lines.push({ t: hits ? "full " + hits + "\u00D7" : "never full" });
       }
       if (refused >= 60000) lines.push({ t: "full or refused for " + durText(Math.round(refused / 1000)) });
-      return { a: sd.a, figure: (est ? "~" : "") + pct(used, 0), meter: null, lines: lines,
-        sum: { used: used, est: est, hits: hits, resets: resets, lost: lost, lostKnown: lostKnown } };
+      if (used > 1) lines.push({ t: "one full window is 100%", muted: true });
+      return { a: sd.a, figure: (est ? "~" : "") + pct(used, 0), lines: lines,
+        sum: { used: used, here: here, est: est, hits: hits, resets: resets, lost: lost, lostKnown: lostKnown } };
     }
 
     /* The rows' figures summed over every seat: the budget used in the range,
@@ -8291,31 +8387,36 @@ time[data-ts] { cursor: help; }
        times at full; against them, what the pool renews over the range, and
        how long every seat was refused or full at once. */
     function rangeTotal(rows, t0, t1) {
-      var t = { used: 0, est: false, hits: 0, resets: 0, lost: 0, lostKnown: true };
+      var t = { used: 0, here: 0, est: false, hits: 0, resets: 0, lost: 0, lostKnown: true };
       rows.forEach(function (r) {
         var x = r.sum;
-        t.used += x.used; t.est = t.est || x.est; t.hits += x.hits; t.resets += x.resets;
+        t.used += x.used; t.here += x.here; t.est = t.est || x.est; t.hits += x.hits; t.resets += x.resets;
         t.lost += x.lost; t.lostKnown = t.lostKnown && x.lostKnown;
       });
       var pooled = data.filter(function (sd) { return sd.first !== null && sd.first < Math.min(t1, now); }).length;
+      var none = spanTime(pool, t0, t1);
       var renewed = poolRenewal(data, t0, t1, now);
-      var lines = [{ t: pooled + (pooled === 1 ? " seat renews " : " seats renew ") + pct(renewed, 0) + " in view" +
-        (renewed > 0 ? ", used " + pct(t.used / renewed, 0) + "\u00a0of\u00a0it" : "") }];
+      var many = function (n, word) { return n + " " + word + (n === 1 ? "" : "s"); };
+      var figure = (t.est ? "~" : "") + pct(t.used, 0), waste = t.lostKnown ? pct(t.lost, 0) + " unused" : "";
+      var lines = [];
       /* Use per week of time on record in view, in windows: how many seats'
          worth of work the pool served. */
       var onRecord = start === null ? 0 : Math.min(t1, now) - Math.max(t0, start);
       if (view.weekly && onRecord >= H_DAY) {
-        lines.push({ t: (t.est ? "~" : "") + (t.used / (onRecord / (7 * H_DAY))).toFixed(1) + " seats' worth a week" });
-      }
-      if (view.weekly) {
-        lines.push({ t: !t.resets ? "no reset in view" : (t.resets === 1 ? "1 reset" : t.resets + " resets") +
-          (t.lostKnown ? ", " + pct(t.lost, 0) + " unused" : "") });
-      } else {
-        lines.push({ t: t.hits ? "full " + t.hits + "\u00D7" : "never full" });
-      }
-      var none = spanTime(pool, t0, t1);
-      if (none >= 60000) lines.push({ t: "every seat full or refused for " + durText(Math.round(none / 1000)), tone: "critical" });
-      return { label: "All seats", figure: (t.est ? "~" : "") + pct(t.used, 0), lines: lines };
+        lines.push({ b: (t.est ? "~" : "") + (t.used / (onRecord / (7 * H_DAY))).toFixed(1), t: "seats' worth a week, from " + many(pooled, "seat") });
+      } else if (renewed > 0) lines.push({ b: pct(t.used / renewed, 0), t: "of what " + many(pooled, "seat") + " renewed in view" });
+      if (view.weekly) lines.push(!t.resets ? { t: "no reset in view" } : waste ? { b: many(t.resets, "reset"), t: waste } : { t: many(t.resets, "reset") });
+      else lines.push({ t: t.hits ? "full " + t.hits + "\u00D7" : "never full" });
+      if (none >= 60000) lines.push({ t: ALL_REFUSED_KEY, alert: durText(Math.round(none / 1000)) });
+      lines.push({ t: "use adds up across resets; one full window is 100%", muted: true });
+      var hosted = !!hostFrom && hostFrom.getTime() < Math.min(t1, now);
+      return {
+        figure: figure, here: hosted ? hostPct(t.here) : null,
+        tip: {
+          seat: "All seats", win: view.label, type: "usage", label: "in view", when: rangeName(t0, t1),
+          big: [figure], delta: "used", host: hosted ? hostPct(t.here) : "", rows: [], lines: lines
+        }
+      };
     }
 
     /* The stacked form: each seat's level on the ones before it, a band in
@@ -8422,15 +8523,16 @@ time[data-ts] { cursor: help; }
 
     /* A weekly window's use per day, or per week where a day is narrower
        than RANGE_MIN_PX: a bracket over the plot spanning each, labelled
-       with the pool's total where it is wide enough, and a keyboard stop
-       with the per-seat tooltip. Stacked, each seat's share of a bucket sits
+       with the pool's total where it is wide enough and what of it went
+       through this host under that, each row named once left of the plot,
+       and a keyboard stop with the per-seat tooltip. Stacked, each seat's share of a bucket sits
        in its band where the band holds it across its whole width, at the
        middle of the bucket's part in view and on record. A bucket still
-       filling, only partly on record or running past an end of the view is
-       labelled faint. */
+       filling or only partly on record is labelled faint, and one running
+       past an end of the view keeps its figures to the tooltip. */
     function drawRanges(root, X, Y, t0, t1, m, pw, st) {
       if (start === null) return;
-      var per = (t1 - t0) / pw, unit = H_DAY / per >= RANGE_MIN_PX ? "day" : "week";
+      var per = (t1 - t0) / pw, unit = rangeFits(H_DAY / per) ? "day" : "week";
       var bars = [];
       for (var b0 = bucketStart(Math.min(t1, now), unit); bucketAfter(b0, unit) > Math.max(t0, start); b0 = bucketStart(b0 - 1, unit)) {
         bars.unshift(bucketTally(data, view, pool, start, b0, bucketAfter(b0, unit), now));
@@ -8441,21 +8543,29 @@ time[data-ts] { cursor: help; }
         var b = t.getBBox();
         return { x0: b.x, x1: b.x + b.width, y0: b.y, y1: b.y + b.height };
       });
+      if (hostFrom) {
+        [[(unit === "week" ? "weekly" : "daily") + " use", y - 14, ""], [HOST_NAME, y - 2, " rg-host"]].forEach(function (n) {
+          svgText(g, m.l - 5, n[1], n[0], "rg-name" + n[2], { "font-size": 10, "text-anchor": "end" });
+        });
+      }
       bars.forEach(function (b) {
         var x0 = clamp(X(b.t0), m.l, m.l + pw), x1 = clamp(X(b.t1), m.l, m.l + pw), w = x1 - x0;
         if (w < 2) return;
         var col = svg("g", { "class": "rg-col" }, g);
-        var spec = barTip(b, view, unit, now);
+        var spec = barTip(b, view, unit, now, hostFrom !== null && b.t0 >= hostFrom.getTime());
         setTip(col, spec);
         tipStop(col, spec, "range:" + view.id + ":" + unit + ":" + b.t0);
-        svg("rect", { "class": "rg-hit", x: x0, y: y - 12, width: w, height: 18, rx: 3 }, col);
+        svg("rect", { "class": "rg-hit", x: x0, y: y - (hostFrom ? 24 : 12), width: w, height: hostFrom ? 30 : 18, rx: 3 }, col);
         svg("path", { "class": "rg-bracket", d: "M" + (x0 + 2).toFixed(1) + " " + (y + 5) + "V" + (y + 2) + "H" + (x1 - 2).toFixed(1) + "V" + (y + 5) }, col);
-        var faint = b.t1 > now || b.partial || b.t0 < t0 || b.t1 > t1;
-        if (w >= RANGE_MIN_PX) {
-          svgText(col, x0 + w / 2, y - 2, (b.est ? "~" : "") + pct(b.used, 0), "rg-total" + (faint ? " rg-part" : ""),
-            { "font-size": 10, "text-anchor": "middle" });
+        var faint = b.t1 > now || b.partial;
+        if (rangeFits(w) && b.t0 >= t0 && Math.min(b.t1, now) <= t1) {
+          var part = faint ? " rg-part" : "", at = { "font-size": 10, "text-anchor": "middle" };
+          svgText(col, x0 + w / 2, y - (hostFrom ? 14 : 2), (b.est ? "~" : "") + pct(b.used, 0), "rg-total" + part, at);
+          if (hostFrom && b.t0 >= hostFrom.getTime() && b.used >= 0.005) {
+            svgText(col, x0 + w / 2, y - 2, hostPct(b.host), "rg-here" + part, at);
+          }
         }
-        if (!st || w < RANGE_MIN_PX || b.t0 >= now) return;
+        if (!st || !rangeFits(w) || b.t0 >= now) return;
         var tm = clamp((Math.max(b.t0, t0) + Math.min(b.t1, t1, now)) / 2, t0, Math.min(t1, now) - 1);
         /* The steps of the stack under [ta, tb]: the one in force at ta and
            every one starting before tb. */
@@ -8483,59 +8593,154 @@ time[data-ts] { cursor: help; }
       });
     }
 
-    /* The side list of the stacked form: what the seats on the roster have
-       used now, in a tone that rises as the
-       share left falls, against what they hold, with what that leaves, and
-       how many seats are off it; then the schedule of what comes back if no
-       more is used, soonest first and the next's time in bold: each reset
-       returning a seat's spend and each weekly reset bringing a seat back on
-       the roster, with what the pool then has left, "all back" once every
-       seat is back with nothing spent. Each seat's own
-       level, reset and refusals are the Seats section's; pointing at a row
-       lifts its seat on the chart. */
-    function balanceList() {
-      var size = heldAt(now), spent = 0, off = 0, full = poolSize(data, now, now);
+    /* What the roster holds now, what of it is used and left with the tone
+       that rises as the share left falls, and how many seats are off it. */
+    function poolNow() {
+      var size = heldAt(now), spent = 0, off = [];
       data.forEach(function (sd, i) {
-        if (offAt(i, now)) off++;
+        if (offAt(i, now)) off.push(seatLabel(data[i].a));
         else spent += stepAt(steps[i], now) || 0;
       });
       var left = Math.max(0, size - spent), share = size > 0 ? left / size : 0;
-      var top = list.scrollTop;
+      return { size: size, spent: spent, left: left, off: off, tone: share < BAL_LOW / 2 ? "critical" : share < BAL_LOW ? "serious" : "" };
+    }
+
+    /* The tooltip of a list's line for now; rows are the seats it names. */
+    function nowTip(p, rows, line) {
+      return {
+        seat: "All seats", win: view.label, type: "now", label: "now", when: absTime(new Date(now)),
+        big: [pct(p.left, 0)], delta: "left of " + pct(p.size, 0) + " \u00b7 " + pct(p.spent, 0) + " used",
+        host: hostKnown(now) ? hostPct(hereAt(now)) : "", rows: rows, lines: [{ t: line, muted: true }]
+      };
+    }
+
+    function tone(el, t) {
+      if (t) el.setAttribute("data-tone", t);
+      return el;
+    }
+
+    /* Empties the side list for a rebuild and returns the grid its lines go
+       in, of cols columns; keepPlace, called once they are in, puts the
+       reader's place back, or a new form or window at its top. */
+    function listGrid(cols) {
+      var shows = histForm + ":" + view.id, top = list.getAttribute("data-view") === shows ? list.scrollTop : 0;
+      list.setAttribute("data-view", shows);
       list.textContent = "";
-      var fam = list.appendChild(h("div", "rank-fam", ""));
-      var head = fam.appendChild(h("p", "rank-fam-head pin", ""));
-      head.appendChild(h("span", "rank-fam-name", view.label));
-      head.appendChild(h("span", "rank-fam-note", "each seat is 100%, with what each reset gives back if nothing more is used"));
-      var bal = fam.appendChild(h("div", "bal", ""));
-      var fig = bal.appendChild(h("span", "bal-fig", pct(spent, 0)));
-      if (share < BAL_LOW) fig.setAttribute("data-tone", share < BAL_LOW / 2 ? "critical" : "serious");
-      bal.appendChild(h("span", "bal-of", "of " + pct(size, 0) + " used"));
-      bal.appendChild(h("span", "bal-left", pct(left, 0) + " left"));
-      if (off) fam.appendChild(h("p", "bal-off", off + (off === 1 ? " seat" : " seats") + " off, full or refused on " + WEEKLY_SHORT));
-      if (!schedule.length) {
-        fam.appendChild(h("p", "bal-none", spent > 0.005 ? "no reset ahead on record" : "nothing spent"));
-        list.scrollTop = top;
-        markMore(list);
-        return;
-      }
-      var ol = fam.appendChild(h("ol", "bal-list", ""));
-      var then = left, root = function () { return histGeo && histGeo.root; };
-      schedule.forEach(function (r, i) {
-        then += r.u;
-        var li = ol.appendChild(h("li", "ol-row bal-row" + (i ? "" : " bal-next"), ""));
-        li.setAttribute("data-seat", r.a.auth_id);
-        var who = li.appendChild(h("div", "bal-who", ""));
-        who.appendChild(seatMark(r.a));
-        var when = who.appendChild(h("span", "bal-when", (r.rejoin ? "rejoins" : "resets") + " "));
-        when.appendChild(stamp(new Date(r.t), ""));
-        var gain = li.appendChild(h("div", "bal-gain", ""));
-        gain.appendChild(h("b", "", "+" + pct(r.u, 0)));
-        gain.appendChild(document.createTextNode(then >= full - 0.005 ? " \u2192 all back" : " \u2192 " + pct(then, 0) + " left"));
-        li.addEventListener("pointerenter", function () { var cr = root(); if (cr) focusSeat(cr, r.a.auth_id); });
-        li.addEventListener("pointerleave", function () { var cr = root(); if (cr) focusSeat(cr, seatOn(cr, document.activeElement)); });
+      var grid = list.appendChild(h("div", "hist-list", ""));
+      grid.setAttribute("data-cols", String(cols));
+      return { grid: grid, keepPlace: function () { list.scrollTop = top; markMore(list); } };
+    }
+
+    /* A line of a list, one cell a column. */
+    function listLine(parent, tag, cls, cells) {
+      var line = parent.appendChild(h(tag, "hist-line" + cls, ""));
+      cells.forEach(function (c) { line.appendChild(c); });
+      return line;
+    }
+
+    /* A line that explains itself and is a keyboard and touch stop. */
+    function tipLine(line, spec, fk) {
+      setTip(line, spec);
+      tipStop(line, spec, fk);
+    }
+
+    /* A seat's line: a stop with its own tooltip that lifts its seat on the
+       chart while pointed at. */
+    function seatLine(parent, a, cells, spec, fk) {
+      var li = listLine(parent, "li", " seat-row", [seatMarkEnd(a)].concat(cells));
+      var chart = function () { return histGeo && histGeo.root; };
+      li.setAttribute("data-seat", a.auth_id);
+      li.setAttribute("tabindex", "0");
+      li.setAttribute("data-fk", fk + a.auth_id);
+      setTip(li, spec);
+      li.addEventListener("pointerenter", function () { var root = chart(); if (root) focusSeat(root, a.auth_id); });
+      li.addEventListener("pointerleave", function () { var root = chart(); if (root) focusSeat(root, seatOn(root, document.activeElement)); });
+    }
+
+    function offNote(grid, off) {
+      if (off.length) tone(grid.appendChild(h("p", "hist-note", (off.length === 1 ? off[0] : off.length + " seats") + " off, full or refused on " + WEEKLY_SHORT)), "critical");
+    }
+
+    /* The range in view as the seat list's heading, ending now where it runs
+       past it: clock times where it is within one day, else dates. */
+    function rangeName(t0, t1) {
+      var live = t0 < now && t1 > now, end = live ? now : t1, sameDay = new Date(t0).toDateString() === new Date(end).toDateString();
+      if (live) return (sameDay ? clockText(t0) : dayShort(new Date(t0))) + " \u2013 now";
+      return sameDay ? clockText(t0) + " \u2013 " + clockText(end)
+        : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).formatRange(t0, end);
+    }
+
+    /* The side list of the stacked form: what the pool has left now, then
+       what comes back if no more is used, a heading a day with the day's sum
+       and under it each seat's return at its time that day. */
+    function returnList() {
+      var p = poolNow(), l = listGrid(3), top = l.grid.appendChild(h("p", "hist-left pin", ""));
+      top.appendChild(tone(h("b", "", pct(p.left, 0)), p.tone));
+      top.appendChild(h("span", "", "of " + pct(p.size, 0) + " left now"));
+      tipLine(top, nowTip(p, [], "each seat is 100%, counted since its last reset"), "list-now");
+      offNote(l.grid, p.off);
+      if (!schedule.length) l.grid.appendChild(h("p", "hist-note", p.spent > 0.005 ? "no reset ahead on record" : "nothing spent"));
+      var days = l.grid.appendChild(h("ol", "hist-days", ""));
+      days.setAttribute("aria-label", view.label + " resets ahead, by day");
+      returnDays(schedule).forEach(function (d, i) {
+        var li = days.appendChild(h("li", ""));
+        listLine(li, "p", " hist-day", [h("span", "", i ? dayName(d.t, now) : "Resets " + dayName(d.t, now).replace(/^To/, "to")), h("span", "", "+" + pct(d.u, 0))]);
+        var ul = li.appendChild(h("ul", "", ""));
+        d.rows.forEach(function (r) {
+          seatLine(ul, r.a, [h("span", "", clockText(r.t)), h("span", "", d.rows.length > 1 ? "+" + pct(r.u, 0) : "")], {
+            seat: seatLabel(r.a), col: seatColor(r.a), win: view.label, type: "reset", label: r.rejoin ? "rejoins" : "resets",
+            when: absTime(new Date(r.t)), dur: relText(new Date(r.t), now), big: ["+" + pct(r.u, 0)], delta: "comes back",
+            rows: [], lines: [{ t: "if no more is used", muted: true }]
+          }, r.rejoin ? "rejoin:" : "return:");
+        });
       });
-      list.scrollTop = top;
-      markMore(list);
+      l.keepPlace();
+    }
+
+    /* The side list of the line form: each seat's use in view and, where it
+       can be read, this host's part, under their sum; then what the pool has
+       left now and its next reset, with every reset ahead in the tooltip. */
+    function useList(t0, t1) {
+      var rows = data.map(function (sd) { return rangeRow(sd, t0, t1); });
+      var total = rangeTotal(rows, t0, t1), hosted = total.here !== null, l = listGrid(hosted ? 3 : 2);
+      var cells = function (used, here) { return hosted ? [used, here] : [used]; };
+      listLine(l.grid, "div", " hist-head pin", [h("span", "", rangeName(t0, t1))].concat(cells(h("span", "", "used"), h("span", "", HOST_NAME))));
+      if (rows.length > 1) {
+        tipLine(listLine(l.grid, "div", " hist-all", [h("span", "", "All seats")].concat(cells(h("span", "", total.figure), h("span", "", total.here)))),
+          total.tip, "list-sum");
+      }
+      var ul = l.grid.appendChild(h("ul", "", ""));
+      ul.setAttribute("aria-label", view.label + " use in view, by seat");
+      rows.forEach(function (r) {
+        seatLine(ul, r.a, cells(h("b", "", r.figure), h("span", "", hostPct(r.sum.here))), {
+          seat: seatLabel(r.a), col: seatColor(r.a), win: view.label, type: "usage", label: "in view", when: total.tip.when,
+          big: [r.figure], delta: "used", host: hosted ? hostPct(r.sum.here) : "", rows: [], lines: r.lines
+        }, "use:");
+      });
+      if (hosted && hostFrom.getTime() > t0) l.grid.appendChild(h("p", "hist-note", HOST_WORD + " counted since " + dayShort(hostFrom)));
+      var p = poolNow(), next = schedule[0], foot = h("div", "hist-now", "");
+      offNote(l.grid, p.off);
+      l.grid.appendChild(foot);
+      foot.appendChild(h("span", "", "left now"));
+      var left = foot.appendChild(h("span", "", ""));
+      left.appendChild(tone(h("b", "", pct(p.left, 0)), p.tone));
+      left.appendChild(document.createTextNode(" of " + pct(p.size, 0)));
+      if (next) {
+        foot.appendChild(h("span", "", next.rejoin ? "next back" : "next reset"));
+        var gain = foot.appendChild(h("span", "", ""));
+        gain.appendChild(h("span", "seat-dot", "")).style.setProperty("--seat-color", seatColor(next.a));
+        gain.appendChild(h("b", "", "+" + pct(next.u, 0)));
+        gain.appendChild(document.createTextNode(" " + (dayName(next.t, now) === "Tomorrow" ? "tomorrow " + clockText(next.t) : spanClock(next.t, now))));
+      }
+      tipLine(foot, nowTip(p, schedule.map(function (r) {
+        return { col: seatColor(r.a), name: seatLabel(r.a), value: "+" + pct(r.u, 0), note: "\u21BB " + spanClock(r.t, now) };
+      }), schedule.length ? "what each reset gives back" : p.spent > 0.005 ? "no reset ahead on record" : "nothing spent"), "list-now");
+      l.keepPlace();
+    }
+
+    /* What of the roster's level at t went through this host. */
+    function hereAt(t) {
+      return data.reduce(function (n, sd, i) { return offAt(i, t) ? n : n + (stepAt(hosted[i], t) || 0); }, 0);
     }
 
     /* The stacked form's tooltip at t, in the stack's order from the top:
@@ -8564,7 +8769,7 @@ time[data-ts] { cursor: help; }
         seat: "All seats", win: view.label, type: future ? "reset" : past ? "usage" : "now",
         label: future ? "ahead" : past ? "past" : "now", when: absTime(new Date(t)), dur: past || future ? relText(new Date(t), now) : "",
         big: [pct(spent, 0)], delta: "of " + pct(size, 0) + " used · " + pct(Math.max(0, size - spent), 0) + " left",
-        rows: rows, lines: lines
+        host: !future && hostKnown(t) ? hostPct(hereAt(t)) : "", rows: rows, lines: lines
       };
     }
 
@@ -8586,8 +8791,9 @@ time[data-ts] { cursor: help; }
       var W = Math.max(280, host.clientWidth || 480);
       var H = Math.round(clamp(W * 0.34, 260, 440));
       /* The NOW label sits over the plot, and a weekly window's day or week
-         brackets over that. */
-      var m = { l: 46, r: 16, t: view.weekly ? 52 : 18, b: 30 };
+         brackets over that, under one row of figures or, with this host's
+         share known, two. */
+      var m = { l: 46, r: 16, t: hostFrom ? 64 : view.weekly ? 52 : 18, b: 30 };
       var pw = W - m.l - m.r, ph = H - m.t - m.b;
       var NAV_TOP = H + 6, NAV_H = 40, TOTAL = NAV_TOP + NAV_H + 22;
       /* Stacked, the scale also fits the stack's peak in the range, which
@@ -8763,12 +8969,8 @@ time[data-ts] { cursor: help; }
       });
       timeAxis(root, tMin, tMax, XN, pw, NAV_TOP, NAV_TOP + NAV_H, NAV_TOP + NAV_H + 15, false);
 
-      if (stacked) balanceList();
-      else {
-        var rangeRows = data.map(function (sd) { return rangeRow(sd, t0, t1); });
-        seatList(list, view.label, "each seat's use over this span, added up across resets, each full window counting as 100%",
-          rangeRows, function () { return histGeo && histGeo.root; }, rangeTotal(rangeRows, t0, t1));
-      }
+      if (stacked) returnList();
+      else useList(t0, t1);
       if (limitless.length) {
         var out = list.appendChild(h("p", "bal-none", "left out, with no " + SESSION_SHORT + " limit: "));
         limitless.forEach(function (a, i) {
@@ -8836,7 +9038,7 @@ time[data-ts] { cursor: help; }
         legendRow(leg, stk ? SW_STACK_LOCK : SW_LOCK, LOCK_KEY);
       }
       if (pool.length) legendRow(leg, SW_ALL_REFUSED, ALL_REFUSED_KEY);
-      if (view.weekly) legendRow(leg, SW_BRACKET, stk ? "use per day or week, +N% from one seat" : "use per day or week");
+      if (view.weekly) legendRow(leg, SW_BRACKET, "use per day or week" + (stk ? ", +N% from one seat" : ""));
     }
     fillLegend(legend, stacked);
     /* The legend holds the height of the taller form's at this width, so
@@ -8958,6 +9160,12 @@ time[data-ts] { cursor: help; }
   /* The narrowest a bracket draws its total and shares in; days narrower
      than this bracket by week. */
   var RANGE_MIN_PX = 34;
+  /* A width of exactly RANGE_MIN_PX can come out of the scale a hair under. */
+  function rangeFits(w) { return w + 0.01 >= RANGE_MIN_PX; }
+  /* This host's part of a use is worked out from what its requests cost, which
+     its "≈" marks: on the name of a row of figures, or on a figure alone. */
+  var HOST_WORD = "this host", HOST_NAME = "≈ " + HOST_WORD;
+  function hostPct(v) { return v > 0 && v < 0.005 ? "<1%" : pct(v, 0); }
   /* The least fall in a seat's level the stacked form marks as a reset. */
   var CLIFF_DROP = 0.05;
   /* The share of what the pool holds left below which the stacked form's
@@ -8979,26 +9187,29 @@ time[data-ts] { cursor: help; }
   }
 
   /* What the seats in uses did on view's window from t0 to t1, up to now:
-     each seat's use and how long it was refused or full, the pool's use,
+     each seat's use, what of it went through this host and how long the
+     seat was refused or full, the pool's use and this host's part of it,
      what the pool renews there in full and so far, and how long no seat
      could take a new conversation, from pool, poolRefusals' spans. A bucket opening
      before start, the first reading on record, is partial. */
   function bucketTally(uses, view, pool, start, t0, t1, now) {
     var t = {
       t0: t0, t1: t1, seats: [], used: 0, est: false, partial: t0 < start, none: spanTime(pool, t0, t1),
-      renews: poolRenewal(uses, t0, t1, Infinity), renewed: poolRenewal(uses, t0, t1, now)
+      host: 0, renews: poolRenewal(uses, t0, t1, Infinity), renewed: poolRenewal(uses, t0, t1, now)
     };
     uses.forEach(function (u) {
-      var x = { u: u, used: 0, est: false };
+      var x = { u: u, used: 0, host: 0, est: false };
       u.rises.forEach(function (r) {
         if (r.t < t0 || r.t >= t1) return;
         x.used += r.to - r.from;
+        x.host += r.host || 0;
         if (r.est) x.est = true;
       });
       x.refused = u.first === null ? 0
         : spanTime(refusedSpans(u.a, view, t0, t1, now), t0, t1);
       t.seats.push(x);
       t.used += x.used;
+      t.host += x.host;
       t.est = t.est || x.est;
     });
     return t;
@@ -9007,24 +9218,27 @@ time[data-ts] { cursor: help; }
   /* A bracket's tooltip: the day or week it covers, the pool's use against
      what it renewed, and for the current bucket what it renews in full,
      each seat's use and time refused or full, top of the stack first, and
-     how long no seat could take a new conversation. */
-  function barTip(b, view, unit, now) {
+     how long no seat could take a new conversation. hosted adds what of it
+     went through this host. */
+  function barTip(b, view, unit, now, hosted) {
     var live = b.t1 > now;
     var when = unit === "week"
       ? new Date(b.t0).toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " – " +
         new Date(b.t1 - H_DAY).toLocaleDateString(undefined, { month: "short", day: "numeric" })
       : new Date(b.t0).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
     var lines = [];
+    if (hosted) lines.push({ t: "≈ estimated from request costs", muted: true });
     if (b.none >= 60000) lines.push({ t: ALL_REFUSED_KEY, alert: durText(Math.round(b.none / 1000)) });
     return {
       seat: "All seats", win: view.label, type: "usage", label: unit, when: when,
       dur: live ? "so far" : b.partial ? "since the first reading" : "",
-      big: [(b.est ? "~" : "") + pct(b.used, 0)],
+      big: [(b.est ? "~" : "") + pct(b.used, 0)], host: hosted ? hostPct(b.host) : "",
       delta: live ? "of " + pct(b.renewed, 0) + " renewed so far, " + pct(b.renews, 0) + " by the " + unit + "'s end" : "of " + pct(b.renews, 0) + " renewed",
       rows: b.seats.filter(function (s) { return s.used > 0 || s.refused >= 60000; }).map(function (s) {
         return {
           col: s.u.col, name: seatLabel(s.u.a),
           note: s.refused >= 60000 ? "full or refused " + durText(Math.round(s.refused / 1000)) : "", tone: s.refused >= 60000 ? "critical" : "",
+          host: hosted ? hostPct(s.host) : "",
           value: (s.est ? "~" : "") + pct(s.used, 0)
         };
       }),
@@ -13878,7 +14092,7 @@ time[data-ts] { cursor: help; }
     (data.auths || []).forEach(function (a) {
       if (!a.history_same) return;
       var p = held[a.auth_id];
-      if (p && p.history_tag === a.history_tag && p.history) a.history = p.history;
+      if (p && p.history_tag === a.history_tag && p.history) { a.history = p.history; a.spend = p.spend; }
       else { a.history = []; a.history_tag = ""; }
     });
     if (data.decisions_after) {

@@ -204,6 +204,7 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 	if scoresOnly {
 		return model.Status{Now: now, Config: cfg, Model: modelID, Auths: rows}
 	}
+	spendFrom, spendRates := p.publishHostSpend(rows, now)
 	expired := make(map[string]bool)
 	for _, row := range rows {
 		expired[row.AuthID] = row.Login != nil && row.Login.State == model.LoginExpired
@@ -256,6 +257,8 @@ func (p *Plugin) status(now time.Time, modelID string, draft *model.PaceConfig, 
 		Bindings:   bound,
 		Decisions:  decisions,
 		Warnings:   warnings,
+		SpendFrom:  spendFrom,
+		SpendRates: spendRates,
 	}
 }
 

@@ -228,6 +228,7 @@ func (p *Plugin) Shutdown() {
 	p.mu.Unlock()
 	if !handedOver {
 		p.saveBindings()
+		p.saveHostSpend()
 		p.retryBoostSave()
 	}
 	p.stopLocalAPI()
@@ -327,6 +328,7 @@ func (p *Plugin) pollAndSchedule(ctx context.Context) time.Duration {
 	now := p.now()
 	p.bindingStore().Sweep(now)
 	p.checkpointBindings(now)
+	p.checkpointHostSpend(now)
 	wait = nextPollWait(p.quota.All(), now, wait)
 	p.mu.Lock()
 	p.polledAt = now

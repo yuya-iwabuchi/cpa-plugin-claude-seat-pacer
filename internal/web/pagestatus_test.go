@@ -100,7 +100,7 @@ func pageFixture() *familySource {
 	return &familySource{status: model.Status{
 		Now: base,
 		Auths: []model.AuthStatus{
-			{AuthID: "seat-a@example.com", History: historyAt(base, 0.1, 0.2)},
+			{AuthID: "seat-a@example.com", History: historyAt(base, 0.1, 0.2), Spend: spendAt(base, 2.5)},
 			{AuthID: "seat-b@example.com", History: historyAt(base, 0.5)},
 		},
 		Decisions: []model.Decision{
@@ -117,6 +117,7 @@ type pageAnswer struct {
 		History     []model.WindowHistory `json:"history"`
 		HistoryTag  string                `json:"history_tag"`
 		HistorySame bool                  `json:"history_same"`
+		Spend       []model.FamilySpend   `json:"spend"`
 		Score       model.Score           `json:"score"`
 	} `json:"auths"`
 	Decisions      []model.Decision `json:"decisions"`
@@ -136,6 +137,27 @@ func pageGet(t *testing.T, src Source, query url.Values) (pageAnswer, []byte) {
 		t.Fatal(err)
 	}
 	return out, rec.Body.Bytes()
+}
+
+func spendAt(at time.Time, usd float64) []model.FamilySpend {
+	return []model.FamilySpend{{Family: model.FamilyOpus, Hours: []model.HourSpend{{float64(at.Unix()), usd}}}}
+}
+
+// Spend that lands in a finished hour resends the seat, whose recorded use
+// has not moved.
+func TestPageStatusResendsASeatWhoseSpendChanged(t *testing.T) {
+	src := pageFixture()
+	first, _ := pageGet(t, src, url.Values{"model": {"claude-standard"}})
+	held := url.Values{"model": {"claude-standard"}, "have_history": {first.Auths[0].AuthID + "." + first.Auths[0].HistoryTag}}
+	same, _ := pageGet(t, src, held)
+	if !same.Auths[0].HistorySame || same.Auths[0].Spend != nil {
+		t.Errorf("unchanged seat: same %v spend %v, want neither history nor spend sent", same.Auths[0].HistorySame, same.Auths[0].Spend)
+	}
+	src.status.Auths[0].Spend = spendAt(src.status.Now, 3)
+	moved, _ := pageGet(t, src, held)
+	if moved.Auths[0].HistorySame || len(moved.Auths[0].Spend) != 1 {
+		t.Errorf("seat with new spend: same %v spend %v, want it sent", moved.Auths[0].HistorySame, moved.Auths[0].Spend)
+	}
 }
 
 func TestPageStatusScoresAskedFamiliesInOneAnswer(t *testing.T) {
@@ -266,6 +288,7 @@ process.stdout.write(JSON.stringify({ auths: next.auths, decisions: next.decisio
 		Auths []struct {
 			AuthID  string                `json:"auth_id"`
 			History []model.WindowHistory `json:"history"`
+			Spend   []model.FamilySpend   `json:"spend"`
 		} `json:"auths"`
 		Decisions []model.Decision `json:"decisions"`
 		Fams      []struct {
@@ -287,6 +310,11 @@ process.stdout.write(JSON.stringify({ auths: next.auths, decisions: next.decisio
 		w, _ := json.Marshal(a.History)
 		if string(g) != string(w) {
 			t.Errorf("seat %s merged history %s, want %s", a.AuthID, g, w)
+		}
+		g, _ = json.Marshal(got.Auths[i].Spend)
+		w, _ = json.Marshal(a.Spend)
+		if string(g) != string(w) {
+			t.Errorf("seat %s merged spend %s, want %s", a.AuthID, g, w)
 		}
 	}
 	g, _ := json.Marshal(got.Decisions)
