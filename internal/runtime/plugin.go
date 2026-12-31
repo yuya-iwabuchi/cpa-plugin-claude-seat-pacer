@@ -74,6 +74,7 @@ type Plugin struct {
 	cache       map[string]model.CacheStats
 	spend       map[string]spendLedger
 	spendFrom   time.Time
+	hostSpend   *hostLedger
 	auths       []HostAuthFileEntry
 	polls       map[string]pollState
 	// handedOver marks a build whose shutdown must not save its bindings: one
@@ -177,6 +178,7 @@ func New(opts Options) *Plugin {
 		boosts:       newBoostStore(),
 		cache:        make(map[string]model.CacheStats),
 		spend:        make(map[string]spendLedger),
+		hostSpend:    newHostLedger(opts.Now()),
 		polls:        make(map[string]pollState),
 		logins:       make(map[string]loginTrack),
 		holdResets:   make(map[string]staleHold),
@@ -287,6 +289,7 @@ func (p *Plugin) dispatch(method string, payload []byte) ([]byte, error) {
 		p.mu.Unlock()
 		p.stopPoller()
 		p.saveBindings()
+		p.saveHostSpend()
 		p.retryBoostSave()
 		p.stopHandedOverLocalAPI()
 		return okEnvelope(emptyResult)
@@ -345,6 +348,7 @@ func (p *Plugin) configure(payload []byte, register bool) ([]byte, error) {
 		p.restoreBindings(cfg)
 		p.restoreBoosts(p.now())
 		p.restartSpend()
+		p.restartHostSpend(cfg)
 	} else {
 		p.resumeBoosts()
 	}

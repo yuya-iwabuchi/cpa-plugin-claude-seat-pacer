@@ -48,7 +48,8 @@ func TestPageMath(t *testing.T) {
 		"function num(v) { return typeof v === \"number\" && isFinite(v); }\n" +
 		pageFunctions(t, "bucketStart", "bucketAfter", "levelSteps", "stepAt", "stackSeries", "returnSchedule",
 			"poolSize", "mergeSpans", "intersectSpans", "spanTime", "histPresets", "histAhead", "levelStart", "lockTrace",
-			"parseT", "estimatedAt", "fullRuns", "cutFull", "windowLocks", "settledStart", "settleSpans", "stackLocks", "rosterOff") + `
+			"parseT", "estimatedAt", "fullRuns", "cutFull", "windowLocks", "settledStart", "settleSpans", "stackLocks", "rosterOff",
+			"spendRateAt", "shareRises", "hostSteps", "bucketTally") + `
 var fails = [];
 function eq(name, got, want) {
   if (JSON.stringify(got) !== JSON.stringify(want)) fails.push(name + ": got " + JSON.stringify(got) + ", want " + JSON.stringify(want));
@@ -111,6 +112,49 @@ eq("no history", levelSteps([], 0.2, 90, 50), [{ t: 50, u: 0.2 }, { t: 90, u: 0 
 eq("reset passed", levelSteps([{ samples: [{ t: 0, u: 0.3 }, { t: 10, u: 0.4 }], end: 50 }], 0.4, 30, 50),
   [{ t: 0, u: 0.3 }, { t: 10, u: 0.4 }, { t: 30, u: 0 }]);
 eq("reset passed, no history", levelSteps([], 0.2, 40, 50), [{ t: 50, u: 0 }]);
+
+// A day takes the rate of the nearest listed day before it, else the first's.
+var rates = [{ kind: "seven_day", days: [[1000, 0.1], [2000, 0.2]] }, { kind: "weekly_scoped", scope: "Fable", days: [[1000, 0.5]] }];
+var std = { kind: "seven_day", scope: "" }, fable = { kind: "weekly_scoped", scope: "Fable" };
+eq("rate before the first day", spendRateAt(rates, std, 0), 0.1);
+eq("rate on a day", spendRateAt(rates, std, 2000000), 0.2);
+eq("rate after a gap", spendRateAt(rates, std, 1999000), 0.1);
+eq("rate of no window", spendRateAt(rates, { kind: "weekly_scoped", scope: "Opus" }, 0), null);
+
+// This host's part of a day's rises is its spend at the rate, over the
+// seat's rise, never more than all of it, and nothing before the spend starts.
+var d1 = local(2026, 9, 28, 0), d2 = local(2026, 9, 29, 0), hr = function (t) { return t / 1000; };
+var share = function (view, spend, rises) {
+  shareRises(rises, spend, view, { spend_from: new Date(d1 + H_HOUR).toISOString(),
+    spend_rates: [{ kind: "seven_day", days: [[0, 0.01]] }, { kind: "weekly_scoped", scope: "Fable", days: [[0, 0.02]] }] });
+  return rises.map(function (r) { return num(r.host) ? Number(r.host.toFixed(6)) : null; });
+};
+var week = function () {
+  return [{ t: d1, from: 0, to: 0.1 }, { t: d1 + 2 * H_HOUR, from: 0.1, to: 0.3 }, { t: d1 + 9 * H_HOUR, from: 0.3, to: 0.5 }, { t: d2 + H_HOUR, from: 0.5, to: 0.6 }];
+};
+var spent = [{ family: "Opus", hours: [[hr(d1 + 2 * H_HOUR), 5], [hr(d2), 40]] }, { family: "Fable", hours: [[hr(d1 + 3 * H_HOUR), 5]] }];
+eq("host share by day", share(std, spent, week()), [null, 0.05, 0.05, 0.1]);
+eq("host share of a family's window", share(fable, spent, week()), [null, 0.05, 0.05, 0]);
+eq("host share with no spend", share(std, [], week()), [null, 0, 0, 0]);
+var unshared = week();
+shareRises(unshared, spent, std, {});
+eq("host share with no ledger", unshared, week());
+// The host's level climbs by its part of each rise and falls with the level.
+eq("host level", hostSteps([{ t: 0, u: 0.2 }, { t: 10, u: 0.5 }, { t: 20, u: 0 }, { t: 30, u: 0.1 }],
+  [{ t: 10, host: 0.25 }, { t: 30, host: 0.1 }]), [{ t: 0, u: 0 }, { t: 10, u: 0.25 }, { t: 20, u: 0 }, { t: 30, u: 0.1 }]);
+
+// A present reading a point under the last recorded one clears nothing.
+eq("host level under a dip", hostSteps([{ t: 0, u: 0.53 }, { t: 10, u: 0.52 }], [{ t: 0, host: 0.5 }]), [{ t: 0, u: 0.5 }, { t: 10, u: 0.5 }]);
+eq("host level past an early reset", hostSteps([{ t: 0, u: 0.53 }, { t: 10, u: 0.1 }], [{ t: 0, host: 0.5 }]), [{ t: 0, u: 0.5 }, { t: 10, u: 0 }]);
+
+// Days add up to the span that holds them, for each seat and the pool.
+var poolRenewal = function () { return 0; }, refusedSpans = function () { return []; };
+var tallied = week();
+share(std, spent, tallied);
+var tally = function (t0, t1) { return bucketTally([{ rises: tallied, first: d1 }], std, [], d1, t0, t1, d2 + H_DAY); };
+var whole = tally(d1, d2 + H_DAY), one = tally(d1, d2), two = tally(d2, d2 + H_DAY);
+eq("host part of a span", [whole.host, whole.seats[0].host].map(function (v) { return v.toFixed(3); }), ["0.200", "0.200"]);
+eq("host parts of its days", [one.host, two.host].map(function (v) { return v.toFixed(3); }), ["0.100", "0.100"]);
 
 // A stack sums its lists at every breakpoint.
 var st = stackSeries([[{ t: 0, u: 0.5 }], [{ t: 5, u: 1 }, { t: 8, u: 0 }]], 0, 10, [7]);
@@ -256,6 +300,29 @@ seats[1].held = true;
 got += ", then " + order() + " led by " + firstEligible(rankAuths(seats)).auth_id;
 var want = "m5 z9 a1, then z9 a1 m5 led by z9";
 console.log(got === want ? "ok" : "ranked " + got + ", want " + want);
+`)
+}
+
+// TestPageReturnsByDay gathers the returns ahead by the local day they fall on,
+// names today and tomorrow, also across a daylight-saving change, and splits
+// off the end of a seat's name that a long name keeps when it is cut.
+func TestPageReturnsByDay(t *testing.T) {
+	t.Parallel()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed")
+	}
+	runPageScript(t, node, `process.env.TZ = "America/New_York";
+`+pageFunctions(t, "returnDays", "dayName", "nameEnd")+`
+var at = function (d, h, m) { return new Date(2026, 9, d, h, m || 0).getTime(); };
+var days = returnDays([{ t: at(31, 14), u: 0.5 }, { t: at(31, 23, 59), u: 0.25 }, { t: at(32, 0), u: 1 }, { t: at(34, 4), u: 0.1 }]);
+var got = days.map(function (d) { return dayName(d.t, at(31, 23, 30)) + " " + d.u + " x" + d.rows.length; }).join(", ");
+/* Nov 1 2026 has 25 hours. */
+got += "; " + dayName(at(33, 0, 30), at(32, 0, 30)) + "; " + returnDays([]).length;
+got += "; " + ["data-platform-2", "o…@acme.example #1521", "personal", "team-engineering", "-2"].map(nameEnd).join("|");
+var want = "Today 0.75 x2, Tomorrow 1 x1, " + new Date(at(34, 4)).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) +
+  " 0.1 x1; Tomorrow; 0; -2| #1521|||";
+console.log(got === want ? "ok" : "got " + got + ", want " + want);
 `)
 }
 

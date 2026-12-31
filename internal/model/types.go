@@ -626,6 +626,10 @@ type AuthStatus struct {
 	// History is each window's recorded utilization, thinned to what a chart
 	// can draw, with every refusal span. No identity travels in it.
 	History []WindowHistory `json:"history"`
+	// Spend is what the plugin saw spent on the credential in each finished
+	// hour, and SpendNow in the hour under way, by model family.
+	Spend    []FamilySpend `json:"spend,omitempty"`
+	SpendNow []FamilySpend `json:"spend_now,omitempty"`
 	// Login is what the plugin can tell about the credential's OAuth login;
 	// nil for a credential with no OAuth login or none read yet.
 	Login *Login `json:"login,omitempty"`
@@ -1005,8 +1009,12 @@ type Status struct {
 	Bindings   []Binding    `json:"bindings"`
 	// BindingsTotal counts every binding held when Bindings carries only the
 	// ones seen last; zero when Bindings is whole.
-	BindingsTotal int        `json:"bindings_total,omitempty"`
-	Decisions     []Decision `json:"decisions"`
+	BindingsTotal int `json:"bindings_total,omitempty"`
+	// SpendFrom is when the spend the Auths carry starts, and SpendRates what
+	// a dollar of it uses of each weekly window.
+	SpendFrom  *time.Time  `json:"spend_from,omitempty"`
+	SpendRates []SpendRate `json:"spend_rates,omitempty"`
+	Decisions  []Decision  `json:"decisions"`
 	// Warnings are operator-facing conditions that leave the plugin inert or
 	// degraded, such as a seat not read yet or a failing usage poll.
 	Warnings []string `json:"warnings"`

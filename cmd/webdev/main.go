@@ -45,6 +45,7 @@ func main() {
 	locksPath := flag.String("locks", "",
 		"lock spans file the replay scenario adds to the spans its history file records: a JSON object keyed by credential id, "+
 			`each a list of {"kind", "scope", "from", "to", "cut_by_success"} with Unix-second ends`)
+	spendPath := flag.String("spend", "", "spend file the replay scenario draws this host's share from")
 	at := flag.String("at", "", "instant the replay scenario renders the page as of, local time, 2006-01-02T15:04")
 	seats := flag.Int("seats", 6, "credential count for the many scenario")
 	legacy := flag.Bool("legacy", false, "serve the login scenarios without login state, as a plugin that does not report it")
@@ -53,8 +54,8 @@ func main() {
 	failAfter := flag.Int("fail-after", -1,
 		"fail status requests after this many successes; 0 fails the first, -1 never fails")
 	flag.Parse()
-	if *scenario != "replay" && (*historyPath != "" || *locksPath != "" || *at != "") {
-		log.Fatal("-history, -locks and -at apply only to the replay scenario")
+	if *scenario != "replay" && (*historyPath != "" || *locksPath != "" || *spendPath != "" || *at != "") {
+		log.Fatal("-history, -locks, -spend and -at apply only to the replay scenario")
 	}
 	// The many scenario spreads its bindings across the seats, so it needs at
 	// least one.
@@ -188,6 +189,11 @@ func main() {
 		}
 		if err := src.replay(*historyPath, *locksPath, replayNow); err != nil {
 			log.Fatalf("replay: %v", err)
+		}
+		if *spendPath != "" {
+			if err := src.replaySpend(*spendPath); err != nil {
+				log.Fatalf("replay: %v", err)
+			}
 		}
 	case "logins":
 		src.logins()
@@ -367,6 +373,8 @@ type fixture struct {
 	// replayed is each seat's published history in the replay scenario, which
 	// stands in for the synthesized one.
 	replayed map[string][]model.WindowHistory
+	// spend is the spend file the replay scenario was given.
+	spend *spendFile
 	// shift moves the clock every status response reads, so a replay can
 	// render as of a recorded instant; moveClock sets it.
 	shift time.Duration
@@ -1010,6 +1018,7 @@ func (f *fixture) Status(now time.Time, modelID string) model.Status {
 		modelID = modelFable
 	}
 	auths := f.rows(now, modelID)
+	spendFrom, spendRates := f.addSpend(auths, now)
 	polled, next := f.pollTimes(now)
 	return model.Status{
 		Now:        now,
@@ -1022,6 +1031,8 @@ func (f *fixture) Status(now time.Time, modelID string) model.Status {
 		Bindings:   f.bindings,
 		Decisions:  f.decisions,
 		Warnings:   f.warnings,
+		SpendFrom:  spendFrom,
+		SpendRates: spendRates,
 	}
 }
 

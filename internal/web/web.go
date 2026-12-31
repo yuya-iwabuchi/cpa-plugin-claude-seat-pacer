@@ -327,8 +327,8 @@ func serveStatus(w http.ResponseWriter, r *http.Request, src Source, key []byte)
 }
 
 // pageStatus is the status as the page's data route answers it: the reduced
-// status, each seat's history carried only when it differs from the copy the
-// page holds, the decision log from the page's newest entry on when the page
+// status, each seat's history and spend carried only when they differ from the
+// copy the page holds, the decision log from the page's newest entry on when the page
 // holds the rest, and the scores of every other request family the page asks
 // for.
 type pageStatus struct {
@@ -345,9 +345,9 @@ type pageStatus struct {
 	Families       []pageFamily `json:"families"`
 }
 
-// pageAuth is a seat's status row with a tag of its history. HistorySame
-// marks a row whose history matches the tag the page sent for the seat; the
-// row then carries none, and the page keeps its own copy.
+// pageAuth is a seat's status row with a tag of its history and spend.
+// HistorySame marks a row whose tag matches the one the page sent for the
+// seat; the row then carries neither, and the page keeps its own copy.
 type pageAuth struct {
 	model.AuthStatus
 	HistoryTag  string `json:"history_tag"`
@@ -420,9 +420,9 @@ func reducePageStatus(full model.Status, key []byte, have, decisionsAfter, held 
 	st := reduceKeeping(full, key, kept)
 	out := pageStatus{Status: st, Auths: make([]pageAuth, len(st.Auths)), DecisionsAfter: after, DecisionsTotal: total}
 	for i, a := range st.Auths {
-		row := pageAuth{AuthStatus: a, HistoryTag: historyTag(a.History)}
+		row := pageAuth{AuthStatus: a, HistoryTag: historyTag(a.History, a.Spend)}
 		if row.HistoryTag != "" && heldTags[a.AuthID] == row.HistoryTag {
-			row.History, row.HistorySame = nil, true
+			row.History, row.Spend, row.HistorySame = nil, nil, true
 		}
 		out.Auths[i] = row
 	}
@@ -455,10 +455,13 @@ func decisionsCut(log []model.Decision, after, held string) (int, bool) {
 	return same[len(same)-n], true
 }
 
-// historyTag names a seat's history by its content: a digest of its JSON
-// encoding, so two equal histories share a tag.
-func historyTag(h []model.WindowHistory) string {
-	encoded, err := json.Marshal(h)
+// historyTag names a seat's history and finished hours of spend by their
+// content: a digest of their JSON encoding, so equal ones share a tag.
+func historyTag(h []model.WindowHistory, spend []model.FamilySpend) string {
+	encoded, err := json.Marshal(struct {
+		History []model.WindowHistory
+		Spend   []model.FamilySpend
+	}{h, spend})
 	if err != nil {
 		return ""
 	}

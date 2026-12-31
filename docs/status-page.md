@@ -438,7 +438,7 @@ conversation moves.
 
 ## Over time
 
-<img src="over-time-stacked.png" width="900" alt="The Over time chart in its Stacked form over two weeks of 7d Standard: three seats' use piled into the pool's total under the 300% line of what the pool holds, a bracket over each day with the pool's use, each band hatched where its seat was full, reset marks where a seat's band falls, and past now each band held until its seat's reset; beside it, what the pool has used of what it holds and what each reset brings back.">
+<img src="over-time-stacked.png" width="900" alt="The Over time chart in its Stacked form over two weeks of 7d Standard: three seats' use piled into the pool's total under the 300% line of what the pool holds, a bracket over each day with the pool's use and this host's part of it, each band hatched where its seat was full, reset marks where a seat's band falls, and past now each band held until its seat's reset; beside it, what the pool has left now and, day by day, when each seat resets and what it brings back.">
 
 One window across the recorded cycles, counting every seat in the pool
 whatever its tier. Pick the window, the form and the span along the top:
@@ -449,12 +449,48 @@ scroll with Ctrl or ⌘ held, to zoom. **Back to now** returns.
 - **Stacked**, the default, piles the seats' use into the pool's total
   against what the pool holds: one full window per seat able to spend it. It
   strikes through each seat's full or refused stretches, and runs past now to
-  show what comes back at each reset if no more is used.
+  show what comes back at each reset if no more is used. The side list stays
+  at now whatever span the chart shows.
 - **Lines** draws each seat's use, with refusals sleeved and boosts marked as
-  on Current window, and its side list totals the pool's use in seats' worth
-  a week.
+  on Current window. The side list follows the span in view as you pan or
+  zoom.
 
-<img src="over-time-lines.png" width="900" alt="The same chart in its Lines form: each seat's use of 7d Standard against its target over two weeks, with day brackets above and a side list giving the pool's total use, what it renewed and its seats' worth a week, then each seat's total.">
+<img src="over-time-lines.png" width="900" alt="The same chart in its Lines form: each seat's use of 7d Standard against its target over two weeks, with day brackets above and a side list giving the use in view, and this host's part of it, for all seats and for each seat, then what the pool has left now and the next reset.">
+
+In **Stacked**, the side list opens with what the pool has left now and what a
+full pool holds ("328% of 1000% left now"). Below it, each local day's heading
+gives the total that comes back at resets if no more is used. The first reads
+"Resets today", "Resets tomorrow" or "Resets" followed by a date. Later
+headings give just the day and the total. Each seat's line gives the time of
+its reset and what it brings back. On a day with one seat, the amount appears
+only in the heading.
+
+On other views, such as 7d Fable, a seat full or refused on 7d Standard is
+out of the pool's total and appears in the list at the time it rejoins. A
+red line names the seat or gives the count if several seats are out.
+
+In **Lines**, the first line gives the use in view for all seats, with one
+line per seat below it. Use adds up across resets, so a seat can show more
+than 100%. The second-to-last line gives what the pool has left now. The last
+line shows the next reset with a dot in the seat's colour, the amount it
+brings back and its day and time.
+
+Point to a line, tap it or give it keyboard focus to see its tooltip. Where
+the window has room, tooltips open to the left so the list stays readable.
+A seat name too long for its column is cut before its last part where that
+part is short, so you can tell apart seats whose names differ only at the
+end. The tooltip gives the full name.
+
+- In **Stacked**, a seat's tooltip gives the date of its reset and how long
+  until then. The top line's tooltip gives how much is used now and this
+  host's share of it.
+- In **Lines**, a seat's tooltip gives its resets in view, what went unused
+  at those resets and how long the seat was full or refused. The tooltip for
+  all seats gives weekly use alongside the pool's size ("14.7 seats' worth
+  a week, from 10 seats") and how long every seat was full or refused at
+  once. For spans under a day or on 5h Standard, it gives use as a percentage
+  of what the seats renewed in view instead of the weekly figure. The tooltip
+  on either of the last two lines lists every reset ahead.
 
 Both shade the stretches in which every seat was full or refused at once, and
 mark each reset with ↻. On a weekly window, brackets over the plot give the
@@ -463,6 +499,35 @@ each bracket's tooltip sets that against what the pool renews and splits it
 by seat. With every seat on the same plan, these figures show whether the
 pool has enough seats, though use understates demand while every seat is
 full or refused.
+
+### This host's share
+
+Every page shows Anthropic's per-seat totals, which cover all hosts and
+direct Claude sign-ins.
+
+On a weekly window, the figures over each day or week are the total use and,
+under it, this host's estimated share, marked "≈ this host". A day or week
+cut by the edge of the view shows its figures in its tooltip only. The rest
+of the total comes from another host or a direct sign-in. Requests this host
+serves while the plugin is off, or that it served before a restart with
+`persist-history` off, count as elsewhere. The tooltip splits the share by
+seat. In **Lines**, the side list gives this host's share of each seat's use
+in view where it can be estimated.
+
+The plugin multiplies each request's list price by the share of the window a
+dollar uses. It learns that rate for each day from the seat-days within three
+days of it that used the least per dollar, since use from elsewhere only
+raises it. A changed limit shows within a few days.
+
+The estimate runs high for a seat with a larger quota than the others,
+because the plugin takes every seat to hold the same quota, and when other
+hosts use nearly every seat every day.
+
+The figures need at least three seat-days that each used 5% of the window,
+and start with the first whole day on record. In **Stacked**, the figure in
+the top line's tooltip starts a week after the record does. In **Lines**, if
+the span in view starts before this host's record, a note gives the date
+this host is counted from.
 
 Each section drops its `5h Standard` view while a seat it draws has a latest
 usage read reporting no 5-hour window and none of them has one. Over time
